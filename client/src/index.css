@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+/*
+ * Phase 0 baseline only.
+ * Design tokens, dark mode and the full type scale are Phase 12 (UI Polish).
+ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}

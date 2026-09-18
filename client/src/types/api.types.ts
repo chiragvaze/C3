@@ -1,0 +1,32 @@
+/**
+ * Client-side mirror of the API response envelopes defined in `docs/API.md` §1.
+ *
+ * Keep this in sync with `server/src/types/api.types.ts`. These are transport
+ * shapes only — business rules live on the server (docs/CLAUDE.md §7).
+ */
+
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'NOT_FOUND'
+  | 'INTERNAL_ERROR'
+  | 'SERVICE_UNAVAILABLE'
+  // Returned by the client itself when the API could not be reached at all.
+  | 'NETWORK_ERROR';
+
+export type ErrorFields = Record<string, string>;
+
+export interface ApiSuccessResponse<TData> {
+  success: true;
+  data: TData;
+}
+
+export interface ApiErrorResponse {
+  success: false;
+  error: {
+    code: ErrorCode;
+    message: string;
+    fields?: ErrorFields;
+  };
+}
+
+export type ApiResponse<TData> = ApiSuccessResponse<TData> | ApiErrorResponse;
