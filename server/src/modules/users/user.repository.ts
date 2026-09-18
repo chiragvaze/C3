@@ -89,3 +89,81 @@ export async function updatePasswordHash(
 export async function recordLogin(userId: Types.ObjectId): Promise<void> {
   await UserModel.updateOne({ _id: userId }, { $set: { lastLoginAt: new Date() } }).exec();
 }
+
+/**
+ * Find a user by a username they hold now, or held previously.
+ *
+ * A current username always wins over a historical one, so a name that has
+ * been released and re-registered resolves to its present owner.
+ */
+export async function findByCurrentOrPastUsername(username: string): Promise<UserDocument | null> {
+  const normalized = normalizeUsername(username);
+
+  const current = await UserModel.findOne({ 'profile.username': normalized }).exec();
+  if (current) return current;
+
+  return UserModel.findOne({ 'profile.usernameHistory': normalized }).exec();
+}
+
+/** Fields a user is permitted to change on their own profile. */
+export interface ProfileUpdate {
+  fullName?: string;
+  department?: string;
+  year?: number | null;
+  bio?: string | null;
+  socialLinks?: Record<string, string>;
+}
+
+/**
+ * Apply a partial profile update.
+ *
+ * Only the keys present in `update` are written, so untouched fields are
+ * preserved rather than overwritten with undefined. The `$set` document is
+ * built explicitly from known keys — a caller-supplied object is never spread
+ * into the query (docs/SECURITY.md §16).
+ */
+export async function updateProfile(
+  userId: Types.ObjectId,
+  update: ProfileUpdate,
+): Promise<UserDocument | null> {
+  const fields: Record<string, unknown> = {};
+
+  if (update.fullName !== undefined) fields['profile.fullName'] = update.fullName;
+  if (update.department !== undefined) fields['profile.department'] = update.department;
+  if (update.year !== undefined) fields['profile.year'] = update.year;
+  if (update.bio !== undefined) fields['profile.bio'] = update.bio;
+  if (update.socialLinks !== undefined) fields['profile.socialLinks'] = update.socialLinks;
+
+  if (Object.keys(fields).length === 0) return findById(userId.toString());
+
+  return UserModel.findOneAndUpdate(
+    { _id: userId },
+    { $set: fields },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Atomically move a user to a new username, preserving the old one.
+ *
+ * The filter pins the document's *current* username, making this a
+ * compare-and-swap: if a concurrent request already renamed the account, this
+ * update matches nothing instead of clobbering it. Cross-user collisions are
+ * caught by the unique index on `profile.username`, which the caller maps to a
+ * conflict — there is no check-then-save race (docs/SECURITY.md §7).
+ */
+export function swapUsername(
+  userId: Types.ObjectId,
+  currentUsername: string,
+  nextUsername: string,
+): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    { _id: userId, 'profile.username': normalizeUsername(currentUsername) },
+    {
+      $set: { 'profile.username': normalizeUsername(nextUsername) },
+      // The previous name is kept so its old profile URL keeps resolving.
+      $addToSet: { 'profile.usernameHistory': normalizeUsername(currentUsername) },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}

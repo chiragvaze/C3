@@ -55,6 +55,7 @@ export function toPublicUser(user: UserDocument): PublicUserDto {
     id: user.id as string,
     role: user.role as UserRole,
     accountStatus: user.accountStatus as AccountStatus,
+    isFormerMember: user.accountStatus === 'ARCHIVED',
     profile: {
       fullName: user.profile.fullName,
       username: user.profile.username,

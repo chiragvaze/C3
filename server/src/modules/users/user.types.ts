@@ -53,6 +53,12 @@ export interface PublicUserDto {
   id: string;
   role: UserRole;
   accountStatus: AccountStatus;
+  /**
+   * True once the account has been archived. Published work keeps its original
+   * attribution, so the profile remains reachable and is labelled rather than
+   * removed (docs/PRD.md §29).
+   */
+  isFormerMember: boolean;
   profile: {
     fullName: string;
     username: string;
@@ -62,4 +68,18 @@ export interface PublicUserDto {
     bio: string | null;
     socialLinks: Record<string, string>;
   };
+}
+
+/**
+ * A public profile plus the username that was requested.
+ *
+ * When `requestedUsername` differs from the profile's current username, the
+ * caller reached it through a previous name and should move to the canonical
+ * URL (docs/PRD.md §30).
+ */
+export interface ProfileLookupDto {
+  user: PublicUserDto;
+  requestedUsername: string;
+  canonicalUsername: string;
+  isRedirect: boolean;
 }

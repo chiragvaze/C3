@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useAuth } from '../features/auth/useAuth';
 
 /**
@@ -24,7 +25,11 @@ export function AccountPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
         <p className="text-sm text-slate-600">
-          Only you can see this page. Your email is never shown publicly.
+          Only you can see this page. Your email is never shown publicly.{' '}
+          <Link to="/settings/profile" className="underline hover:text-slate-900">
+            Edit your profile
+          </Link>
+          .
         </p>
       </header>
 

@@ -4,6 +4,8 @@ import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { AccountPage } from '../pages/AccountPage';
+import { ProfilePage } from '../pages/ProfilePage';
+import { ProfileSettingsPage } from '../pages/settings/ProfileSettingsPage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { VerifyEmailPage } from '../pages/auth/VerifyEmailPage';
@@ -30,9 +32,13 @@ export function AppRoutes() {
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
 
+        {/* Public profiles (docs/PRD.md §29) */}
+        <Route path="u/:username" element={<ProfilePage />} />
+
         {/* Requires a valid session */}
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<AccountPage />} />
+          <Route path="settings/profile" element={<ProfileSettingsPage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

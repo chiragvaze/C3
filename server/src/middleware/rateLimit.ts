@@ -55,3 +55,12 @@ export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5
 
 /** Token submission endpoints: bounds brute-forcing a token value. */
 export const tokenSubmissionRateLimiter = createLimiter({ windowMs: HOUR, limit: 10 });
+
+/** Profile edits: a normal user saves occasionally, not in bulk. */
+export const profileUpdateRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 20 });
+
+/**
+ * Username changes: each one consumes a name permanently and appends to
+ * history, so the ceiling is deliberately low.
+ */
+export const usernameChangeRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });

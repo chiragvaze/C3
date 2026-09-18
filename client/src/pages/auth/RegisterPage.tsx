@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import * as authApi from '../../features/auth/auth.api';
 import type { RegistrationPayload } from '../../features/auth/auth.types';
 import { useFormErrors } from '../../features/auth/useFormErrors';
+import { suggestUsername } from '../../features/profile/suggestUsername';
 import { FormField } from '../../components/ui/FormField';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
@@ -27,6 +28,9 @@ export function RegisterPage() {
   const [department, setDepartment] = useState('');
   const [year, setYear] = useState('1');
   const [password, setPassword] = useState('');
+  // Tracks whether the user has taken control of the username field, so the
+  // suggestion stops overwriting their choice (docs/PRD.md §7.3).
+  const [usernameEdited, setUsernameEdited] = useState(false);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<{ message: string } | null>(null);
 
@@ -110,7 +114,10 @@ export function RegisterPage() {
           value={fullName}
           error={errors.fields['fullName']}
           onChange={(event) => {
-            setFullName(event.target.value);
+            const nextName = event.target.value;
+            setFullName(nextName);
+            // Offer a username derived from the name until the user edits it.
+            if (!usernameEdited) setUsername(suggestUsername(nextName));
           }}
         />
 
@@ -133,9 +140,10 @@ export function RegisterPage() {
           autoComplete="username"
           required
           value={username}
-          hint="Lowercase letters, numbers, dots, hyphens and underscores."
+          hint="Suggested from your name. Lowercase letters, numbers, dots, hyphens and underscores."
           error={errors.fields['username']}
           onChange={(event) => {
+            setUsernameEdited(true);
             setUsername(event.target.value);
           }}
         />
