@@ -1,0 +1,65 @@
+/**
+ * User enums exactly as documented in `docs/ARCHITECTURE.md` §7 and
+ * `docs/DATABASE.md` §2. Do not rename or extend these values without
+ * updating the documentation first.
+ */
+
+export const USER_ROLES = ['STUDENT', 'TEACHER', 'REVIEWER', 'ADMIN'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const ACCOUNT_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+export const TEACHER_APPROVAL_STATUSES = [
+  'NOT_APPLICABLE',
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+] as const;
+export type TeacherApprovalStatus = (typeof TEACHER_APPROVAL_STATUSES)[number];
+
+/**
+ * Roles a client is permitted to request at registration.
+ *
+ * REVIEWER and ADMIN are granted by an Admin only — never self-assigned
+ * (docs/SECURITY.md §6).
+ */
+export const SELF_REGISTERABLE_ROLES = ['STUDENT', 'TEACHER'] as const;
+export type SelfRegisterableRole = (typeof SELF_REGISTERABLE_ROLES)[number];
+
+/** Shape returned to the authenticated user about themselves. */
+export interface SelfUserDto {
+  id: string;
+  email: string;
+  role: UserRole;
+  accountStatus: AccountStatus;
+  teacherApprovalStatus: TeacherApprovalStatus;
+  emailVerified: boolean;
+  profile: {
+    fullName: string;
+    username: string;
+    profilePhoto: string | null;
+    collegeId: string;
+    department: string;
+    year: number | null;
+    bio: string | null;
+    socialLinks: Record<string, string>;
+  };
+  createdAt: string;
+}
+
+/** Shape safe for any public consumer. Never includes email. */
+export interface PublicUserDto {
+  id: string;
+  role: UserRole;
+  accountStatus: AccountStatus;
+  profile: {
+    fullName: string;
+    username: string;
+    profilePhoto: string | null;
+    department: string;
+    year: number | null;
+    bio: string | null;
+    socialLinks: Record<string, string>;
+  };
+}

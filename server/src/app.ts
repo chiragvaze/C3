@@ -1,11 +1,13 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { env } from './config/env.js';
+import cookieParser from 'cookie-parser';
+import { env, isProduction } from './config/env.js';
 import { apiRouter } from './routes/index.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { verifyOrigin } from './middleware/verifyOrigin.js';
 
 const JSON_BODY_LIMIT = '1mb';
 
@@ -14,6 +16,10 @@ export function createApp(): Express {
 
   // Do not advertise the framework.
   app.disable('x-powered-by');
+
+  // Behind a reverse proxy in production, trust exactly one hop so rate
+  // limiting keys on the real client IP rather than the proxy's.
+  if (isProduction) app.set('trust proxy', 1);
 
   // Baseline security headers. CSP/HSTS tuning is Phase 13.
   app.use(helmet());
@@ -30,6 +36,12 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }));
+
+  // Required before any route that reads the session cookie.
+  app.use(cookieParser());
+
+  // Second half of the documented CSRF strategy, alongside SameSite cookies.
+  app.use(verifyOrigin);
 
   // Documented API surface.
   app.use('/api', apiRouter);

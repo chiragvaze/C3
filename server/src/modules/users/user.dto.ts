@@ -1,0 +1,68 @@
+import type { UserDocument } from './user.model.js';
+import type {
+  AccountStatus,
+  PublicUserDto,
+  SelfUserDto,
+  TeacherApprovalStatus,
+  UserRole,
+} from './user.types.js';
+
+/**
+ * Explicit document → DTO mapping (docs/CODING-RULES.md §8).
+ *
+ * Raw Mongoose documents are never serialised into a response. Building the
+ * payload field by field means a future schema addition cannot silently start
+ * leaking through the API.
+ */
+
+function socialLinksToObject(links: unknown): Record<string, string> {
+  if (links instanceof Map) return Object.fromEntries(links as Map<string, string>);
+  if (links && typeof links === 'object') return { ...(links as Record<string, string>) };
+  return {};
+}
+
+/** For the authenticated user viewing their own account. Includes their email. */
+export function toSelfUser(user: UserDocument): SelfUserDto {
+  return {
+    id: user.id as string,
+    email: user.email,
+    role: user.role as UserRole,
+    accountStatus: user.accountStatus as AccountStatus,
+    teacherApprovalStatus: user.teacherApprovalStatus as TeacherApprovalStatus,
+    emailVerified: user.emailVerified,
+    profile: {
+      fullName: user.profile.fullName,
+      username: user.profile.username,
+      profilePhoto: user.profile.profilePhoto ?? null,
+      collegeId: user.profile.collegeId,
+      department: user.profile.department,
+      year: user.profile.year ?? null,
+      bio: user.profile.bio ?? null,
+      socialLinks: socialLinksToObject(user.profile.socialLinks),
+    },
+    createdAt: (user.createdAt as Date).toISOString(),
+  };
+}
+
+/**
+ * For any other viewer.
+ *
+ * Email, password hash, college id and approval state are all omitted
+ * (docs/SECURITY.md §19, docs/PRD.md §29).
+ */
+export function toPublicUser(user: UserDocument): PublicUserDto {
+  return {
+    id: user.id as string,
+    role: user.role as UserRole,
+    accountStatus: user.accountStatus as AccountStatus,
+    profile: {
+      fullName: user.profile.fullName,
+      username: user.profile.username,
+      profilePhoto: user.profile.profilePhoto ?? null,
+      department: user.profile.department,
+      year: user.profile.year ?? null,
+      bio: user.profile.bio ?? null,
+      socialLinks: socialLinksToObject(user.profile.socialLinks),
+    },
+  };
+}

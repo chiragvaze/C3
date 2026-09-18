@@ -1,13 +1,29 @@
-import { Link, Outlet } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../features/auth/useAuth';
 
 /**
  * Application shell: header, main content region, footer.
  *
- * Navigation is intentionally minimal for Phase 0 — the documented nav items
+ * Navigation shows only what the current phase provides. The documented items
  * (Explore, Trending, Saved, Dashboard, ...) are added by the phases that
  * build those pages.
  */
 export function MainLayout() {
+  const { status, user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      void navigate('/', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900">
       <header className="border-b border-slate-200">
@@ -18,7 +34,40 @@ export function MainLayout() {
           >
             CCC
           </Link>
-          <span className="text-sm text-slate-500">Core Coding Committee</span>
+
+          <nav aria-label="Account" className="flex items-center gap-4 text-sm">
+            {status === 'loading' && <span className="text-slate-400">…</span>}
+
+            {status === 'anonymous' && (
+              <>
+                <Link to="/login" className="text-slate-700 hover:text-slate-900">
+                  Sign in
+                </Link>
+                <Link
+                  to="/register"
+                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800"
+                >
+                  Register
+                </Link>
+              </>
+            )}
+
+            {status === 'authenticated' && user && (
+              <>
+                <Link to="/account" className="text-slate-700 hover:text-slate-900">
+                  {user.profile.username}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  disabled={signingOut}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              </>
+            )}
+          </nav>
         </div>
       </header>
 

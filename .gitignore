@@ -11,6 +11,9 @@ build/
 .env.*.local
 !.env.example
 
+# Local development email outbox — contains live single-use tokens
+.mail/
+
 # Logs
 logs/
 *.log

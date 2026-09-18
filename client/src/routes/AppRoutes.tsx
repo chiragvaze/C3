@@ -2,18 +2,40 @@ import { Route, Routes } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { ForbiddenPage } from '../pages/ForbiddenPage';
+import { AccountPage } from '../pages/AccountPage';
+import { LoginPage } from '../pages/auth/LoginPage';
+import { RegisterPage } from '../pages/auth/RegisterPage';
+import { VerifyEmailPage } from '../pages/auth/VerifyEmailPage';
+import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage';
+import { ProtectedRoute } from './ProtectedRoute';
 
 /**
  * Route table for the application.
  *
- * Public, authenticated and role-restricted route groups are introduced by
- * the phases that add them.
+ * Role-restricted route groups use `<ProtectedRoute allowedRoles={...}>`; they
+ * arrive with the phases that add reviewer and admin functionality.
  */
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<MainLayout />}>
         <Route index element={<HomePage />} />
+
+        {/* Public auth flows */}
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+
+        {/* Requires a valid session */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="account" element={<AccountPage />} />
+        </Route>
+
+        <Route path="forbidden" element={<ForbiddenPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

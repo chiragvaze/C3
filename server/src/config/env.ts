@@ -13,12 +13,35 @@ function isAbsoluteHttpUrl(value: string): boolean {
   }
 }
 
+const DOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/**
+ * Parse the comma-separated college email allow-list.
+ *
+ * The domain itself is never hardcoded in application code — it is deployment
+ * configuration (docs/PRD.md §7.1, §50).
+ */
+const collegeDomainsSchema = z
+  .string()
+  .min(1, 'COLLEGE_EMAIL_DOMAINS is required.')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((domain) => domain.trim().toLowerCase())
+      .filter((domain) => domain.length > 0),
+  )
+  .refine((domains) => domains.length > 0, 'COLLEGE_EMAIL_DOMAINS must list at least one domain.')
+  .refine(
+    (domains) => domains.every((domain) => DOMAIN_PATTERN.test(domain)),
+    'COLLEGE_EMAIL_DOMAINS must be a comma-separated list of bare domains (e.g. "vcet.edu.in").',
+  );
+
 /**
  * Environment contract for the server.
  *
- * Only Phase 0 variables are declared. Secrets for later phases (JWT,
- * Cloudinary, email) are listed in `.env.example` but intentionally not read
- * here until the phase that needs them is implemented.
+ * Phase 0 (runtime/database) and Phase 1 (authentication) variables are
+ * declared here. Secrets for later phases (Cloudinary) remain listed in
+ * `.env.example` but are intentionally not read until their phase.
  */
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -43,6 +66,32 @@ const envSchema = z.object({
     .refine(isAbsoluteHttpUrl, 'CLIENT_URL must be an absolute http(s) URL.'),
 
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+
+  // --- Phase 1: authentication -------------------------------------------
+
+  // No default. A predictable signing key would let anyone mint valid
+  // sessions (docs/SECURITY.md §17).
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters.'),
+
+  // "Remember Me" is implemented purely as a longer cookie/JWT lifetime — there
+  // is no refresh-token rotation, so these values *are* the session length.
+  ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().max(10_080).default(15),
+  REMEMBER_ME_TTL_DAYS: z.coerce.number().int().positive().max(365).default(30),
+
+  COLLEGE_EMAIL_DOMAINS: collegeDomainsSchema,
+
+  EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(24),
+
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().max(1440).default(30),
+
+  // Only the local file outbox is implemented. An SMTP transport is added
+  // when the email provider is chosen (docs/PRD.md §50).
+  MAIL_TRANSPORT: z.enum(['file']).default('file'),
+
+  // Relative to the server package root. Git-ignored.
+  MAIL_OUTBOX_DIR: z.string().min(1).default('.mail'),
+
+  EMAIL_FROM: z.string().min(1).default('CCC <no-reply@localhost>'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -10,6 +10,17 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'INTERNAL_ERROR'
   | 'SERVICE_UNAVAILABLE'
+  | 'AUTH_REQUIRED'
+  | 'AUTH_INVALID_CREDENTIALS'
+  | 'AUTH_EMAIL_NOT_VERIFIED'
+  | 'AUTH_TEACHER_PENDING_APPROVAL'
+  | 'AUTH_TEACHER_REJECTED'
+  | 'AUTH_ACCOUNT_ARCHIVED'
+  | 'AUTH_EMAIL_DOMAIN_NOT_ALLOWED'
+  | 'TOKEN_INVALID_OR_EXPIRED'
+  | 'FORBIDDEN'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
   // Returned by the client itself when the API could not be reached at all.
   | 'NETWORK_ERROR';
 

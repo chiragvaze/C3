@@ -3,8 +3,9 @@
 A college-wide digital publication platform where students and teachers publish
 articles, reviewers review submissions, and admins manage the platform.
 
-> **Current status: Phase 0 (Foundation) complete.**
-> No product features are implemented yet. Authentication, articles, reviews,
+> **Current status: Phase 1 (Authentication) complete.**
+> Registration, email verification, teacher approval gating, login/logout,
+> password reset and the RBAC foundation are implemented. Articles, reviews,
 > publishing, social features, discovery, analytics and admin tooling are
 > delivered by later phases — see [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md).
 
@@ -66,8 +67,23 @@ Edit `server/.env` and set at minimum:
 | `NODE_ENV` | `development` \| `test` \| `production` |
 | `PORT` | API port (default `5000`) |
 | `MONGODB_URI` | MongoDB connection string — **required, no default** |
-| `CLIENT_URL` | Exact frontend origin, used for the CORS allow-list |
+| `CLIENT_URL` | Exact frontend origin: CORS allow-list and email link base |
 | `LOG_LEVEL` | `error` \| `warn` \| `info` \| `debug` |
+| `JWT_SECRET` | Session signing key, min 32 chars — **required, no default** |
+| `COLLEGE_EMAIL_DOMAINS` | Comma-separated registration allow-list — **required** |
+| `ACCESS_TOKEN_TTL_MINUTES` | Normal sign-in length (default 15) |
+| `REMEMBER_ME_TTL_DAYS` | "Remember Me" length in days (default 30) |
+| `EMAIL_VERIFICATION_TTL_HOURS` | Verification link lifetime (default 24) |
+| `PASSWORD_RESET_TTL_MINUTES` | Reset link lifetime (default 30) |
+| `MAIL_TRANSPORT` | `file` — the local development outbox |
+| `MAIL_OUTBOX_DIR` | Outbox directory, git-ignored (default `.mail`) |
+| `EMAIL_FROM` | From address on outgoing mail |
+
+Generate a signing key with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
 
 The server validates its environment at startup and exits with a readable
 message if anything is missing or malformed.
@@ -145,9 +161,28 @@ Available in **both** `client/` and `server/`:
 | `npm run format` | Apply Prettier |
 | `npm run format:check` | Verify formatting |
 
-`server` additionally has `npm start` to run the compiled output from `dist/`.
+`server` additionally has:
 
-There is no test suite yet — automated testing is Phase 14.
+| Script | Purpose |
+| --- | --- |
+| `npm start` | Run the compiled output from `dist/` |
+| `npm test` | Run the Vitest suite once |
+| `npm run test:watch` | Run the suite in watch mode |
+
+Server tests run against an in-memory MongoDB, so no local database is needed.
+The first run downloads a MongoDB binary and therefore takes longer.
+
+The client has no test suite yet; broader end-to-end testing is Phase 14.
+
+## Development email
+
+There is no SMTP provider configured. `MAIL_TRANSPORT=file` writes each
+outgoing message to `server/.mail/` as an HTML file — open the newest one and
+click the verification or reset link.
+
+That directory is git-ignored because the files contain live single-use tokens.
+Tokens and links are deliberately **never written to the logs**
+([`docs/SECURITY.md`](docs/SECURITY.md) §4).
 
 ---
 
@@ -200,15 +235,40 @@ Error `code` values are stable and safe to branch on. Internal errors are
 logged server-side and reported to clients as a generic `INTERNAL_ERROR` —
 stack traces are never returned.
 
+### Implemented endpoints
+
+```text
+GET  /api/health              service and database status
+POST /api/auth/register       student or teacher registration
+POST /api/auth/verify-email   consume a verification token
+POST /api/auth/login          sets the session cookie
+POST /api/auth/logout         clears the session cookie
+POST /api/auth/forgot-password
+POST /api/auth/reset-password
+GET  /api/auth/me             current user (requires a session)
+```
+
 ---
 
 ## Security notes
 
-- `.env` files are git-ignored. **Never commit real credentials.**
+- `.env` files and `server/.mail/` are git-ignored. **Never commit real
+  credentials.**
+- Passwords are hashed with Argon2id and never returned by any endpoint.
+- The session JWT lives only in an `HttpOnly`, `SameSite=Lax` cookie —
+  `Secure` is always set in production. It is never exposed to JavaScript and
+  never stored in `localStorage`.
+- The JWT carries only the user id. Role and account status are re-read from
+  the database on every request, so revocation takes effect immediately.
+- Verification and reset tokens are random, single-use, expiring, and stored
+  only as SHA-256 digests.
+- Registration accepts only `STUDENT` or `TEACHER`; reviewer and admin roles
+  cannot be self-assigned.
 - CORS allows exactly one configured origin with credentials enabled; wildcard
   origins are rejected by configuration.
-- Baseline security headers are applied via Helmet. Full CSP/HSTS tuning,
-  rate limiting and CSRF protection are Phase 13.
+- Auth endpoints are rate-limited and validate the request origin.
+- Baseline security headers are applied via Helmet. Full CSP/HSTS tuning and
+  token-based CSRF are Phase 13.
 
 ---
 

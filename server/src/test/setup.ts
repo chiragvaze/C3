@@ -1,0 +1,47 @@
+import { afterAll, afterEach, beforeAll } from 'vitest';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+
+/**
+ * Test bootstrap.
+ *
+ * Environment variables are assigned before anything that reads them is
+ * imported, because `config/env.ts` validates `process.env` at module load.
+ * Application modules are therefore imported dynamically, after this point.
+ */
+process.env['NODE_ENV'] = 'test';
+process.env['LOG_LEVEL'] = 'error';
+process.env['CLIENT_URL'] = 'http://localhost:5173';
+process.env['COLLEGE_EMAIL_DOMAINS'] = 'vcet.edu.in';
+process.env['JWT_SECRET'] = 'test-only-secret-value-at-least-32-characters-long';
+process.env['ACCESS_TOKEN_TTL_MINUTES'] = '15';
+process.env['REMEMBER_ME_TTL_DAYS'] = '30';
+process.env['EMAIL_VERIFICATION_TTL_HOURS'] = '24';
+process.env['PASSWORD_RESET_TTL_MINUTES'] = '30';
+
+let mongoServer: MongoMemoryServer;
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  process.env['MONGODB_URI'] = mongoServer.getUri('ccc_test');
+
+  await mongoose.connect(process.env['MONGODB_URI']);
+
+  // Build unique indexes up front so duplicate-key behaviour is exercised.
+  const { UserModel } = await import('../modules/users/user.model.js');
+  const { AuthTokenModel } = await import('../modules/auth/authToken.model.js');
+  await UserModel.init();
+  await AuthTokenModel.init();
+});
+
+afterEach(async () => {
+  const { collections } = mongoose.connection;
+  for (const collection of Object.values(collections)) {
+    await collection.deleteMany({});
+  }
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongoServer.stop();
+});

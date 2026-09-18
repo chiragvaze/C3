@@ -1,0 +1,208 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import * as authApi from '../../features/auth/auth.api';
+import type { RegistrationPayload } from '../../features/auth/auth.types';
+import { useFormErrors } from '../../features/auth/useFormErrors';
+import { FormField } from '../../components/ui/FormField';
+import { SubmitButton } from '../../components/ui/SubmitButton';
+import { Alert } from '../../components/ui/Alert';
+
+type Role = 'STUDENT' | 'TEACHER';
+
+/**
+ * Student and Teacher registration (docs/USER-FLOWS.md §2, §3).
+ *
+ * The two flows differ only by the `year` field and by what happens after
+ * verification — teachers additionally wait for Admin approval. Both are
+ * enforced server-side; this form only reflects them.
+ */
+export function RegisterPage() {
+  const { errors, capture, clear } = useFormErrors();
+
+  const [role, setRole] = useState<Role>('STUDENT');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [collegeId, setCollegeId] = useState('');
+  const [department, setDepartment] = useState('');
+  const [year, setYear] = useState('1');
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState<{ message: string } | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    clear();
+    setPending(true);
+
+    const base = { email, password, fullName, username, collegeId, department };
+    const payload: RegistrationPayload =
+      role === 'STUDENT'
+        ? { ...base, role: 'STUDENT', year: Number(year) }
+        : { ...base, role: 'TEACHER' };
+
+    try {
+      const result = await authApi.register(payload);
+      setDone({ message: result.message });
+    } catch (error) {
+      capture(error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+        <Alert tone="success">{done.message}</Alert>
+        <p className="text-sm text-slate-600">
+          Already verified?{' '}
+          <Link to="/login" className="underline hover:text-slate-900">
+            Sign in
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-md space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Create your CCC account</h1>
+        <p className="text-sm text-slate-600">An official college email address is required.</p>
+      </header>
+
+      {errors.message && <Alert tone="error">{errors.message}</Alert>}
+
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-slate-800">I am a</legend>
+          <div className="flex gap-4">
+            {(['STUDENT', 'TEACHER'] as const).map((option) => (
+              <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="role"
+                  value={option}
+                  checked={role === option}
+                  onChange={() => {
+                    setRole(option);
+                  }}
+                />
+                {option === 'STUDENT' ? 'Student' : 'Teacher'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {role === 'TEACHER' && (
+          <Alert tone="info">
+            Teacher accounts are reviewed by an administrator after email verification.
+          </Alert>
+        )}
+
+        <FormField
+          id="fullName"
+          label="Full name"
+          autoComplete="name"
+          required
+          value={fullName}
+          error={errors.fields['fullName']}
+          onChange={(event) => {
+            setFullName(event.target.value);
+          }}
+        />
+
+        <FormField
+          id="email"
+          label="College email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          error={errors.fields['email']}
+          onChange={(event) => {
+            setEmail(event.target.value);
+          }}
+        />
+
+        <FormField
+          id="username"
+          label="Username"
+          autoComplete="username"
+          required
+          value={username}
+          hint="Lowercase letters, numbers, dots, hyphens and underscores."
+          error={errors.fields['username']}
+          onChange={(event) => {
+            setUsername(event.target.value);
+          }}
+        />
+
+        <FormField
+          id="collegeId"
+          label={role === 'STUDENT' ? 'Student ID' : 'Employee ID'}
+          required
+          value={collegeId}
+          error={errors.fields['collegeId']}
+          onChange={(event) => {
+            setCollegeId(event.target.value);
+          }}
+        />
+
+        <FormField
+          id="department"
+          label="Department"
+          required
+          value={department}
+          error={errors.fields['department']}
+          onChange={(event) => {
+            setDepartment(event.target.value);
+          }}
+        />
+
+        {role === 'STUDENT' && (
+          <FormField
+            id="year"
+            label="Year"
+            type="number"
+            // "any" because no integer constraint is documented for year.
+            step="any"
+            required
+            value={year}
+            error={errors.fields['year']}
+            onChange={(event) => {
+              setYear(event.target.value);
+            }}
+          />
+        )}
+
+        <FormField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          required
+          value={password}
+          hint="At least 12 characters, including upper case, lower case and a number."
+          error={errors.fields['password']}
+          onChange={(event) => {
+            setPassword(event.target.value);
+          }}
+        />
+
+        <SubmitButton pending={pending} pendingLabel="Creating account…">
+          Create account
+        </SubmitButton>
+      </form>
+
+      <p className="text-sm text-slate-600">
+        Already have an account?{' '}
+        <Link to="/login" className="underline hover:text-slate-900">
+          Sign in
+        </Link>
+      </p>
+    </div>
+  );
+}

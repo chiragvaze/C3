@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { healthRouter } from '../modules/health/health.routes.js';
+import { authRouter } from '../modules/auth/auth.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -9,3 +10,4 @@ import { healthRouter } from '../modules/health/health.routes.js';
 export const apiRouter: Router = Router();
 
 apiRouter.use('/health', healthRouter);
+apiRouter.use('/auth', authRouter);

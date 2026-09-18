@@ -91,4 +91,7 @@ export async function request<TData>(path: string, options: RequestOptions = {})
 export const apiClient = {
   get: <TData>(path: string, options?: RequestOptions): Promise<TData> =>
     request<TData>(path, { ...options, method: 'GET' }),
+
+  post: <TData>(path: string, body?: unknown, options?: RequestOptions): Promise<TData> =>
+    request<TData>(path, { ...options, method: 'POST', ...(body === undefined ? {} : { body }) }),
 };

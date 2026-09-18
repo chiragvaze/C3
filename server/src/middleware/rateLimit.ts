@@ -1,0 +1,57 @@
+import rateLimit, { type Options } from 'express-rate-limit';
+import type { Request, Response } from 'express';
+import { isTest } from '../config/env.js';
+import { ERROR_CODES } from '../types/api.types.js';
+import { sendError } from '../utils/apiResponse.js';
+import { logger } from '../utils/logger.js';
+
+/**
+ * Rate limiting for authentication endpoints (docs/SECURITY.md §11).
+ *
+ * `docs/DEVELOPMENT-PLAN.md` schedules a comprehensive rate-limiting pass for
+ * Phase 13, but the endpoints this phase introduces — login, registration,
+ * verification and password reset — are exactly the ones §11 names, so they
+ * ship protected rather than being left open until then.
+ *
+ * Limits are relaxed under NODE_ENV=test so the suite is not throttled.
+ */
+
+function handler(req: Request, res: Response): void {
+  logger.warn(`Rate limit reached for ${req.method} ${req.originalUrl}.`);
+  sendError(
+    res,
+    429,
+    ERROR_CODES.RATE_LIMITED,
+    'Too many attempts. Please wait a few minutes and try again.',
+  );
+}
+
+function createLimiter(options: {
+  windowMs: number;
+  limit: number;
+  keyFn?: Options['keyGenerator'];
+}) {
+  return rateLimit({
+    windowMs: options.windowMs,
+    limit: isTest ? 10_000 : options.limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler,
+    ...(options.keyFn ? { keyGenerator: options.keyFn } : {}),
+  });
+}
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** Registration: slow down bulk account creation. */
+export const registerRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+
+/** Login: throttles credential stuffing against a single address and IP. */
+export const loginRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 10 });
+
+/** Password reset requests: also limits using the endpoint as a mail cannon. */
+export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+
+/** Token submission endpoints: bounds brute-forcing a token value. */
+export const tokenSubmissionRateLimiter = createLimiter({ windowMs: HOUR, limit: 10 });

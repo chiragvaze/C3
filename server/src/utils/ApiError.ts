@@ -29,6 +29,24 @@ export class ApiError extends Error {
     return new ApiError(400, ERROR_CODES.VALIDATION_ERROR, message, fields);
   }
 
+  static unauthorized(
+    message = 'Authentication is required.',
+    code: ErrorCode = ERROR_CODES.AUTH_REQUIRED,
+  ): ApiError {
+    return new ApiError(401, code, message);
+  }
+
+  static forbidden(
+    message = 'You do not have permission to perform this action.',
+    code: ErrorCode = ERROR_CODES.FORBIDDEN,
+  ): ApiError {
+    return new ApiError(403, code, message);
+  }
+
+  static conflict(message = 'The resource already exists.', fields?: ErrorFields): ApiError {
+    return new ApiError(409, ERROR_CODES.CONFLICT, message, fields);
+  }
+
   static serviceUnavailable(message = 'Service temporarily unavailable.'): ApiError {
     return new ApiError(503, ERROR_CODES.SERVICE_UNAVAILABLE, message);
   }
