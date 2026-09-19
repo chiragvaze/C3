@@ -6,6 +6,8 @@ import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { AccountPage } from '../pages/AccountPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { ProfileSettingsPage } from '../pages/settings/ProfileSettingsPage';
+import { WriteArticlePage } from '../pages/articles/WriteArticlePage';
+import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { VerifyEmailPage } from '../pages/auth/VerifyEmailPage';
@@ -39,6 +41,11 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<AccountPage />} />
           <Route path="settings/profile" element={<ProfileSettingsPage />} />
+
+          {/* Article editor (docs/UI-UX.md §7) */}
+          <Route path="dashboard/articles" element={<MyArticlesPage />} />
+          <Route path="write" element={<WriteArticlePage />} />
+          <Route path="write/:id" element={<WriteArticlePage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

@@ -29,6 +29,10 @@ export const ERROR_CODES = {
   FORBIDDEN: 'FORBIDDEN',
   CONFLICT: 'CONFLICT',
   RATE_LIMITED: 'RATE_LIMITED',
+
+  // --- Phase 3: article editor -------------------------------------------
+  ARTICLE_NOT_FOUND: 'ARTICLE_NOT_FOUND',
+  ARTICLE_INVALID_STATE: 'ARTICLE_INVALID_STATE',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

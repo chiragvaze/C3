@@ -64,3 +64,12 @@ export const profileUpdateRateLimiter = createLimiter({ windowMs: 15 * MINUTE, l
  * history, so the ceiling is deliberately low.
  */
 export const usernameChangeRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+
+/**
+ * Article writes, including autosave.
+ *
+ * `docs/SECURITY.md` §11 does not name article endpoints, but autosave makes
+ * this the highest-frequency authenticated write in the product, so the
+ * ceiling is set generously above normal editing rather than left absent.
+ */
+export const articleWriteRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 120 });

@@ -54,6 +54,12 @@ export function MainLayout() {
 
             {status === 'authenticated' && user && (
               <>
+                <Link to="/write" className="text-slate-700 hover:text-slate-900">
+                  Write
+                </Link>
+                <Link to="/dashboard/articles" className="text-slate-700 hover:text-slate-900">
+                  My articles
+                </Link>
                 <Link
                   to={`/u/${encodeURIComponent(user.profile.username)}`}
                   className="text-slate-700 hover:text-slate-900"

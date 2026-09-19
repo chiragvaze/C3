@@ -3,6 +3,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/authenticate.js';
 import { profileUpdateRateLimiter, usernameChangeRateLimiter } from '../../middleware/rateLimit.js';
 import * as userController from './user.controller.js';
+import * as articleController from '../articles/article.controller.js';
 import { updateProfileSchema, updateUsernameSchema } from './user.validation.js';
 
 /**
@@ -40,3 +41,7 @@ meRouter.patch(
   validateBody(updateUsernameSchema),
   userController.updateOwnUsername,
 );
+
+// The author dashboard's article list (docs/API.md §3). It lives under `/me`
+// because the documented path is `GET /api/me/articles`.
+meRouter.get('/articles', requireAuth, articleController.listMyArticles);

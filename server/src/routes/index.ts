@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { healthRouter } from '../modules/health/health.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { meRouter, usersRouter } from '../modules/users/user.routes.js';
+import { articlesRouter } from '../modules/articles/article.routes.js';
+import { categoriesRouter } from '../modules/categories/category.routes.js';
+import { tagsRouter } from '../modules/tags/tag.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -14,3 +17,6 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
 apiRouter.use('/me', meRouter);
+apiRouter.use('/articles', articlesRouter);
+apiRouter.use('/categories', categoriesRouter);
+apiRouter.use('/tags', tagsRouter);
