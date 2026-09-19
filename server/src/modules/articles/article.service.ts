@@ -12,9 +12,16 @@ import { buildSlug } from './slug.js';
 import {
   ContentValidationError,
   emptyDocument,
+  extractPlainText,
   validateArticleContent,
   type TipTapNode,
 } from './tiptapContent.js';
+import {
+  SUBMITTABLE_STATUSES,
+  VERSIONABLE_STATUSES,
+  WITHDRAWABLE_STATUSES,
+  assertTransition,
+} from './articleState.js';
 import { toArticleDetail, toArticleSummary, toVersionDto } from './article.dto.js';
 import {
   ARTICLE_STATUSES,
@@ -271,6 +278,158 @@ export async function listVersions(
   const article = await loadOwnedArticle(articleId, user);
   const versions = await articleRepository.findVersionsForArticle(article._id);
   return versions.map(toVersionDto);
+}
+
+/**
+ * Submit a draft for review (docs/USER-FLOWS.md §7).
+ *
+ * `DRAFT → SUBMITTED`. The current version is frozen by this move: from here
+ * on `assertEditable` refuses edits, so a reviewer sees exactly what was sent
+ * (docs/DATABASE.md §4).
+ */
+export async function submitArticle(
+  user: UserDocument,
+  articleId: string,
+): Promise<ArticleDetailDto> {
+  const article = await loadOwnedArticle(articleId, user);
+
+  assertTransition(article.status as ArticleStatus, 'SUBMITTED');
+  await assertReadyForReview(article);
+
+  const updated = await articleRepository.transitionStatus({
+    articleId: article._id,
+    authorId: user._id,
+    fromStatuses: SUBMITTABLE_STATUSES,
+    toStatus: 'SUBMITTED',
+  });
+
+  if (!updated) {
+    // Lost a race: the article moved out of a submittable state in between.
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      'This article is no longer in a state that can be submitted.',
+    );
+  }
+
+  logger.info(`Article ${updated.id as string} submitted by user ${user.id as string}.`);
+  return buildDetail(updated);
+}
+
+/**
+ * An article must actually contain something before it reaches a reviewer.
+ *
+ * The documentation does not state submission preconditions, so this checks
+ * only the minimum that makes a review possible: a real title and a body with
+ * text in it.
+ */
+async function assertReadyForReview(article: ArticleDocument): Promise<void> {
+  const fields: Record<string, string> = {};
+
+  if (article.title.trim().length === 0 || article.title === UNTITLED) {
+    fields['title'] = 'Give your article a title before submitting it.';
+  }
+
+  const version = article.currentVersionId
+    ? await articleRepository.findVersionById(article.currentVersionId)
+    : null;
+
+  const bodyText = version ? extractPlainText(version.content as TipTapNode).trim() : '';
+  if (bodyText.length === 0) {
+    fields['content'] = 'Write some content before submitting it.';
+  }
+
+  if (Object.keys(fields).length > 0) {
+    throw ApiError.validation('This article is not ready to submit.', fields);
+  }
+}
+
+/**
+ * Withdraw a submission (docs/PRD.md §27).
+ *
+ * The documentation permits withdrawal from "Submitted/Under Review" but does
+ * not name the resulting state; returning the article to `DRAFT` is the only
+ * outcome that hands control back to the author.
+ */
+export async function withdrawArticle(
+  user: UserDocument,
+  articleId: string,
+): Promise<ArticleDetailDto> {
+  const article = await loadOwnedArticle(articleId, user);
+
+  assertTransition(article.status as ArticleStatus, 'DRAFT');
+
+  const updated = await articleRepository.transitionStatus({
+    articleId: article._id,
+    authorId: user._id,
+    fromStatuses: WITHDRAWABLE_STATUSES,
+    toStatus: 'DRAFT',
+    clearReviewLock: true,
+  });
+
+  if (!updated) {
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      'This article is no longer in a state that can be withdrawn.',
+    );
+  }
+
+  logger.info(`Article ${updated.id as string} withdrawn by user ${user.id as string}.`);
+  return buildDetail(updated);
+}
+
+/**
+ * Cut the next version of an article (docs/PRD.md §18).
+ *
+ * Previous versions are never touched: this appends version N+1, copying the
+ * current content as its starting point, and repoints `currentVersionId`.
+ *
+ * Permitted only where the documentation places a new version — after reviewer
+ * feedback. The edit-and-resubmit loop that follows belongs to the revisions
+ * phase, so this does not change the article's status.
+ */
+export async function createNextVersion(
+  user: UserDocument,
+  articleId: string,
+): Promise<ArticleVersionDto> {
+  const article = await loadOwnedArticle(articleId, user);
+
+  if (!VERSIONABLE_STATUSES.includes(article.status as ArticleStatus)) {
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      'A new version can only be started once changes have been requested.',
+    );
+  }
+
+  const current = article.currentVersionId
+    ? await articleRepository.findVersionById(article.currentVersionId)
+    : null;
+
+  if (!current) {
+    throw ApiError.notFound('Article not found.');
+  }
+
+  const nextNumber = (await articleRepository.latestVersionNumber(article._id)) + 1;
+
+  const version = await articleRepository.createVersion({
+    articleId: article._id,
+    versionNumber: nextNumber,
+    title: current.title,
+    content: current.content,
+    categoryId: current.categoryId ?? null,
+    tagIds: [...current.tagIds],
+    createdBy: user._id,
+  });
+
+  await articleRepository.setCurrentVersion(article._id, version._id);
+
+  logger.info(
+    `Version ${String(nextNumber)} created for article ${article.id as string} by user ${user.id as string}.`,
+  );
+
+  return toVersionDto(version);
 }
 
 export function isValidObjectId(value: string): boolean {

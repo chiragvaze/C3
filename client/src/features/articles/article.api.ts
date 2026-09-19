@@ -32,6 +32,25 @@ export function deleteArticle(id: string): Promise<{ message: string }> {
   });
 }
 
+/** Workflow transitions. The server derives the target state; none is sent. */
+export function submitArticle(id: string): Promise<{ article: ArticleDetail }> {
+  return request<{ article: ArticleDetail }>(`/articles/${encodeURIComponent(id)}/submit`, {
+    method: 'POST',
+  });
+}
+
+export function withdrawArticle(id: string): Promise<{ article: ArticleDetail }> {
+  return request<{ article: ArticleDetail }>(`/articles/${encodeURIComponent(id)}/withdraw`, {
+    method: 'POST',
+  });
+}
+
+export function createVersion(id: string): Promise<{ version: ArticleVersion }> {
+  return request<{ version: ArticleVersion }>(`/articles/${encodeURIComponent(id)}/versions`, {
+    method: 'POST',
+  });
+}
+
 export function fetchArticleBySlug(
   slug: string,
   signal?: AbortSignal,

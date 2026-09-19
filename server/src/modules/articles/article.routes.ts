@@ -8,9 +8,7 @@ import { createArticleSchema, updateArticleSchema } from './article.validation.j
 /**
  * Article routes mounted at `/api/articles` (docs/API.md §3).
  *
- * `POST /:id/submit` and `POST /:id/withdraw` belong to the Submission phase.
  * `GET /api/articles` (the public list) arrives with publishing.
- * `POST /:id/versions` belongs to Phase 4's version-creation step.
  */
 export const articlesRouter: Router = Router();
 
@@ -22,8 +20,31 @@ articlesRouter.post(
   articleController.createArticle,
 );
 
-// Ordered before `/:slug` so the versions route is not swallowed by it.
+// Ordered before `/:slug` so these are not swallowed by it.
 articlesRouter.get('/:id/versions', requireAuth, articleController.listVersions);
+
+articlesRouter.post(
+  '/:id/versions',
+  requireAuth,
+  articleWriteRateLimiter,
+  articleController.createVersion,
+);
+
+// Workflow transitions. No request body: the target state is determined by the
+// server from the article's current status, never supplied by the client.
+articlesRouter.post(
+  '/:id/submit',
+  requireAuth,
+  articleWriteRateLimiter,
+  articleController.submitArticle,
+);
+
+articlesRouter.post(
+  '/:id/withdraw',
+  requireAuth,
+  articleWriteRateLimiter,
+  articleController.withdrawArticle,
+);
 
 articlesRouter.patch(
   '/:id',

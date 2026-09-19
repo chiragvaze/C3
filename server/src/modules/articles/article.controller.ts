@@ -118,6 +118,63 @@ export function getArticleBySlug(req: Request, res: Response, next: NextFunction
     .catch(next);
 }
 
+/** POST /api/articles/:id/submit */
+export function submitArticle(req: Request, res: Response, next: NextFunction): void {
+  const user = requireUser(req, next);
+  if (!user) return;
+
+  const id = articleIdParam(req);
+  if (!id) {
+    next(ApiError.notFound('Article not found.'));
+    return;
+  }
+
+  articleService
+    .submitArticle(user, id)
+    .then((article) => {
+      sendSuccess(res, { article });
+    })
+    .catch(next);
+}
+
+/** POST /api/articles/:id/withdraw */
+export function withdrawArticle(req: Request, res: Response, next: NextFunction): void {
+  const user = requireUser(req, next);
+  if (!user) return;
+
+  const id = articleIdParam(req);
+  if (!id) {
+    next(ApiError.notFound('Article not found.'));
+    return;
+  }
+
+  articleService
+    .withdrawArticle(user, id)
+    .then((article) => {
+      sendSuccess(res, { article });
+    })
+    .catch(next);
+}
+
+/** POST /api/articles/:id/versions */
+export function createVersion(req: Request, res: Response, next: NextFunction): void {
+  const user = requireUser(req, next);
+  if (!user) return;
+
+  const id = articleIdParam(req);
+  if (!id) {
+    next(ApiError.notFound('Article not found.'));
+    return;
+  }
+
+  articleService
+    .createNextVersion(user, id)
+    .then((version) => {
+      sendSuccess(res, { version }, 201);
+    })
+    .catch(next);
+}
+
 /** GET /api/articles/:id/versions */
 export function listVersions(req: Request, res: Response, next: NextFunction): void {
   const user = requireUser(req, next);

@@ -150,6 +150,52 @@ export async function deleteOwnedArticle(
   return true;
 }
 
+/**
+ * Move an article to a new status, atomically.
+ *
+ * Both the owner and the set of acceptable current statuses are part of the
+ * filter, so this is a compare-and-swap: a second concurrent submit, or a
+ * submit racing a withdrawal, matches nothing rather than overwriting a state
+ * that has already moved on. Returns `null` when the move did not apply.
+ */
+export function transitionStatus(params: {
+  articleId: Types.ObjectId;
+  authorId: Types.ObjectId;
+  fromStatuses: readonly ArticleStatus[];
+  toStatus: ArticleStatus;
+  clearReviewLock?: boolean;
+}): Promise<ArticleDocument | null> {
+  const update: Record<string, unknown> = { status: params.toStatus };
+
+  if (params.clearReviewLock === true) {
+    // Withdrawing releases any reviewer assignment; the reviewer workflow that
+    // sets these fields arrives in a later phase.
+    update['review.reviewerId'] = null;
+    update['review.claimedAt'] = null;
+    update['review.lockExpiresAt'] = null;
+  }
+
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      authorId: params.authorId,
+      status: { $in: [...params.fromStatuses] },
+    },
+    { $set: update },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/** Highest version number currently recorded for an article. */
+export async function latestVersionNumber(articleId: Types.ObjectId): Promise<number> {
+  const latest = await ArticleVersionModel.findOne({ articleId })
+    .sort({ versionNumber: -1 })
+    .select('versionNumber')
+    .exec();
+
+  return latest?.versionNumber ?? 0;
+}
+
 export interface ListArticlesOptions {
   authorId: Types.ObjectId;
   status?: ArticleStatus;

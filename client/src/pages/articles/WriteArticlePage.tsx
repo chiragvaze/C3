@@ -2,7 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { JSONContent } from '@tiptap/react';
 import * as articleApi from '../../features/articles/article.api';
-import type { ArticleDetail, Category, Tag } from '../../features/articles/article.types';
+import type {
+  ArticleDetail,
+  ArticleStatus,
+  Category,
+  Tag,
+} from '../../features/articles/article.types';
+import {
+  canSubmit,
+  canWithdraw,
+  isEditable,
+  readOnlyReason,
+  statusLabel,
+  statusTone,
+} from '../../features/articles/articleStatus';
+import { StatusPill } from '../../components/ui/StatusPill';
 import { ArticleEditor } from '../../features/articles/editor/ArticleEditor';
 import { ArticleContent } from '../../features/articles/editor/ArticleContent';
 import { describeSaveState, useAutosave } from '../../features/articles/useAutosave';
@@ -20,8 +34,11 @@ type LoadState =
  * The article editor (docs/UI-UX.md §7).
  *
  * Layout follows the documented order: Back, Title, editor, Category, Tags,
- * Save Draft, Preview. There is no Submit control — submission belongs to a
- * later phase.
+ * Save Draft, Preview, Submit.
+ *
+ * Which workflow actions appear depends on the article's status; the server
+ * re-validates every transition, so the UI can only ever hide a legal action,
+ * never authorise an illegal one.
  */
 export function WriteArticlePage() {
   const { id } = useParams<{ id: string }>();
@@ -41,6 +58,11 @@ export function WriteArticlePage() {
   const [previewing, setPreviewing] = useState(false);
   // Lazy initialiser: reading the clock during render would be impure.
   const [now, setNow] = useState(() => Date.now());
+  // Workflow state, kept separate from `load` so transitions re-render without
+  // re-fetching the whole article.
+  const [status, setStatus] = useState<ArticleStatus>('DRAFT');
+  const [workflowPending, setWorkflowPending] = useState(false);
+  const [workflowMessage, setWorkflowMessage] = useState<string | null>(null);
 
   // Held in a ref so autosave always sends the newest body without making the
   // save callback change identity on every keystroke.
@@ -125,6 +147,7 @@ export function WriteArticlePage() {
         setTitle(detail.article.title);
         setCategoryId(detail.article.category?.id ?? '');
         setTagIds(detail.article.tags.map((tag) => tag.id));
+        setStatus(detail.article.status);
         contentRef.current = detail.article.content;
         setInitialContent(detail.article.content);
         setLoad({ status: 'ready', article: detail.article });
@@ -189,6 +212,36 @@ export function WriteArticlePage() {
     }
   }
 
+  /**
+   * Run a workflow transition.
+   *
+   * Any pending autosave is flushed first, so the reviewer receives the
+   * author's latest text rather than whatever the last debounce happened to
+   * persist.
+   */
+  async function runTransition(
+    action: (articleId: string) => Promise<{ article: ArticleDetail }>,
+    successMessage: string,
+  ) {
+    const articleId = articleIdRef.current;
+    if (articleId === null) return;
+
+    clear();
+    setWorkflowMessage(null);
+    setWorkflowPending(true);
+
+    try {
+      if (isEditable(status)) await saveNow();
+      const result = await action(articleId);
+      setStatus(result.article.status);
+      setWorkflowMessage(successMessage);
+    } catch (error) {
+      capture(error);
+    } finally {
+      setWorkflowPending(false);
+    }
+  }
+
   function toggleTag(tagId: string) {
     setTagIds((existing) =>
       existing.includes(tagId) ? existing.filter((id) => id !== tagId) : [...existing, tagId],
@@ -215,12 +268,17 @@ export function WriteArticlePage() {
     );
   }
 
+  const editable = isEditable(status);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/dashboard/articles" className="text-sm text-slate-600 hover:text-slate-900">
-          ← Back
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link to="/dashboard/articles" className="text-sm text-slate-600 hover:text-slate-900">
+            ← Back
+          </Link>
+          <StatusPill tone={statusTone(status)}>{statusLabel(status)}</StatusPill>
+        </div>
 
         <div className="flex items-center gap-3">
           <span
@@ -228,7 +286,7 @@ export function WriteArticlePage() {
             aria-live="polite"
             className={`text-sm ${saveState.status === 'error' ? 'text-rose-700' : 'text-slate-500'}`}
           >
-            {saveLabel}
+            {editable ? saveLabel : ''}
           </span>
 
           <button
@@ -244,26 +302,60 @@ export function WriteArticlePage() {
             {previewing ? 'Back to editing' : 'Preview'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleManualSave()}
-            disabled={saveState.status === 'saving'}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-          >
-            Save Draft
-          </button>
+          {editable && (
+            <button
+              type="button"
+              onClick={() => void handleManualSave()}
+              disabled={saveState.status === 'saving'}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              Save Draft
+            </button>
+          )}
+
+          {canSubmit(status) && (
+            <button
+              type="button"
+              onClick={() => void runTransition(articleApi.submitArticle, 'Submitted for review.')}
+              disabled={workflowPending || articleIdRef.current === null}
+              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {workflowPending ? 'Submitting…' : 'Submit'}
+            </button>
+          )}
+
+          {canWithdraw(status) && (
+            <button
+              type="button"
+              onClick={() =>
+                void runTransition(
+                  articleApi.withdrawArticle,
+                  'Withdrawn. This article is a draft again.',
+                )
+              }
+              disabled={workflowPending}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              {workflowPending ? 'Withdrawing…' : 'Withdraw'}
+            </button>
+          )}
         </div>
       </div>
 
       {errors.message && <Alert tone="error">{errors.message}</Alert>}
+      {errors.fields['title'] && <Alert tone="error">{errors.fields['title']}</Alert>}
       {errors.fields['content'] && <Alert tone="error">{errors.fields['content']}</Alert>}
+      {workflowMessage && <Alert tone="success">{workflowMessage}</Alert>}
+      {!editable && <Alert tone="info">{readOnlyReason(status)}</Alert>}
 
-      {previewing ? (
+      {previewing || !editable ? (
         <article className="max-w-2xl space-y-4">
           <h1 className="text-3xl font-semibold tracking-tight">
             {title.trim() === '' ? 'Untitled draft' : title}
           </h1>
-          <ArticleContent content={previewContent} />
+          {/* Once the article leaves DRAFT the body is frozen, so it is shown
+              read-only rather than in an editor that could not save. */}
+          <ArticleContent content={previewing ? previewContent : initialContent} />
         </article>
       ) : (
         <div className="space-y-6">
