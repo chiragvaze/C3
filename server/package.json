@@ -19,7 +19,8 @@
     "format:check": "prettier --check \"src/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed:categories": "tsx src/scripts/seedCategories.ts"
+    "seed:categories": "tsx src/scripts/seedCategories.ts",
+    "grant:role": "tsx src/scripts/grantRole.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.1",

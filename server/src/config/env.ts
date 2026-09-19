@@ -92,6 +92,14 @@ const envSchema = z.object({
   MAIL_OUTBOX_DIR: z.string().min(1).default('.mail'),
 
   EMAIL_FROM: z.string().min(1).default('CCC <no-reply@localhost>'),
+
+  // --- Phase 5: reviewer workflow ----------------------------------------
+
+  // How long a reviewer holds an article before the lock expires and it
+  // returns to the queue (docs/PRD.md §19.3). The exact production value is
+  // still an open decision (docs/PRD.md §50), so it is configuration, never a
+  // constant in business logic.
+  REVIEW_LOCK_TIMEOUT_MINUTES: z.coerce.number().int().positive().max(10_080).default(30),
 });
 
 export type Env = z.infer<typeof envSchema>;

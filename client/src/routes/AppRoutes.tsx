@@ -8,6 +8,8 @@ import { ProfilePage } from '../pages/ProfilePage';
 import { ProfileSettingsPage } from '../pages/settings/ProfileSettingsPage';
 import { WriteArticlePage } from '../pages/articles/WriteArticlePage';
 import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
+import { ReviewQueuePage } from '../pages/reviews/ReviewQueuePage';
+import { ReviewArticlePage } from '../pages/reviews/ReviewArticlePage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { VerifyEmailPage } from '../pages/auth/VerifyEmailPage';
@@ -46,6 +48,12 @@ export function AppRoutes() {
           <Route path="dashboard/articles" element={<MyArticlesPage />} />
           <Route path="write" element={<WriteArticlePage />} />
           <Route path="write/:id" element={<WriteArticlePage />} />
+        </Route>
+
+        {/* Reviewer workflow (docs/UI-UX.md §8, §9) */}
+        <Route element={<ProtectedRoute allowedRoles={['REVIEWER', 'ADMIN']} />}>
+          <Route path="reviews" element={<ReviewQueuePage />} />
+          <Route path="reviews/:articleId" element={<ReviewArticlePage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

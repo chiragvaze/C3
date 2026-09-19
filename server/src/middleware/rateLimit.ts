@@ -73,3 +73,11 @@ export const usernameChangeRateLimiter = createLimiter({ windowMs: HOUR, limit: 
  * ceiling is set generously above normal editing rather than left absent.
  */
 export const articleWriteRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 120 });
+
+/**
+ * Reviewer actions — claiming, releasing, deciding.
+ *
+ * Bounded so a script cannot hammer the claim endpoint to win every race, but
+ * generous enough for a reviewer working through a queue.
+ */
+export const reviewActionRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 60 });

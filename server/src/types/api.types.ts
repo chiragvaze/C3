@@ -33,6 +33,10 @@ export const ERROR_CODES = {
   // --- Phase 3: article editor -------------------------------------------
   ARTICLE_NOT_FOUND: 'ARTICLE_NOT_FOUND',
   ARTICLE_INVALID_STATE: 'ARTICLE_INVALID_STATE',
+
+  // --- Phase 5: reviewer workflow ----------------------------------------
+  ARTICLE_ALREADY_CLAIMED: 'ARTICLE_ALREADY_CLAIMED',
+  REVIEW_LOCK_EXPIRED: 'REVIEW_LOCK_EXPIRED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

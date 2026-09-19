@@ -17,6 +17,7 @@ import {
   statusTone,
 } from '../../features/articles/articleStatus';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
 import { ArticleEditor } from '../../features/articles/editor/ArticleEditor';
 import { ArticleContent } from '../../features/articles/editor/ArticleContent';
 import { describeSaveState, useAutosave } from '../../features/articles/useAutosave';
@@ -347,6 +348,11 @@ export function WriteArticlePage() {
       {errors.fields['content'] && <Alert tone="error">{errors.fields['content']}</Alert>}
       {workflowMessage && <Alert tone="success">{workflowMessage}</Alert>}
       {!editable && <Alert tone="info">{readOnlyReason(status)}</Alert>}
+
+      {/* Reviewer feedback, once there is any. Renders nothing otherwise. */}
+      {articleIdRef.current !== null && !editable && (
+        <ReviewFeedback articleId={articleIdRef.current} />
+      )}
 
       {previewing || !editable ? (
         <article className="max-w-2xl space-y-4">

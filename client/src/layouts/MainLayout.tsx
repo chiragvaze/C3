@@ -60,6 +60,11 @@ export function MainLayout() {
                 <Link to="/dashboard/articles" className="text-slate-700 hover:text-slate-900">
                   My articles
                 </Link>
+                {(user.role === 'REVIEWER' || user.role === 'ADMIN') && (
+                  <Link to="/reviews" className="text-slate-700 hover:text-slate-900">
+                    Review
+                  </Link>
+                )}
                 <Link
                   to={`/u/${encodeURIComponent(user.profile.username)}`}
                   className="text-slate-700 hover:text-slate-900"

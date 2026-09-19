@@ -186,6 +186,182 @@ export function transitionStatus(params: {
   ).exec();
 }
 
+/** Statuses whose articles may sit in the reviewer queue. */
+export const CLAIMABLE_STATUSES: readonly ArticleStatus[] = [
+  'SUBMITTED',
+  'RESUBMITTED',
+  // An UNDER_REVIEW article whose lock was released or has expired returns to
+  // the pool without changing status (no undocumented transition is invented).
+  'UNDER_REVIEW',
+];
+
+/** Matches an article whose review lock is absent or has expired. */
+function unlockedCondition(now: Date): Record<string, unknown> {
+  return {
+    $or: [
+      { 'review.reviewerId': null },
+      { 'review.lockExpiresAt': null },
+      { 'review.lockExpiresAt': { $lt: now } },
+    ],
+  };
+}
+
+/**
+ * Atomically claim an article for review (docs/ARCHITECTURE.md §9,
+ * docs/CODING-RULES.md §10, docs/SECURITY.md §8).
+ *
+ * A single conditional update does everything: it requires a claimable
+ * status, requires the lock to be absent or expired, and excludes the
+ * article's own author. Two reviewers racing therefore cannot both match —
+ * the loser updates nothing. There is no read-then-write anywhere in this
+ * path.
+ */
+export function claimArticle(params: {
+  articleId: Types.ObjectId;
+  reviewerId: Types.ObjectId;
+  now: Date;
+  lockExpiresAt: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: { $in: [...CLAIMABLE_STATUSES] },
+      // An author may never review their own article
+      // (docs/USER-FLOWS.md §25 invariant 3).
+      authorId: { $ne: params.reviewerId },
+      ...unlockedCondition(params.now),
+    },
+    {
+      $set: {
+        status: 'UNDER_REVIEW' satisfies ArticleStatus,
+        'review.reviewerId': params.reviewerId,
+        'review.claimedAt': params.now,
+        'review.lockExpiresAt': params.lockExpiresAt,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Release a review lock, leaving the article's status untouched.
+ *
+ * When `reviewerId` is supplied the release is scoped to that reviewer, so a
+ * reviewer can only drop their own lock. Omitting it is the administrative
+ * override.
+ */
+export function releaseClaim(params: {
+  articleId: Types.ObjectId;
+  reviewerId?: Types.ObjectId;
+}): Promise<ArticleDocument | null> {
+  const filter: Record<string, unknown> = { _id: params.articleId };
+  if (params.reviewerId) filter['review.reviewerId'] = params.reviewerId;
+
+  return ArticleModel.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        'review.reviewerId': null,
+        'review.claimedAt': null,
+        'review.lockExpiresAt': null,
+      },
+    },
+    { new: true },
+  ).exec();
+}
+
+/** Administrative reassignment of a review to another reviewer. */
+export function reassignClaim(params: {
+  articleId: Types.ObjectId;
+  reviewerId: Types.ObjectId;
+  now: Date;
+  lockExpiresAt: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    { _id: params.articleId, authorId: { $ne: params.reviewerId } },
+    {
+      $set: {
+        status: 'UNDER_REVIEW' satisfies ArticleStatus,
+        'review.reviewerId': params.reviewerId,
+        'review.claimedAt': params.now,
+        'review.lockExpiresAt': params.lockExpiresAt,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Apply a review decision, atomically.
+ *
+ * The filter re-asserts the whole precondition — still UNDER_REVIEW, still
+ * locked by this reviewer, lock still unexpired — so a decision submitted
+ * after the lock lapsed or after an admin reassigned the article matches
+ * nothing instead of overwriting someone else's work.
+ */
+export function applyReviewDecision(params: {
+  articleId: Types.ObjectId;
+  reviewerId: Types.ObjectId;
+  now: Date;
+  nextStatus: ArticleStatus;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: 'UNDER_REVIEW' satisfies ArticleStatus,
+      'review.reviewerId': params.reviewerId,
+      'review.lockExpiresAt': { $gt: params.now },
+    },
+    {
+      $set: {
+        status: params.nextStatus,
+        'review.reviewerId': null,
+        'review.claimedAt': null,
+        'review.lockExpiresAt': null,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+export async function setLastReviewId(
+  articleId: Types.ObjectId,
+  reviewId: Types.ObjectId,
+): Promise<void> {
+  await ArticleModel.updateOne(
+    { _id: articleId },
+    { $set: { 'review.lastReviewId': reviewId } },
+  ).exec();
+}
+
+/** Articles a reviewer may claim right now, excluding their own work. */
+export function findClaimableArticles(
+  reviewerId: Types.ObjectId,
+  now: Date,
+): Promise<ArticleDocument[]> {
+  return ArticleModel.find({
+    status: { $in: [...CLAIMABLE_STATUSES] },
+    authorId: { $ne: reviewerId },
+    ...unlockedCondition(now),
+  })
+    .sort({ updatedAt: 1 })
+    .limit(100)
+    .exec();
+}
+
+/** Articles this reviewer currently holds an unexpired lock on. */
+export function findArticlesLockedBy(
+  reviewerId: Types.ObjectId,
+  now: Date,
+): Promise<ArticleDocument[]> {
+  return ArticleModel.find({
+    'review.reviewerId': reviewerId,
+    'review.lockExpiresAt': { $gt: now },
+  })
+    .sort({ 'review.lockExpiresAt': 1 })
+    .exec();
+}
+
 /** Highest version number currently recorded for an article. */
 export async function latestVersionNumber(articleId: Types.ObjectId): Promise<number> {
   const latest = await ArticleVersionModel.findOne({ articleId })
