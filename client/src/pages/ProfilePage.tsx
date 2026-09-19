@@ -5,6 +5,7 @@ import type { ProfileLookup } from '../features/profile/profile.types';
 import { ApiRequestError } from '../services/apiClient';
 import { Alert } from '../components/ui/Alert';
 import { StatusPill } from '../components/ui/StatusPill';
+import { ArticleCard } from '../features/articles/ArticleCard';
 import { useAuth } from '../features/auth/useAuth';
 
 type LoadState =
@@ -87,6 +88,7 @@ export function ProfilePage() {
   }
 
   const { profile, isFormerMember, role } = lookup.user;
+  const { articles, articleTotal } = lookup;
   const isOwnProfile = currentUser?.profile.username === profile.username;
   const socialEntries = Object.entries(profile.socialLinks);
 
@@ -151,10 +153,26 @@ export function ProfilePage() {
       )}
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-slate-900">Published articles</h2>
-        <p className="text-sm text-slate-500">
-          Publishing is not available yet, so this author has no published articles to show.
-        </p>
+        <h2 className="text-sm font-semibold text-slate-900">
+          Published articles
+          {articles.length > 0 && (
+            <span className="ml-2 font-normal text-slate-500">({articleTotal})</span>
+          )}
+        </h2>
+
+        {articles.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            {isFormerMember
+              ? 'This former member has no published articles.'
+              : 'This author has not published anything yet.'}
+          </p>
+        ) : (
+          <div>
+            {articles.map((article) => (
+              <ArticleCard key={article.id} article={article} />
+            ))}
+          </div>
+        )}
       </section>
     </article>
   );

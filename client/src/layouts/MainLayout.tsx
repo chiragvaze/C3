@@ -36,6 +36,12 @@ export function MainLayout() {
           </Link>
 
           <nav aria-label="Account" className="flex items-center gap-4 text-sm">
+            {/* Published articles are public, so this is shown to everyone
+                (docs/PRD.md §8). */}
+            <Link to="/articles" className="text-slate-700 hover:text-slate-900">
+              Articles
+            </Link>
+
             {status === 'loading' && <span className="text-slate-400">…</span>}
 
             {status === 'anonymous' && (
@@ -63,6 +69,11 @@ export function MainLayout() {
                 {(user.role === 'REVIEWER' || user.role === 'ADMIN') && (
                   <Link to="/reviews" className="text-slate-700 hover:text-slate-900">
                     Review
+                  </Link>
+                )}
+                {user.role === 'ADMIN' && (
+                  <Link to="/admin/publishing" className="text-slate-700 hover:text-slate-900">
+                    Publishing
                   </Link>
                 )}
                 <Link

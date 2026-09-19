@@ -6,9 +6,14 @@ import * as userRepository from './user.repository.js';
 import { toPublicUser, toSelfUser } from './user.dto.js';
 import type { UserDocument } from './user.model.js';
 import type { ProfileLookupDto, SelfUserDto } from './user.types.js';
+import { listPublishedByAuthor } from '../articles/article.service.js';
 import type { UpdateProfileInput, UpdateUsernameInput } from './user.validation.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
+
+/** First page of an author's published work; the profile is not a feed. */
+const PROFILE_ARTICLES_PAGE = 1;
+const PROFILE_ARTICLES_LIMIT = 20;
 
 /**
  * Resolve a public profile by username (docs/PRD.md §29, §30).
@@ -28,11 +33,20 @@ export async function getPublicProfile(requestedUsername: string): Promise<Profi
   const canonicalUsername = user.profile.username;
   const normalizedRequest = requestedUsername.trim().toLowerCase();
 
+  // Published work only (docs/PRD.md §29). An archived author keeps theirs,
+  // because published content stays part of the college archive.
+  const published = await listPublishedByAuthor(user.id as string, {
+    page: PROFILE_ARTICLES_PAGE,
+    limit: PROFILE_ARTICLES_LIMIT,
+  });
+
   return {
     user: toPublicUser(user),
     requestedUsername: normalizedRequest,
     canonicalUsername,
     isRedirect: normalizedRequest !== canonicalUsername,
+    articles: published.articles,
+    articleTotal: published.total,
   };
 }
 

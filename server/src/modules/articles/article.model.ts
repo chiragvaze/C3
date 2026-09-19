@@ -1,5 +1,10 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType, type Model } from 'mongoose';
-import { ARTICLE_STATUSES, type ArticleStatus } from './article.types.js';
+import {
+  ARTICLE_STATUSES,
+  FEATURED_NOMINATION_STATUSES,
+  type ArticleStatus,
+  type FeaturedNominationStatus,
+} from './article.types.js';
 
 /**
  * `articles` collection (docs/DATABASE.md §3).
@@ -7,10 +12,9 @@ import { ARTICLE_STATUSES, type ArticleStatus } from './article.types.js';
  * The document carries no body: content lives in `article_versions`, and
  * `currentVersionId` points at the version in play.
  *
- * The `review`, `publication`, `featured`, `engagement`, `viewStats` and
- * `removal` sub-documents are declared so the stored shape matches the
- * documented model, but nothing in this phase writes to them — they belong to
- * Phases 5, 7, 8 and 10.
+ * The `engagement`, `viewStats` and `removal` sub-documents are declared so the
+ * stored shape matches the documented model, but nothing writes to them yet —
+ * they belong to Phases 8, 10 and 11.
  */
 const articleSchema = new Schema(
   {
@@ -44,15 +48,31 @@ const articleSchema = new Schema(
       scheduledAt: { type: Date, default: null },
       publishedAt: { type: Date, default: null },
       unpublishedAt: { type: Date, default: null },
+      // The administrator who scheduled the article. The scheduler publishes
+      // with no human present, and audit records require a real actor, so the
+      // person whose decision the job is carrying out is retained here rather
+      // than inventing a synthetic system account (docs/DATABASE.md §3, §14).
+      scheduledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     },
 
     featured: {
       isFeatured: { type: Boolean, default: false },
       featuredAt: { type: Date, default: null },
       featuredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      // Featured is a two-step editorial decision: a reviewer nominates, an
+      // administrator approves (docs/PRD.md §21, docs/USER-FLOWS.md §13).
+      // `nominationStatus` is the state of that first step and is independent
+      // of `isFeatured`, which only an administrator may set.
+      nominationStatus: {
+        type: String,
+        enum: FEATURED_NOMINATION_STATUSES,
+        default: 'NONE' satisfies FeaturedNominationStatus,
+      },
+      nominatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      nominatedAt: { type: Date, default: null },
     },
 
-    // --- Phase 8: social interactions ------------------------------------
+    // --- Phase 8: social interactions -------------------------------------
     engagement: {
       likeCount: { type: Number, default: 0, min: 0 },
       commentCount: { type: Number, default: 0, min: 0 },
@@ -81,6 +101,12 @@ articleSchema.index({ status: 1, createdAt: -1 });
 articleSchema.index({ status: 1, 'publication.scheduledAt': 1 });
 articleSchema.index({ categoryId: 1, status: 1, createdAt: -1 });
 articleSchema.index({ 'review.reviewerId': 1, status: 1 });
+
+// The public "latest published" listing sorts newest-first, so the index is
+// descending on the publication date. `status + createdAt` cannot serve it:
+// that would order articles by when the draft was started, not when it was
+// published (docs/DATABASE.md §16).
+articleSchema.index({ status: 1, 'publication.publishedAt': -1 });
 
 export type ArticleSchemaType = InferSchemaType<typeof articleSchema>;
 export type ArticleDocument = HydratedDocument<ArticleSchemaType>;

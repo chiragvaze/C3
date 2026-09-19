@@ -54,10 +54,14 @@ publication:
   scheduledAt
   publishedAt
   unpublishedAt
+  scheduledBy
 featured:
   isFeatured
   featuredAt
   featuredBy
+  nominationStatus
+  nominatedBy
+  nominatedAt
 engagement:
   likeCount
   commentCount
@@ -74,6 +78,35 @@ updatedAt
 
 Statuses:
 `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `CHANGES_REQUESTED`, `RESUBMITTED`, `REJECTED`, `APPROVED`, `SCHEDULED`, `PUBLISHED`, `UNPUBLISHED`
+
+### Publication fields
+
+`scheduledAt` is the requested publication instant; `publishedAt` is the
+instant publication actually happened, which for a scheduled article is when
+the scheduler ran and may be later than `scheduledAt`. Both are retained after
+publication. `unpublishedAt` is set when an Admin unpublishes; `publishedAt`
+and `slug` are preserved so the archive record and shared links stay intact.
+
+`scheduledBy` records the Admin who scheduled the publication. The scheduler
+publishes with no human present, and audit records require a real actor, so the
+publication is attributed to the person whose decision the job carried out
+rather than to a synthetic system account.
+
+### Featured fields
+
+Featured is a two-step editorial decision: a Reviewer nominates and an Admin
+approves (see `PRD.md` §21). `isFeatured`, `featuredAt` and `featuredBy` record
+the Admin's decision and are writable only by an Admin.
+
+`nominationStatus` tracks the Reviewer's step, independently of `isFeatured`:
+
+`NONE` — never nominated, or a previous nomination was cleared
+`PENDING` — a Reviewer has nominated it; awaiting an Admin
+`APPROVED` — an Admin accepted it; the article is featured
+`DECLINED` — an Admin rejected the nomination
+
+`nominatedBy` and `nominatedAt` record who nominated the article and when. A
+nomination never sets `isFeatured`.
 
 ## 4. article_versions
 ```text
@@ -246,8 +279,8 @@ Types: `EMAIL_VERIFICATION`, `PASSWORD_RESET`, `REFRESH_SESSION`
 ```text
 users: unique email, unique username, role, accountStatus
 articles: unique slug, authorId+status, status+createdAt,
-          status+publication.scheduledAt, categoryId+status+createdAt,
-          review.reviewerId+status
+          status+publication.scheduledAt, status+publication.publishedAt desc,
+          categoryId+status+createdAt, review.reviewerId+status
 article_versions: articleId+versionNumber unique
 reviews: articleId+createdAt, reviewerId+createdAt
 comments: articleId+createdAt, articleId+parentCommentId+createdAt

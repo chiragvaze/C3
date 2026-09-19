@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 import { logger } from './utils/logger.js';
 
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -14,6 +15,18 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
   shuttingDown = true;
 
   logger.info(`Shutting down (${reason})...`);
+
+  // Stop accepting new scheduled publications and let any tick already in
+  // progress finish before the database connection closes underneath it.
+  try {
+    await stopScheduler();
+  } catch (error) {
+    logger.error(
+      `Error while stopping the scheduler: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
 
   if (httpServer) {
     await new Promise<void>((resolve) => {
@@ -71,6 +84,10 @@ async function start(): Promise<void> {
     logger.error('Check MONGODB_URI in server/.env and that MongoDB is reachable.');
     process.exit(1);
   }
+
+  // Only once the database is reachable: the scheduler's first action is a
+  // query, and `createApp()` deliberately does not start it.
+  startScheduler();
 
   const app = createApp();
 

@@ -79,7 +79,7 @@ const OTHER_USER = {
 describe('article state machine', () => {
   it('declares exactly the documented transition graph', () => {
     // docs/ARCHITECTURE.md §8 and docs/PRD.md §17, plus the withdrawal edges
-    // from docs/PRD.md §27.
+    // from docs/PRD.md §27 and the cancel-schedule edge from docs/PRD.md §22.
     expect(STATUS_TRANSITIONS).toEqual({
       DRAFT: ['SUBMITTED'],
       SUBMITTED: ['UNDER_REVIEW', 'DRAFT'],
@@ -88,10 +88,16 @@ describe('article state machine', () => {
       RESUBMITTED: ['UNDER_REVIEW'],
       REJECTED: [],
       APPROVED: ['SCHEDULED', 'PUBLISHED'],
-      SCHEDULED: ['PUBLISHED'],
+      SCHEDULED: ['PUBLISHED', 'APPROVED'],
       PUBLISHED: ['UNPUBLISHED'],
       UNPUBLISHED: [],
     });
+  });
+
+  it('keeps UNPUBLISHED terminal', () => {
+    // No document defines republication, so no edge is invented for it
+    // (Phase 7 decision D3).
+    expect(STATUS_TRANSITIONS.UNPUBLISHED).toEqual([]);
   });
 
   it('covers every status with no undocumented target', () => {

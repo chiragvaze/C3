@@ -37,6 +37,16 @@ const collegeDomainsSchema = z
   );
 
 /**
+ * Accept the usual spellings of a boolean flag from a `.env` file, where every
+ * value arrives as a string.
+ */
+const booleanFlagSchema = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0', 'yes', 'no'])])
+  .transform((value) =>
+    typeof value === 'boolean' ? value : value === 'true' || value === '1' || value === 'yes',
+  );
+
+/**
  * Environment contract for the server.
  *
  * Phase 0 (runtime/database) and Phase 1 (authentication) variables are
@@ -100,6 +110,21 @@ const envSchema = z.object({
   // still an open decision (docs/PRD.md §50), so it is configuration, never a
   // constant in business logic.
   REVIEW_LOCK_TIMEOUT_MINUTES: z.coerce.number().int().positive().max(10_080).default(30),
+
+  // --- Phase 7: publishing -----------------------------------------------
+
+  // The scheduler that turns SCHEDULED articles into PUBLISHED ones
+  // (docs/ARCHITECTURE.md §10). It polls MongoDB, which is the only source of
+  // truth, so disabling it never loses a schedule — it only postpones it.
+  PUBLISH_SCHEDULER_ENABLED: booleanFlagSchema.default(true),
+
+  // Poll interval. Publication is therefore accurate to within one interval,
+  // which is why the schedule endpoint refuses times in the past.
+  PUBLISH_SCHEDULER_INTERVAL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
+
+  // How far ahead an article may be scheduled. A ceiling stops a mistyped year
+  // from parking an approved article indefinitely.
+  PUBLISH_MAX_SCHEDULE_DAYS: z.coerce.number().int().positive().max(3650).default(365),
 });
 
 export type Env = z.infer<typeof envSchema>;

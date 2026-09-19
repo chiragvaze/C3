@@ -1,9 +1,11 @@
 import { apiClient, request } from '../../services/apiClient';
 import type {
+  ArticleBySlugResponse,
   ArticleDetail,
   ArticleListResponse,
   ArticleVersion,
   Category,
+  PublicArticleListResponse,
   SaveArticlePayload,
   Tag,
 } from './article.types';
@@ -51,12 +53,35 @@ export function createVersion(id: string): Promise<{ version: ArticleVersion }> 
   });
 }
 
+/**
+ * Read one article by slug.
+ *
+ * Published articles resolve for anyone; anything else resolves only for its
+ * author or an administrator, and the `editorial` half of the response is
+ * present only for those callers (docs/API.md §3).
+ */
 export function fetchArticleBySlug(
   slug: string,
   signal?: AbortSignal,
-): Promise<{ article: ArticleDetail }> {
-  return apiClient.get<{ article: ArticleDetail }>(
+): Promise<ArticleBySlugResponse> {
+  return apiClient.get<ArticleBySlugResponse>(
     `/articles/${encodeURIComponent(slug)}`,
+    signal ? { signal } : {},
+  );
+}
+
+/** The public listing: published articles, newest first (docs/API.md §3). */
+export function fetchPublishedArticles(
+  params: { page?: number; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<PublicArticleListResponse> {
+  const query = new URLSearchParams();
+  if (params.page !== undefined) query.set('page', String(params.page));
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+
+  const suffix = query.toString();
+  return apiClient.get<PublicArticleListResponse>(
+    `/articles${suffix ? `?${suffix}` : ''}`,
     signal ? { signal } : {},
   );
 }

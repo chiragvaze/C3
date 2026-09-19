@@ -78,6 +78,10 @@ Edit `server/.env` and set at minimum:
 | `MAIL_TRANSPORT` | `file` — the local development outbox |
 | `MAIL_OUTBOX_DIR` | Outbox directory, git-ignored (default `.mail`) |
 | `EMAIL_FROM` | From address on outgoing mail |
+| `REVIEW_LOCK_TIMEOUT_MINUTES` | Reviewer claim lifetime (default 30) |
+| `PUBLISH_SCHEDULER_ENABLED` | Run the publication scheduler (default `true`; always off under `test`) |
+| `PUBLISH_SCHEDULER_INTERVAL_SECONDS` | Scheduler poll interval (default 60) |
+| `PUBLISH_MAX_SCHEDULE_DAYS` | Furthest a publication may be scheduled (default 365) |
 
 Generate a signing key with:
 
@@ -246,7 +250,30 @@ POST /api/auth/logout         clears the session cookie
 POST /api/auth/forgot-password
 POST /api/auth/reset-password
 GET  /api/auth/me             current user (requires a session)
+
+GET  /api/articles            public list of published articles
+GET  /api/articles/:slug      published article, or own/admin draft
+POST /api/articles            create a draft
+...                           see docs/API.md §3 for the full article surface
+
+POST  /api/articles/:id/publish           publish now (admin)
+POST  /api/articles/:id/schedule          schedule publication (admin)
+POST  /api/articles/:id/schedule/cancel   cancel a schedule (admin)
+POST  /api/articles/:id/unpublish         unpublish (admin)
+PATCH /api/articles/:id/featured          nominate (reviewer) or feature (admin)
+GET   /api/admin/articles                 publishing queue (admin)
+GET   /api/reviews/nominations            pending featured nominations
 ```
+
+### Publication scheduling
+
+Approved articles can be published immediately or scheduled. A background job
+polls MongoDB every `PUBLISH_SCHEDULER_INTERVAL_SECONDS` and publishes anything
+whose time has arrived. The schedule lives entirely in the database, so
+restarting the server never loses one — an article that fell due while the
+process was down publishes on the next tick.
+
+A scheduled article is not public until it is published.
 
 ---
 

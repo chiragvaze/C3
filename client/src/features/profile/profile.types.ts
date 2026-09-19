@@ -1,4 +1,5 @@
 import type { AuthUser, UserRole } from '../auth/auth.types';
+import type { PublicArticleSummary } from '../articles/article.types';
 
 /** Public view of a user. Never carries email or any auth data. */
 export interface PublicUser {
@@ -28,6 +29,14 @@ export interface ProfileLookup {
   requestedUsername: string;
   canonicalUsername: string;
   isRedirect: boolean;
+  /**
+   * The author's published articles (docs/PRD.md §29).
+   *
+   * Published only — a profile never discloses drafts or work in review — and
+   * preserved for archived accounts.
+   */
+  articles: PublicArticleSummary[];
+  articleTotal: number;
 }
 
 export interface UpdateProfilePayload {

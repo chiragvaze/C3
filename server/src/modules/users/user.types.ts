@@ -1,3 +1,5 @@
+import type { PublicArticleSummaryDto } from '../articles/article.types.js';
+
 /**
  * User enums exactly as documented in `docs/ARCHITECTURE.md` §7 and
  * `docs/DATABASE.md` §2. Do not rename or extend these values without
@@ -82,4 +84,13 @@ export interface ProfileLookupDto {
   requestedUsername: string;
   canonicalUsername: string;
   isRedirect: boolean;
+  /**
+   * The author's published articles (docs/PRD.md §29, docs/UI-UX.md §10).
+   *
+   * Published only, so a profile never discloses drafts or work in review.
+   * Preserved for archived accounts, whose published work remains part of the
+   * college archive.
+   */
+  articles: PublicArticleSummaryDto[];
+  articleTotal: number;
 }

@@ -81,3 +81,20 @@ export const articleWriteRateLimiter = createLimiter({ windowMs: 5 * MINUTE, lim
  * generous enough for a reviewer working through a queue.
  */
 export const reviewActionRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 60 });
+
+/**
+ * Publishing actions — publish, schedule, cancel, unpublish, featured.
+ *
+ * `docs/SECURITY.md` §11 names "sensitive Admin APIs", which these are: each
+ * one changes what the public can see.
+ */
+export const publishingActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 60 });
+
+/**
+ * Public article reads.
+ *
+ * The first endpoints in the product reachable with no session at all, so the
+ * client IP is the only key available. The ceiling is set well above ordinary
+ * reading so a person browsing the archive is never throttled.
+ */
+export const publicReadRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });

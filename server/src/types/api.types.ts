@@ -37,6 +37,15 @@ export const ERROR_CODES = {
   // --- Phase 5: reviewer workflow ----------------------------------------
   ARTICLE_ALREADY_CLAIMED: 'ARTICLE_ALREADY_CLAIMED',
   REVIEW_LOCK_EXPIRED: 'REVIEW_LOCK_EXPIRED',
+
+  // --- Phase 7: publishing -----------------------------------------------
+  // `ARTICLE_INVALID_STATE` remains the general case; these exist so the
+  // client can explain precisely why a publishing action was refused.
+  ARTICLE_NOT_APPROVED: 'ARTICLE_NOT_APPROVED',
+  ARTICLE_ALREADY_PUBLISHED: 'ARTICLE_ALREADY_PUBLISHED',
+  ARTICLE_NOT_PUBLISHED: 'ARTICLE_NOT_PUBLISHED',
+  ARTICLE_NOT_SCHEDULED: 'ARTICLE_NOT_SCHEDULED',
+  SCHEDULE_TIME_INVALID: 'SCHEDULE_TIME_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

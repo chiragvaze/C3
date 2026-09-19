@@ -4,6 +4,7 @@ import { requireAuth } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/authorize.js';
 import { reviewActionRateLimiter } from '../../middleware/rateLimit.js';
 import * as reviewController from './review.controller.js';
+import * as publishingController from '../publishing/publishing.controller.js';
 import { reassignReviewSchema, submitReviewSchema } from './review.validation.js';
 
 /**
@@ -27,6 +28,15 @@ const reviewerOnly = requireRole('REVIEWER', 'ADMIN');
 // Fixed segments first, so they are not captured by `/:articleId`.
 reviewsRouter.get('/available', reviewerOnly, reviewController.listAvailable);
 reviewsRouter.get('/my', reviewerOnly, reviewController.listMine);
+
+/**
+ * `GET /api/reviews/nominations` — the reviewer dashboard's "Featured
+ * Nominations" section (docs/UI-UX.md §9).
+ *
+ * Also serves the administrator's featured queue, so both actors in the
+ * documented nomination workflow read the same list.
+ */
+reviewsRouter.get('/nominations', reviewerOnly, publishingController.listNominations);
 
 reviewsRouter.post(
   '/:articleId/claim',

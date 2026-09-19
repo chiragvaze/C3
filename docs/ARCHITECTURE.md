@@ -134,15 +134,44 @@ SUBMITTED
 UNDER_REVIEW
  ├─ CHANGES_REQUESTED → RESUBMITTED → UNDER_REVIEW
  ├─ REJECTED
- └─ APPROVED → SCHEDULED → PUBLISHED
+ └─ APPROVED ⇄ SCHEDULED → PUBLISHED → UNPUBLISHED
 ```
 Only valid transitions are allowed.
+
+`APPROVED → PUBLISHED` is publish-now; `APPROVED → SCHEDULED → PUBLISHED` is
+scheduled publication. An Admin may also publish a `SCHEDULED` article early.
+
+`SCHEDULED → APPROVED` is cancellation of a scheduled publication
+(`PRD.md` §22); it clears `publication.scheduledAt` and leaves the article
+eligible to be scheduled or published again.
+
+`UNPUBLISHED` is terminal. Republication is not defined and is not
+implemented.
+
+`SUBMITTED → DRAFT` and `UNDER_REVIEW → DRAFT` are author withdrawal
+(`PRD.md` §27).
 
 ## 9. Reviewer Claim
 Claiming must be atomic. Use a conditional MongoDB update so two reviewers cannot claim the same article. Store reviewer ID, claim time, and lock expiry. Admin can release/reassign.
 
 ## 10. Scheduled Publishing
 A backend scheduler finds scheduled articles whose publication time has arrived and changes them to `PUBLISHED`. Frontend timers must never be the source of truth.
+
+Implementation: a `setInterval` poll over MongoDB in `server/src/jobs/`, started
+from `server.ts` after the database connection succeeds and stopped during
+shutdown. It is never started inside `createApp()`, and it is disabled under
+`NODE_ENV=test`.
+
+All scheduler state lives in the database (`status` and
+`publication.scheduledAt`), so a restart loses nothing and an article that fell
+due while the process was down publishes on the next tick. Each article is
+published by its own conditional update, which makes concurrent ticks and
+multiple server instances safe. A failure on one article is logged and the
+batch continues; the article keeps its `SCHEDULED` status and the next tick
+retries it.
+
+Configuration: `PUBLISH_SCHEDULER_ENABLED`,
+`PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS`.
 
 ## 11. Images
 Use Cloudinary or equivalent. Do not store binary image data in MongoDB.

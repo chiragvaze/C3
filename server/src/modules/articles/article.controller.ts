@@ -3,7 +3,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { getAuthenticatedUser } from '../../middleware/authenticate.js';
 import * as articleService from './article.service.js';
-import { listMyArticlesSchema } from './article.validation.js';
+import { listMyArticlesSchema, publicArticleListSchema } from './article.validation.js';
 import type { CreateArticleInput, UpdateArticleInput } from './article.validation.js';
 import type { UserDocument } from '../users/user.model.js';
 
@@ -101,7 +101,8 @@ export function listMyArticles(req: Request, res: Response, next: NextFunction):
  * GET /api/articles/:slug
  *
  * Mounted behind `optionalAuth`: a published article is public, while an
- * unpublished one is visible only to its author.
+ * unpublished one resolves only for its author or an administrator. The
+ * `editorial` half of the payload is present only for those callers.
  */
 export function getArticleBySlug(req: Request, res: Response, next: NextFunction): void {
   const slug = req.params['slug'];
@@ -112,8 +113,29 @@ export function getArticleBySlug(req: Request, res: Response, next: NextFunction
 
   articleService
     .getArticleBySlug(slug, req.user)
-    .then((article) => {
-      sendSuccess(res, { article });
+    .then((result) => {
+      sendSuccess(res, result);
+    })
+    .catch(next);
+}
+
+/**
+ * GET /api/articles
+ *
+ * The public listing. Anonymous-accessible and published-only
+ * (docs/API.md §3).
+ */
+export function listPublishedArticles(req: Request, res: Response, next: NextFunction): void {
+  const parsed = publicArticleListSchema.safeParse(req.query);
+  if (!parsed.success) {
+    next(ApiError.validation('Invalid query parameters.'));
+    return;
+  }
+
+  articleService
+    .listPublishedArticles(parsed.data)
+    .then((result) => {
+      sendSuccess(res, result);
     })
     .catch(next);
 }

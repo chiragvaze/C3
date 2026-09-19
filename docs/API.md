@@ -29,7 +29,7 @@ Registration must validate the college domain and must not allow a client to ass
 
 ## 3. Articles
 ```text
-GET    /api/articles
+GET    /api/articles                ?page&limit   — public, published only
 GET    /api/articles/:slug
 GET    /api/me/articles
 POST   /api/articles
@@ -42,6 +42,15 @@ POST   /api/articles/:id/versions
 ```
 
 Only published articles are public.
+
+`GET /api/articles` accepts pagination and nothing else; search, filtering and
+sorting belong to Explore.
+
+`GET /api/articles/:slug` returns `{ article, editorial }`. `article` is the
+public shape. `editorial` — status, version and publication/featured state — is
+present only when the caller is the author or an Admin, and is `null` on a
+public read. A non-published article resolves only for its author or an Admin;
+everyone else receives 404, not 403, so unpublished slugs are not enumerable.
 
 ## 4. Reviews
 ```text
@@ -57,12 +66,33 @@ Only the assigned reviewer can normally submit the review. Admin can override.
 
 ## 5. Publishing
 ```text
-POST  /api/articles/:id/schedule
+POST  /api/articles/:id/schedule          body: { scheduledAt }
+POST  /api/articles/:id/schedule/cancel
 POST  /api/articles/:id/publish
 POST  /api/articles/:id/unpublish
-PATCH /api/articles/:id/featured
+PATCH /api/articles/:id/featured          body: { featured }
 ```
 Only approved articles can be scheduled/published.
+
+`schedule`, `schedule/cancel`, `publish` and `unpublish` are Admin-only.
+`scheduledAt` must be in the future and within `PUBLISH_MAX_SCHEDULE_DAYS`.
+
+`featured` is open to Reviewer and Admin, and its meaning depends on the
+caller's role (`PRD.md` §21):
+
+- Reviewer + `featured: true` → nominate; `isFeatured` is not changed
+- Reviewer + `featured: false` → refused
+- Admin + `featured: true` → feature, approving any pending nomination
+- Admin + `featured: false` → unfeature
+
+Supporting lists:
+```text
+GET /api/admin/articles      ?status&page&limit   — Admin publishing queue
+GET /api/reviews/nominations ?page&limit          — pending featured nominations
+```
+
+Publishing error codes: `ARTICLE_NOT_APPROVED`, `ARTICLE_ALREADY_PUBLISHED`,
+`ARTICLE_NOT_PUBLISHED`, `ARTICLE_NOT_SCHEDULED`, `SCHEDULE_TIME_INVALID`.
 
 ## 6. Comments
 ```text

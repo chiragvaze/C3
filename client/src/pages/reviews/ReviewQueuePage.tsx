@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import * as reviewApi from '../../features/reviews/review.api';
+import * as publishingApi from '../../features/publishing/publishing.api';
 import type { ClaimedArticle, Review, ReviewQueueItem } from '../../features/reviews/review.types';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { minutesRemaining, useNow } from '../../features/reviews/useNow';
+import { FeaturedNominations } from '../../features/reviews/FeaturedNominations';
 
-type Tab = 'available' | 'current' | 'completed';
+type Tab = 'available' | 'current' | 'completed' | 'nominations';
 
 interface Data {
   available: ReviewQueueItem[];
@@ -102,10 +104,33 @@ export function ReviewQueuePage() {
     }
   }, []);
 
+  /**
+   * Nominate an article for Featured (docs/PRD.md §21).
+   *
+   * A reviewer's half of the workflow: this records the nomination and does
+   * not feature anything — the administrator makes the final decision.
+   */
+  const handleNominate = useCallback(async (articleId: string) => {
+    setBusyId(articleId);
+    setNotice(null);
+    setActionError(null);
+    try {
+      await publishingApi.setFeatured(articleId, true);
+      setNotice('Nominated. An administrator will make the final decision.');
+    } catch (error) {
+      setActionError(
+        error instanceof ApiRequestError ? error.message : 'Could not nominate that article.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
+
   const tabs: ReadonlyArray<{ id: Tab; label: string }> = [
     { id: 'available', label: 'Available' },
     { id: 'current', label: 'Currently reviewing' },
     { id: 'completed', label: 'Completed' },
+    { id: 'nominations', label: 'Featured nominations' },
   ];
 
   return (
@@ -192,8 +217,14 @@ export function ReviewQueuePage() {
       )}
 
       {state.status === 'ready' && tab === 'completed' && (
-        <CompletedList reviews={state.data.reviews} />
+        <CompletedList
+          reviews={state.data.reviews}
+          busyId={busyId}
+          onNominate={(articleId) => void handleNominate(articleId)}
+        />
       )}
+
+      {tab === 'nominations' && <FeaturedNominations />}
     </div>
   );
 }
@@ -256,7 +287,15 @@ function Deadline({ expiresAt }: { expiresAt: string }) {
   );
 }
 
-function CompletedList({ reviews }: { reviews: Review[] }) {
+function CompletedList({
+  reviews,
+  busyId,
+  onNominate,
+}: {
+  reviews: Review[];
+  busyId: string | null;
+  onNominate: (articleId: string) => void;
+}) {
   if (reviews.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
@@ -278,6 +317,21 @@ function CompletedList({ reviews }: { reviews: Review[] }) {
               comment
               {review.inlineComments.length === 1 ? '' : 's'}
             </span>
+
+            {/* Only an approved article can be put forward
+                (docs/PRD.md §21). The server checks this again. */}
+            {review.decision === 'APPROVE' && (
+              <button
+                type="button"
+                disabled={busyId === review.articleId}
+                onClick={() => {
+                  onNominate(review.articleId);
+                }}
+                className="ml-auto rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                {busyId === review.articleId ? 'Nominating…' : 'Nominate for Featured'}
+              </button>
+            )}
           </div>
           {review.overallFeedback && (
             <p className="text-sm text-slate-700">{review.overallFeedback}</p>

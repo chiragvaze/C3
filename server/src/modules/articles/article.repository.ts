@@ -394,6 +394,339 @@ export async function latestVersionNumber(articleId: Types.ObjectId): Promise<nu
   return latest?.versionNumber ?? 0;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 7 — publishing
+//
+// Administrative and scheduler transitions. These are deliberately separate
+// from `transitionStatus` above, which scopes every write to `authorId`: that
+// ownership filter is an author-action security control and is never relaxed.
+// Each function below is a single conditional update carrying its whole
+// precondition, so two concurrent operations cannot both apply — the loser
+// matches nothing and receives `null` (docs/PRD.md §42).
+// ---------------------------------------------------------------------------
+
+/**
+ * Publish an article (docs/USER-FLOWS.md §12).
+ *
+ * The acceptable source statuses live inside the filter, so an article that
+ * leaves a publishable state between the service's check and this write
+ * matches nothing rather than being published from an unapproved state.
+ */
+export function publishArticle(params: {
+  articleId: Types.ObjectId;
+  fromStatuses: readonly ArticleStatus[];
+  now: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: { $in: [...params.fromStatuses] },
+    },
+    {
+      $set: {
+        status: 'PUBLISHED' satisfies ArticleStatus,
+        // The actual instant publication happened, not the instant it was
+        // scheduled for. `publication.scheduledAt` is left in place as the
+        // record of what was intended.
+        'publication.publishedAt': params.now,
+        'publication.unpublishedAt': null,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Publish a scheduled article whose time has arrived — the scheduler's write.
+ *
+ * `publication.scheduledAt` is re-asserted inside the filter, not merely in the
+ * query that found the article. That closes the window in which an
+ * administrator reschedules or cancels between the scheduler's read and its
+ * write, and it is also what makes running several server instances safe:
+ * whichever tick gets there first is the only one that matches.
+ */
+export function publishDueScheduled(params: {
+  articleId: Types.ObjectId;
+  now: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: 'SCHEDULED' satisfies ArticleStatus,
+      'publication.scheduledAt': { $ne: null, $lte: params.now },
+    },
+    {
+      $set: {
+        status: 'PUBLISHED' satisfies ArticleStatus,
+        'publication.publishedAt': params.now,
+        'publication.unpublishedAt': null,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Schedule, or reschedule, a publication (docs/PRD.md §22).
+ *
+ * `scheduledBy` records the administrator whose decision this is, so the
+ * scheduler can later attribute the publication to a real person instead of a
+ * synthetic system account (docs/DATABASE.md §3).
+ */
+export function scheduleArticle(params: {
+  articleId: Types.ObjectId;
+  fromStatuses: readonly ArticleStatus[];
+  scheduledAt: Date;
+  scheduledBy: Types.ObjectId;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: { $in: [...params.fromStatuses] },
+    },
+    {
+      $set: {
+        status: 'SCHEDULED' satisfies ArticleStatus,
+        'publication.scheduledAt': params.scheduledAt,
+        'publication.scheduledBy': params.scheduledBy,
+        'publication.unpublishedAt': null,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Cancel a scheduled publication (docs/PRD.md §22).
+ *
+ * Returns the article to `APPROVED` and clears the schedule. Requiring
+ * `SCHEDULED` in the filter means a cancellation racing the scheduler cannot
+ * un-publish an article that has just gone live — it simply matches nothing.
+ */
+export function cancelSchedule(params: {
+  articleId: Types.ObjectId;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: 'SCHEDULED' satisfies ArticleStatus,
+    },
+    {
+      $set: {
+        status: 'APPROVED' satisfies ArticleStatus,
+        'publication.scheduledAt': null,
+        'publication.scheduledBy': null,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Unpublish an article (docs/PRD.md §6.4).
+ *
+ * `publication.publishedAt` and `slug` survive: the original publication date
+ * is part of the archive record, and a shared link must not change meaning
+ * (docs/PRD.md §23.3). Featured state is preserved too — unpublishing already
+ * removes the article from every public surface, so clearing an editorial
+ * decision as a side effect would destroy information for no benefit.
+ */
+export function unpublishArticle(params: {
+  articleId: Types.ObjectId;
+  now: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: 'PUBLISHED' satisfies ArticleStatus,
+    },
+    {
+      $set: {
+        status: 'UNPUBLISHED' satisfies ArticleStatus,
+        'publication.unpublishedAt': params.now,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Record a reviewer's featured nomination (docs/PRD.md §21).
+ *
+ * Pointedly does not touch `featured.isFeatured`: a nomination is a request for
+ * an administrator's decision, not the decision itself. The article's author is
+ * excluded in the filter as well as in the service, so nobody can nominate
+ * their own work.
+ */
+export function nominateFeatured(params: {
+  articleId: Types.ObjectId;
+  reviewerId: Types.ObjectId;
+  statuses: readonly ArticleStatus[];
+  now: Date;
+}): Promise<ArticleDocument | null> {
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: { $in: [...params.statuses] },
+      authorId: { $ne: params.reviewerId },
+    },
+    {
+      $set: {
+        'featured.nominationStatus': 'PENDING',
+        'featured.nominatedBy': params.reviewerId,
+        'featured.nominatedAt': params.now,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * An administrator's featured decision (docs/PRD.md §21).
+ *
+ * Featuring resolves any pending nomination to `APPROVED`; unfeaturing resets
+ * the nomination so the article can be nominated again later. Featuring
+ * directly, with no nomination, is explicitly permitted by the documentation.
+ */
+export function setFeatured(params: {
+  articleId: Types.ObjectId;
+  adminId: Types.ObjectId;
+  featured: boolean;
+  statuses: readonly ArticleStatus[];
+  now: Date;
+}): Promise<ArticleDocument | null> {
+  const update = params.featured
+    ? {
+        'featured.isFeatured': true,
+        'featured.featuredAt': params.now,
+        'featured.featuredBy': params.adminId,
+        'featured.nominationStatus': 'APPROVED',
+      }
+    : {
+        'featured.isFeatured': false,
+        'featured.featuredAt': null,
+        'featured.featuredBy': null,
+        'featured.nominationStatus': 'NONE',
+        'featured.nominatedBy': null,
+        'featured.nominatedAt': null,
+      };
+
+  return ArticleModel.findOneAndUpdate(
+    {
+      _id: params.articleId,
+      status: { $in: [...params.statuses] },
+    },
+    { $set: update },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Scheduled articles whose publication time has arrived.
+ *
+ * Rides the documented `status + publication.scheduledAt` index. Bounded so a
+ * long backlog after downtime is drained over several ticks rather than in one
+ * enormous batch.
+ */
+export function findDueScheduled(now: Date, limit: number): Promise<ArticleDocument[]> {
+  return ArticleModel.find({
+    status: 'SCHEDULED' satisfies ArticleStatus,
+    'publication.scheduledAt': { $ne: null, $lte: now },
+  })
+    .sort({ 'publication.scheduledAt': 1 })
+    .limit(limit)
+    .exec();
+}
+
+export interface PaginationOptions {
+  page: number;
+  limit: number;
+}
+
+/**
+ * The public listing: published articles, newest first (docs/API.md §3).
+ *
+ * The status filter is a literal, not a parameter, so no caller can widen this
+ * query to include unpublished work.
+ */
+export async function listPublished(
+  options: PaginationOptions,
+): Promise<{ articles: ArticleDocument[]; total: number }> {
+  const filter = { status: 'PUBLISHED' satisfies ArticleStatus };
+
+  const [articles, total] = await Promise.all([
+    ArticleModel.find(filter)
+      .sort({ 'publication.publishedAt': -1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    ArticleModel.countDocuments(filter).exec(),
+  ]);
+
+  return { articles, total };
+}
+
+/** Published articles by one author, for their public profile (docs/PRD.md §29). */
+export async function listPublishedByAuthor(
+  authorId: Types.ObjectId,
+  options: PaginationOptions,
+): Promise<{ articles: ArticleDocument[]; total: number }> {
+  const filter = { authorId, status: 'PUBLISHED' satisfies ArticleStatus };
+
+  const [articles, total] = await Promise.all([
+    ArticleModel.find(filter)
+      .sort({ 'publication.publishedAt': -1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    ArticleModel.countDocuments(filter).exec(),
+  ]);
+
+  return { articles, total };
+}
+
+/**
+ * The administrator's publishing queue.
+ *
+ * Deliberately minimal: an optional status filter and pagination. The wider
+ * article-management surface belongs to the admin phase.
+ */
+export async function listForAdmin(
+  options: PaginationOptions & { status?: ArticleStatus },
+): Promise<{ articles: ArticleDocument[]; total: number }> {
+  const filter: Record<string, unknown> = {};
+  if (options.status) filter['status'] = options.status;
+
+  const [articles, total] = await Promise.all([
+    ArticleModel.find(filter)
+      .sort({ updatedAt: -1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    ArticleModel.countDocuments(filter).exec(),
+  ]);
+
+  return { articles, total };
+}
+
+/** Articles awaiting an administrator's featured decision (docs/UI-UX.md §9). */
+export async function listPendingNominations(
+  options: PaginationOptions,
+): Promise<{ articles: ArticleDocument[]; total: number }> {
+  const filter = { 'featured.nominationStatus': 'PENDING' };
+
+  const [articles, total] = await Promise.all([
+    ArticleModel.find(filter)
+      .sort({ 'featured.nominatedAt': -1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    ArticleModel.countDocuments(filter).exec(),
+  ]);
+
+  return { articles, total };
+}
+
 export interface ListArticlesOptions {
   authorId: Types.ObjectId;
   status?: ArticleStatus;

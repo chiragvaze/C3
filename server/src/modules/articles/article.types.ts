@@ -19,6 +19,23 @@ export const ARTICLE_STATUSES = [
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 
 /**
+ * State of the featured *nomination* step (docs/DATABASE.md §3).
+ *
+ * Featured is two decisions, not one: a reviewer nominates and an
+ * administrator approves (docs/PRD.md §21). This tracks the first step only —
+ * whether an article is actually featured is `featured.isFeatured`, which no
+ * reviewer can set.
+ *
+ * `NONE`      — never nominated, or a previous nomination was withdrawn.
+ * `PENDING`   — a reviewer has nominated it; awaiting an administrator.
+ * `APPROVED`  — an administrator accepted it; the article is featured.
+ * `DECLINED`  — an administrator rejected the nomination.
+ */
+export const FEATURED_NOMINATION_STATUSES = ['NONE', 'PENDING', 'APPROVED', 'DECLINED'] as const;
+
+export type FeaturedNominationStatus = (typeof FEATURED_NOMINATION_STATUSES)[number];
+
+/**
  * Statuses in which the author may still edit their own article.
  *
  * `DRAFT` is free editing (docs/PRD.md §27). `CHANGES_REQUESTED` is the
@@ -63,7 +80,13 @@ export interface ArticleVersionDto {
   createdAt: string;
 }
 
-/** Summary shape for list views; deliberately omits the article body. */
+/**
+ * Summary shape for the author's own list views; omits the article body.
+ *
+ * `publication` and `featured` are read-only here: the dashboard shows an
+ * author when their article is scheduled or published, but every action that
+ * changes those values is an administrator's (docs/PRD.md §22).
+ */
 export interface ArticleSummaryDto {
   id: string;
   title: string;
@@ -71,6 +94,8 @@ export interface ArticleSummaryDto {
   status: ArticleStatus;
   category: CategoryDto | null;
   tags: TagDto[];
+  publication: PublicationDto;
+  featured: FeaturedDto;
   createdAt: string;
   updatedAt: string;
 }
@@ -81,4 +106,87 @@ export interface ArticleDetailDto extends ArticleSummaryDto {
   currentVersionId: string | null;
   versionNumber: number;
   content: unknown;
+}
+
+/**
+ * The privileged half of `GET /api/articles/:slug`.
+ *
+ * Present only when the caller is the article's author or an administrator.
+ * Its absence is what tells the client it is looking at a public read.
+ */
+export interface ArticleEditorialDto {
+  status: ArticleStatus;
+  currentVersionId: string | null;
+  versionNumber: number;
+  publication: PublicationDto;
+  featured: FeaturedDto;
+}
+
+/** Publishing timestamps (docs/DATABASE.md §3). */
+export interface PublicationDto {
+  scheduledAt: string | null;
+  publishedAt: string | null;
+  unpublishedAt: string | null;
+}
+
+/**
+ * Featured state.
+ *
+ * `nominatedBy` is an id only — resolving it to a name is done by the
+ * endpoints that need it, and never on a public response.
+ */
+export interface FeaturedDto {
+  isFeatured: boolean;
+  featuredAt: string | null;
+  nominationStatus: FeaturedNominationStatus;
+  nominatedAt: string | null;
+}
+
+/** Author identity as shown beside a published article (docs/PRD.md §29). */
+export interface ArticleAuthorDto {
+  id: string;
+  fullName: string;
+  username: string;
+  profilePhoto: string | null;
+  /** Archived accounts keep their attribution and read "Former Member". */
+  isFormerMember: boolean;
+}
+
+/**
+ * A published article in a public list (docs/UI-UX.md §5).
+ *
+ * Carries no view counts (docs/PRD.md §4, §28), no review data, no removal
+ * data and no author email. Engagement counters are omitted entirely rather
+ * than reported as zero — they arrive with Phase 8.
+ */
+export interface PublicArticleSummaryDto {
+  id: string;
+  title: string;
+  slug: string;
+  category: CategoryDto | null;
+  tags: TagDto[];
+  author: ArticleAuthorDto | null;
+  publishedAt: string | null;
+  excerpt: string;
+  previewImageUrl: string | null;
+  isFeatured: boolean;
+}
+
+/** A published article's full reading view (docs/UI-UX.md §6). */
+export interface PublicArticleDetailDto extends PublicArticleSummaryDto {
+  /** Validated TipTap JSON, rendered read-only by the client. */
+  content: unknown;
+}
+
+/** A row in the administrator's publishing queue (docs/UI-UX.md §9). */
+export interface AdminArticleDto {
+  id: string;
+  title: string;
+  slug: string;
+  status: ArticleStatus;
+  category: CategoryDto | null;
+  author: ArticleAuthorDto | null;
+  publication: PublicationDto;
+  featured: FeaturedDto;
+  updatedAt: string;
 }

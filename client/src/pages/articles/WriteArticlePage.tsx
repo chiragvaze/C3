@@ -132,6 +132,13 @@ export function WriteArticlePage() {
               status: 'DRAFT',
               category: null,
               tags: [],
+              publication: { scheduledAt: null, publishedAt: null, unpublishedAt: null },
+              featured: {
+                isFeatured: false,
+                featuredAt: null,
+                nominationStatus: 'NONE',
+                nominatedAt: null,
+              },
               createdAt: '',
               updatedAt: '',
               authorId: '',
@@ -154,23 +161,44 @@ export function WriteArticlePage() {
         const detail = await articleApi.fetchArticleBySlug(summary.slug, controller.signal);
         if (controller.signal.aborted) return;
 
+        // `editorial` is present because this is the author's own article; the
+        // server omits it on a public read.
+        const editorial = detail.editorial;
+
+        if (!editorial) {
+          setLoad({ status: 'error', message: 'This draft could not be found.' });
+          return;
+        }
+
         setTitle(detail.article.title);
         setCategoryId(detail.article.category?.id ?? '');
         setTagIds(detail.article.tags.map((tag) => tag.id));
-        setStatus(detail.article.status);
-        setVersionNumber(detail.article.versionNumber);
+        setStatus(editorial.status);
+        setVersionNumber(editorial.versionNumber);
         contentRef.current = detail.article.content;
         setInitialContent(detail.article.content);
-        setLoad({ status: 'ready', article: detail.article });
+        setLoad({
+          status: 'ready',
+          article: {
+            ...summary,
+            authorId: '',
+            currentVersionId: editorial.currentVersionId,
+            versionNumber: editorial.versionNumber,
+            content: detail.article.content,
+            status: editorial.status,
+            publication: editorial.publication,
+            featured: editorial.featured,
+          },
+        });
 
-        if (detail.article.status === 'CHANGES_REQUESTED') {
+        if (editorial.status === 'CHANGES_REQUESTED') {
           // A revision is open when no review points at the current version —
           // the same rule the server enforces before accepting an edit.
           const history = await reviewApi.fetchArticleReviews(id, controller.signal);
           if (controller.signal.aborted) return;
           setHasOpenRevision(
             !history.reviews.some(
-              (review) => review.articleVersionId === detail.article.currentVersionId,
+              (review) => review.articleVersionId === editorial.currentVersionId,
             ),
           );
         }

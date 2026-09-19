@@ -43,6 +43,18 @@ export const listMyArticlesSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/**
+ * The public listing accepts pagination and nothing else.
+ *
+ * No `status` parameter exists on purpose — the filter is a literal in the
+ * repository, so there is no request shape that can widen the listing beyond
+ * published articles (docs/API.md §3).
+ */
+export const publicArticleListSchema = z.strictObject({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
 export const createTagSchema = z.strictObject({
   name: z
     .string()
@@ -62,4 +74,5 @@ export const createTagSchema = z.strictObject({
 export type CreateArticleInput = z.infer<typeof createArticleSchema>;
 export type UpdateArticleInput = z.infer<typeof updateArticleSchema>;
 export type ListMyArticlesInput = z.infer<typeof listMyArticlesSchema>;
+export type PublicArticleListInput = z.infer<typeof publicArticleListSchema>;
 export type CreateTagInput = z.infer<typeof createTagSchema>;

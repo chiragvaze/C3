@@ -21,6 +21,16 @@ export type ErrorCode =
   | 'FORBIDDEN'
   | 'CONFLICT'
   | 'RATE_LIMITED'
+  | 'ARTICLE_NOT_FOUND'
+  | 'ARTICLE_INVALID_STATE'
+  | 'ARTICLE_ALREADY_CLAIMED'
+  | 'REVIEW_LOCK_EXPIRED'
+  // Publishing (docs/API.md §5).
+  | 'ARTICLE_NOT_APPROVED'
+  | 'ARTICLE_ALREADY_PUBLISHED'
+  | 'ARTICLE_NOT_PUBLISHED'
+  | 'ARTICLE_NOT_SCHEDULED'
+  | 'SCHEDULE_TIME_INVALID'
   // Returned by the client itself when the API could not be reached at all.
   | 'NETWORK_ERROR';
 

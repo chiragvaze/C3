@@ -7,9 +7,14 @@ import { Schema, model, type HydratedDocument, type InferSchemaType, type Model 
  * no update or delete path, and the schema carries `createdAt` but no
  * `updatedAt` so a record has no mutable timestamp to rewrite.
  *
- * This phase records only the actions the security requirements explicitly
- * name — admin lock overrides and reassignment, and review decisions
- * (docs/SECURITY.md §8, §20). The broader audit surface is a later phase.
+ * Records the actions the security requirements explicitly name — admin lock
+ * overrides and reassignment, review decisions, and publication, unpublication
+ * and featured changes (docs/SECURITY.md §8, §20; docs/PRD.md §45). Scheduling
+ * is audited too: neither document names it, but a scheduled publication is a
+ * publication decision and is what an operator would need to reconstruct.
+ *
+ * The broader moderation audit surface is a later phase, as is the admin-facing
+ * viewer for these records.
  */
 export const AUDIT_ACTIONS = [
   'REVIEW_CLAIM_REASSIGNED',
@@ -17,6 +22,15 @@ export const AUDIT_ACTIONS = [
   'REVIEW_DECISION_APPROVE',
   'REVIEW_DECISION_REQUEST_CHANGES',
   'REVIEW_DECISION_REJECT',
+
+  // --- Phase 7: publishing -----------------------------------------------
+  'ARTICLE_PUBLISHED',
+  'ARTICLE_SCHEDULED',
+  'ARTICLE_SCHEDULE_CANCELLED',
+  'ARTICLE_UNPUBLISHED',
+  'ARTICLE_FEATURE_NOMINATED',
+  'ARTICLE_FEATURED',
+  'ARTICLE_UNFEATURED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

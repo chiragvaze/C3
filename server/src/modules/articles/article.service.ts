@@ -18,6 +18,7 @@ import {
   type TipTapNode,
 } from './tiptapContent.js';
 import {
+  PUBLIC_STATUS,
   SUBMISSION_TARGET,
   VERSIONABLE_STATUSES,
   WITHDRAWABLE_STATUSES,
@@ -25,21 +26,34 @@ import {
   humanStatus,
   isSubmittable,
 } from './articleState.js';
-import { toArticleDetail, toArticleSummary, toVersionDto } from './article.dto.js';
+import {
+  toArticleDetail,
+  toArticleEditorial,
+  toArticleSummary,
+  toPublicArticleDetail,
+  toPublicArticleSummary,
+  toVersionDto,
+} from './article.dto.js';
 import {
   ARTICLE_STATUSES,
   AUTHOR_DELETABLE_STATUSES,
   AUTHOR_EDITABLE_STATUSES,
   type ArticleDetailDto,
+  type ArticleEditorialDto,
   type ArticleStatus,
   type ArticleSummaryDto,
   type ArticleVersionDto,
+  type PublicArticleDetailDto,
+  type PublicArticleSummaryDto,
 } from './article.types.js';
 import { existsReviewForVersion } from '../reviews/review.repository.js';
+import { findById as findUserById } from '../users/user.repository.js';
 import type { ArticleDocument } from './article.model.js';
+import type { ArticleVersionDocument } from './articleVersion.model.js';
 import type {
   CreateArticleInput,
   ListMyArticlesInput,
+  PublicArticleListInput,
   UpdateArticleInput,
 } from './article.validation.js';
 
@@ -291,17 +305,21 @@ export async function listOwnArticles(
 }
 
 /**
- * Load a single article by slug, for editing or preview.
+ * Load a single article by slug (docs/API.md §3).
  *
- * `docs/API.md` §3 states that only published articles are public. Until the
- * publishing phase exists, that means this endpoint serves an article to its
- * author only; anyone else receives 404 rather than a 403, so the existence of
- * a draft is not disclosed.
+ * Only a `PUBLISHED` article is public (docs/USER-FLOWS.md §25 invariant 1).
+ * Anything else resolves for its author and for administrators only, and
+ * everyone else receives 404 rather than 403 so unpublished slugs are not
+ * enumerable.
+ *
+ * The response is the public shape by default. `editorial` is added only for
+ * the author or an administrator, which makes privacy the baseline: a field
+ * has to be deliberately placed in the privileged half to be exposed at all.
  */
 export async function getArticleBySlug(
   slug: string,
   viewer: UserDocument | undefined,
-): Promise<ArticleDetailDto> {
+): Promise<{ article: PublicArticleDetailDto; editorial: ArticleEditorialDto | null }> {
   const article = await articleRepository.findArticleBySlug(slug);
 
   if (!article) {
@@ -309,13 +327,101 @@ export async function getArticleBySlug(
   }
 
   const isOwner = viewer !== undefined && article.authorId.toString() === (viewer.id as string);
-  const isPublished = article.status === 'PUBLISHED';
+  const isAdmin = viewer !== undefined && viewer.role === 'ADMIN';
+  const isPublished = article.status === PUBLIC_STATUS;
 
-  if (!isPublished && !isOwner) {
+  if (!isPublished && !isOwner && !isAdmin) {
     throw ApiError.notFound('Article not found.');
   }
 
-  return buildDetail(article);
+  const version = article.currentVersionId
+    ? await articleRepository.findVersionById(article.currentVersionId)
+    : null;
+
+  return {
+    article: await buildPublicDetail(article, version),
+    editorial: isOwner || isAdmin ? toArticleEditorial(article, version) : null,
+  };
+}
+
+async function buildPublicDetail(
+  article: ArticleDocument,
+  version: ArticleVersionDocument | null,
+): Promise<PublicArticleDetailDto> {
+  const [category, tags, author] = await Promise.all([
+    article.categoryId ? findCategoryById(article.categoryId) : Promise.resolve(null),
+    findTagsByIds(article.tagIds),
+    findUserById(article.authorId.toString()),
+  ]);
+
+  return toPublicArticleDetail(article, version, category, tags, author);
+}
+
+async function buildPublicSummary(article: ArticleDocument): Promise<PublicArticleSummaryDto> {
+  const [version, category, tags, author] = await Promise.all([
+    article.currentVersionId
+      ? articleRepository.findVersionById(article.currentVersionId)
+      : Promise.resolve(null),
+    article.categoryId ? findCategoryById(article.categoryId) : Promise.resolve(null),
+    findTagsByIds(article.tagIds),
+    findUserById(article.authorId.toString()),
+  ]);
+
+  return toPublicArticleSummary(article, version, category, tags, author);
+}
+
+export interface PublicArticleListResult {
+  articles: PublicArticleSummaryDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/**
+ * The public article list (docs/API.md §3).
+ *
+ * Published articles, newest first. Deliberately offers no search, filter or
+ * sort parameters — Explore is a later phase, and widening this query is how a
+ * listing endpoint accidentally becomes a way to enumerate drafts.
+ */
+export async function listPublishedArticles(
+  query: PublicArticleListInput,
+): Promise<PublicArticleListResult> {
+  const { articles, total } = await articleRepository.listPublished({
+    page: query.page,
+    limit: query.limit,
+  });
+
+  return {
+    articles: await Promise.all(articles.map(buildPublicSummary)),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
+}
+
+/** One author's published articles, for their public profile (docs/PRD.md §29). */
+export async function listPublishedByAuthor(
+  authorId: string,
+  query: PublicArticleListInput,
+): Promise<PublicArticleListResult> {
+  const id = articleRepository.toObjectId(authorId);
+
+  if (!id) {
+    return { articles: [], total: 0, page: query.page, limit: query.limit };
+  }
+
+  const { articles, total } = await articleRepository.listPublishedByAuthor(id, {
+    page: query.page,
+    limit: query.limit,
+  });
+
+  return {
+    articles: await Promise.all(articles.map(buildPublicSummary)),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   canSubmit,
   canWithdraw,
   openArticleLabel,
+  publicationSummary,
   statusLabel,
   statusTone,
 } from '../../features/articles/articleStatus';
@@ -165,11 +166,20 @@ export function MyArticlesPage() {
                     {article.category?.name ?? 'No category'} · Updated{' '}
                     {new Date(article.updatedAt).toLocaleDateString()}
                   </p>
+                  {/* Publication state is shown but never actionable here:
+                      publishing is an administrator's decision
+                      (docs/PRD.md §22). */}
+                  {publicationSummary(article) && (
+                    <p className="mt-0.5 text-xs text-slate-600">{publicationSummary(article)}</p>
+                  )}
                 </div>
 
-                <StatusPill tone={statusTone(article.status)}>
-                  {statusLabel(article.status)}
-                </StatusPill>
+                <div className="flex items-center gap-2">
+                  <StatusPill tone={statusTone(article.status)}>
+                    {statusLabel(article.status)}
+                  </StatusPill>
+                  {article.featured.isFeatured && <StatusPill tone="positive">Featured</StatusPill>}
+                </div>
 
                 <div className="flex items-center gap-2">
                   <Link

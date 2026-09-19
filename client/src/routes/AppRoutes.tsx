@@ -8,6 +8,9 @@ import { ProfilePage } from '../pages/ProfilePage';
 import { ProfileSettingsPage } from '../pages/settings/ProfileSettingsPage';
 import { WriteArticlePage } from '../pages/articles/WriteArticlePage';
 import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
+import { ArticleListPage } from '../pages/articles/ArticleListPage';
+import { ArticlePage } from '../pages/articles/ArticlePage';
+import { PublishingPage } from '../pages/admin/PublishingPage';
 import { ReviewQueuePage } from '../pages/reviews/ReviewQueuePage';
 import { ReviewArticlePage } from '../pages/reviews/ReviewArticlePage';
 import { LoginPage } from '../pages/auth/LoginPage';
@@ -39,6 +42,11 @@ export function AppRoutes() {
         {/* Public profiles (docs/PRD.md §29) */}
         <Route path="u/:username" element={<ProfilePage />} />
 
+        {/* Published articles are readable without an account
+            (docs/PRD.md §8, docs/API.md §3) */}
+        <Route path="articles" element={<ArticleListPage />} />
+        <Route path="articles/:slug" element={<ArticlePage />} />
+
         {/* Requires a valid session */}
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<AccountPage />} />
@@ -54,6 +62,12 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute allowedRoles={['REVIEWER', 'ADMIN']} />}>
           <Route path="reviews" element={<ReviewQueuePage />} />
           <Route path="reviews/:articleId" element={<ReviewArticlePage />} />
+        </Route>
+
+        {/* Publishing (docs/DEVELOPMENT-PLAN.md Phase 7). Administrators only;
+            the server authorises every action again. */}
+        <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+          <Route path="admin/publishing" element={<PublishingPage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

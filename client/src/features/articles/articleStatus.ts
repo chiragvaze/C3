@@ -130,7 +130,50 @@ export function readOnlyReason(status: ArticleStatus): string {
       return 'Your revision is waiting for a reviewer.';
     case 'REJECTED':
       return 'This article was not accepted for publication.';
+    case 'APPROVED':
+      return 'This article is approved and waiting for an administrator to publish it.';
+    case 'SCHEDULED':
+      return 'This article is scheduled for publication and cannot be edited.';
+    case 'PUBLISHED':
+      return 'This article is published. Published work cannot be edited — request removal if it must come down.';
+    case 'UNPUBLISHED':
+      return 'An administrator has unpublished this article.';
     default:
       return 'This article can no longer be edited directly.';
   }
+}
+
+/**
+ * A short line describing where an article stands in publication.
+ *
+ * Read-only: every action that changes these values is an administrator's
+ * (docs/PRD.md §22).
+ */
+export function publicationSummary(article: {
+  status: ArticleStatus;
+  publication: {
+    scheduledAt: string | null;
+    publishedAt: string | null;
+    unpublishedAt: string | null;
+  };
+}): string | null {
+  const { scheduledAt, publishedAt, unpublishedAt } = article.publication;
+
+  if (article.status === 'SCHEDULED' && scheduledAt) {
+    return `Scheduled for ${new Date(scheduledAt).toLocaleString()}`;
+  }
+
+  if (article.status === 'PUBLISHED' && publishedAt) {
+    return `Published ${new Date(publishedAt).toLocaleDateString()}`;
+  }
+
+  if (article.status === 'UNPUBLISHED' && unpublishedAt) {
+    return `Unpublished ${new Date(unpublishedAt).toLocaleDateString()}`;
+  }
+
+  if (article.status === 'APPROVED') {
+    return 'Approved — awaiting publication';
+  }
+
+  return null;
 }
