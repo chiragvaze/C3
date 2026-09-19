@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import * as articleApi from '../../features/articles/article.api';
 import { ArticleContent } from '../../features/articles/editor/ArticleContent';
 import { statusLabel, statusTone } from '../../features/articles/articleStatus';
 import type { ArticleBySlugResponse, Tag } from '../../features/articles/article.types';
+import { LikeButton } from '../../features/engagement/LikeButton';
+import { RepostButton } from '../../features/engagement/RepostButton';
+import { BookmarkButton } from '../../features/engagement/BookmarkButton';
+import { ShareMenu } from '../../features/engagement/ShareMenu';
+import { ReportDialog } from '../../features/engagement/ReportDialog';
+import { CommentList } from '../../features/comments/CommentList';
+import { useAuth } from '../../features/auth/useAuth';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
 import { StatusPill } from '../../components/ui/StatusPill';
@@ -25,8 +32,18 @@ type LoadState =
 
 export function ArticlePage() {
   const { slug } = useParams<{ slug: string }>();
+  const { user } = useAuth();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [signInPrompt, setSignInPrompt] = useState(false);
+  const [reporting, setReporting] = useState(false);
+
+  const handleRequireSignIn = useCallback(() => {
+    // An anonymous reader is prompted to sign in rather than shown a refused
+    // request (docs/USER-FLOWS.md §1).
+    setSignInPrompt(true);
+    setActionError(null);
+  }, []);
 
   useEffect(() => {
     // A route without a slug cannot match this page; the render path below
@@ -81,20 +98,7 @@ export function ArticlePage() {
 
   const { article, editorial } = state.data;
   const publishedOn = article.publishedAt ? new Date(article.publishedAt) : null;
-
-  async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 2000);
-    } catch {
-      // Clipboard access can be refused; the URL is visible in the address bar
-      // either way, so this is not worth an error banner.
-      setCopied(false);
-    }
-  }
+  const isOwnArticle = article.author?.id === user?.id;
 
   return (
     <article className="mx-auto max-w-2xl space-y-6">
@@ -164,15 +168,69 @@ export function ArticlePage() {
         </ul>
       )}
 
-      <footer className="border-t border-slate-200 pt-4">
-        <button
-          type="button"
-          onClick={() => void handleCopyLink()}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          {copied ? 'Link copied' : 'Copy link'}
-        </button>
+      {/* Like / repost / save / share (docs/UI-UX.md §6). Every action is
+          authorised again on the server. */}
+      <footer className="space-y-3 border-t border-slate-200 pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <LikeButton
+            articleId={article.id}
+            likeCount={article.engagement.likeCount}
+            liked={article.viewer?.liked ?? null}
+            onRequireSignIn={handleRequireSignIn}
+            onError={setActionError}
+          />
+          <RepostButton
+            articleId={article.id}
+            repostCount={article.engagement.repostCount}
+            reposted={article.viewer?.reposted ?? null}
+            onRequireSignIn={handleRequireSignIn}
+            onError={setActionError}
+          />
+          <BookmarkButton
+            articleId={article.id}
+            bookmarked={article.viewer?.bookmarked ?? null}
+            onRequireSignIn={handleRequireSignIn}
+            onError={setActionError}
+          />
+          <ShareMenu title={article.title} url={window.location.href} />
+
+          {/* An author reporting their own article is refused by the server,
+              so the action is not offered to them. */}
+          {article.viewer !== null && !isOwnArticle && (
+            <button
+              type="button"
+              onClick={() => {
+                setReporting(true);
+              }}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Report
+            </button>
+          )}
+        </div>
+
+        {signInPrompt && (
+          <Alert tone="info">
+            <Link to="/login" className="font-medium underline">
+              Sign in
+            </Link>{' '}
+            to like, repost or save this article.
+          </Alert>
+        )}
+
+        {actionError && <Alert tone="error">{actionError}</Alert>}
       </footer>
+
+      <CommentList articleId={article.id} />
+
+      {reporting && (
+        <ReportDialog
+          target={{ kind: 'article', id: article.id, label: article.title }}
+          onClose={() => {
+            setReporting(false);
+          }}
+        />
+      )}
     </article>
   );
 }

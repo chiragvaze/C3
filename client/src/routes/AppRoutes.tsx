@@ -11,6 +11,7 @@ import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
 import { ArticleListPage } from '../pages/articles/ArticleListPage';
 import { ArticlePage } from '../pages/articles/ArticlePage';
 import { PublishingPage } from '../pages/admin/PublishingPage';
+import { SavedArticlesPage } from '../pages/SavedArticlesPage';
 import { ReviewQueuePage } from '../pages/reviews/ReviewQueuePage';
 import { ReviewArticlePage } from '../pages/reviews/ReviewArticlePage';
 import { LoginPage } from '../pages/auth/LoginPage';
@@ -54,6 +55,9 @@ export function AppRoutes() {
 
           {/* Article editor (docs/UI-UX.md §7) */}
           <Route path="dashboard/articles" element={<MyArticlesPage />} />
+
+          {/* Saved Articles is private to its owner (docs/PRD.md §24) */}
+          <Route path="saved" element={<SavedArticlesPage />} />
           <Route path="write" element={<WriteArticlePage />} />
           <Route path="write/:id" element={<WriteArticlePage />} />
         </Route>

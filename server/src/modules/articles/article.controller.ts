@@ -133,7 +133,7 @@ export function listPublishedArticles(req: Request, res: Response, next: NextFun
   }
 
   articleService
-    .listPublishedArticles(parsed.data)
+    .listPublishedArticles(parsed.data, req.user)
     .then((result) => {
       sendSuccess(res, result);
     })

@@ -88,7 +88,7 @@ export function ProfilePage() {
   }
 
   const { profile, isFormerMember, role } = lookup.user;
-  const { articles, articleTotal } = lookup;
+  const { articles, articleTotal, reposts, repostTotal } = lookup;
   const isOwnProfile = currentUser?.profile.username === profile.username;
   const socialEntries = Object.entries(profile.socialLinks);
 
@@ -174,6 +174,22 @@ export function ProfilePage() {
           </div>
         )}
       </section>
+
+      {/* Reposts reference the original articles and keep their authors'
+          attribution (docs/PRD.md §23.2). */}
+      {reposts.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Reposts
+            <span className="ml-2 font-normal text-slate-500">({repostTotal})</span>
+          </h2>
+          <div>
+            {reposts.map((article) => (
+              <ArticleCard key={`repost-${article.id}`} article={article} />
+            ))}
+          </div>
+        </section>
+      )}
     </article>
   );
 }

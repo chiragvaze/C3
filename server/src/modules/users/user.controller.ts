@@ -22,7 +22,9 @@ export function getPublicProfile(req: Request, res: Response, next: NextFunction
   }
 
   userService
-    .getPublicProfile(parsed.data)
+    // `req.user` is present only behind `optionalAuth`; a signed-in visitor
+    // gets their own interaction state on the profile's articles.
+    .getPublicProfile(parsed.data, req.user)
     .then((result) => {
       sendSuccess(res, result);
     })

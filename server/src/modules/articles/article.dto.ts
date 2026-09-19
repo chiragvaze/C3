@@ -5,6 +5,10 @@ import type { TagDocument } from '../tags/tag.model.js';
 import type { UserDocument } from '../users/user.model.js';
 import { extractPlainText, type TipTapNode } from './tiptapContent.js';
 import type {
+  ArticleEngagementDto,
+  ViewerInteractionDto,
+} from '../interactions/interaction.types.js';
+import type {
   AdminArticleDto,
   ArticleAuthorDto,
   ArticleDetailDto,
@@ -194,6 +198,7 @@ export function toPublicArticleSummary(
   category: CategoryDocument | null,
   tags: TagDocument[],
   author: UserDocument | null,
+  viewer: ViewerInteractionDto | null,
 ): PublicArticleSummaryDto {
   return {
     id: article.id as string,
@@ -206,6 +211,24 @@ export function toPublicArticleSummary(
     excerpt: buildExcerpt(version?.content),
     previewImageUrl: findPreviewImage(version?.content),
     isFeatured: article.featured?.isFeatured ?? false,
+    engagement: toArticleEngagement(article),
+    viewer,
+  };
+}
+
+/**
+ * Public engagement counts (docs/UI-UX.md §5).
+ *
+ * Three counters, named one at a time. `shareCount` is on the document but is
+ * never emitted: nothing increments it in this phase, so publishing it would
+ * be a number the server cannot stand behind. `viewStats` has no path here at
+ * all — public view counts are forbidden (docs/PRD.md §10, §28).
+ */
+export function toArticleEngagement(article: ArticleDocument): ArticleEngagementDto {
+  return {
+    likeCount: article.engagement?.likeCount ?? 0,
+    commentCount: article.engagement?.commentCount ?? 0,
+    repostCount: article.engagement?.repostCount ?? 0,
   };
 }
 
@@ -215,9 +238,10 @@ export function toPublicArticleDetail(
   category: CategoryDocument | null,
   tags: TagDocument[],
   author: UserDocument | null,
+  viewer: ViewerInteractionDto | null,
 ): PublicArticleDetailDto {
   return {
-    ...toPublicArticleSummary(article, version, category, tags, author),
+    ...toPublicArticleSummary(article, version, category, tags, author, viewer),
     content: version?.content ?? null,
   };
 }

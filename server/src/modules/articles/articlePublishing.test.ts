@@ -904,9 +904,14 @@ describe('public article visibility', () => {
     expect(article['viewStats']).toBeUndefined();
     expect(article['review']).toBeUndefined();
     expect(article['removal']).toBeUndefined();
-    expect(article['engagement']).toBeUndefined();
     expect(article['authorId']).toBeUndefined();
     expect(article['status']).toBeUndefined();
+
+    // Phase 8 publishes three engagement counts and no more: `shareCount` is
+    // never incremented and there is no bookmark count at all, because
+    // bookmarks are private (docs/PRD.md §24).
+    const engagement = article['engagement'] as Record<string, unknown>;
+    expect(Object.keys(engagement).sort()).toEqual(['commentCount', 'likeCount', 'repostCount']);
 
     const author = article['author'] as Record<string, unknown>;
     expect(author['email']).toBeUndefined();

@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
+import type { ArticleEngagement, ViewerInteraction } from '../engagement/engagement.types';
 
 export type ArticleStatus =
   | 'DRAFT'
@@ -84,6 +85,10 @@ export interface PublicArticleSummary {
   excerpt: string;
   previewImageUrl: string | null;
   isFeatured: boolean;
+  /** Public counts: no share count, no bookmark count (docs/PRD.md §24). */
+  engagement: ArticleEngagement;
+  /** The signed-in reader's own state; `null` when nobody is signed in. */
+  viewer: ViewerInteraction | null;
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {

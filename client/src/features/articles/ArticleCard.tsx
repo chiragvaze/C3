@@ -67,6 +67,28 @@ export function ArticleCard({ article }: { article: PublicArticleSummary }) {
             ))}
           </ul>
         )}
+
+        {/* Likes, comments and reposts (docs/UI-UX.md §5). Counts only —
+            the actions themselves live on the article page, and no view
+            count is ever shown publicly (docs/PRD.md §10). */}
+        <ul className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+          <li>
+            <span aria-hidden="true">♡</span>{' '}
+            <span className="tabular-nums">{article.engagement.likeCount}</span>
+            <span className="sr-only"> likes</span>
+          </li>
+          <li>
+            <span aria-hidden="true">💬</span>{' '}
+            <span className="tabular-nums">{article.engagement.commentCount}</span>
+            <span className="sr-only"> comments</span>
+          </li>
+          <li>
+            <span aria-hidden="true">⇄</span>{' '}
+            <span className="tabular-nums">{article.engagement.repostCount}</span>
+            <span className="sr-only"> reposts</span>
+          </li>
+          {article.viewer?.bookmarked && <li className="text-slate-600">★ Saved</li>}
+        </ul>
       </div>
 
       {article.previewImageUrl && (

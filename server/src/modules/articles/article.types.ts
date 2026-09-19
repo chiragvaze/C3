@@ -1,3 +1,8 @@
+import type {
+  ArticleEngagementDto,
+  ViewerInteractionDto,
+} from '../interactions/interaction.types.js';
+
 /**
  * Article enums exactly as documented in `docs/DATABASE.md` §3 and
  * `docs/ARCHITECTURE.md` §8. Do not rename or extend without updating the
@@ -170,6 +175,19 @@ export interface PublicArticleSummaryDto {
   excerpt: string;
   previewImageUrl: string | null;
   isFeatured: boolean;
+  /**
+   * Public engagement counts (docs/UI-UX.md §5).
+   *
+   * Carries no `shareCount` — nothing increments it in this phase — and no
+   * bookmark count, because bookmarks are private (docs/PRD.md §24).
+   */
+  engagement: ArticleEngagementDto;
+  /**
+   * The calling user's own interaction state, or `null` for an anonymous
+   * reader. Its absence is what tells the client there is no personal state
+   * to render.
+   */
+  viewer: ViewerInteractionDto | null;
 }
 
 /** A published article's full reading view (docs/UI-UX.md §6). */

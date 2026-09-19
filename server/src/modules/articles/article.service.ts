@@ -48,6 +48,8 @@ import {
 } from './article.types.js';
 import { existsReviewForVersion } from '../reviews/review.repository.js';
 import { findById as findUserById } from '../users/user.repository.js';
+import { buildViewerState, buildViewerStateMap } from '../interactions/interaction.service.js';
+import type { ViewerInteractionDto } from '../interactions/interaction.types.js';
 import type { ArticleDocument } from './article.model.js';
 import type { ArticleVersionDocument } from './articleVersion.model.js';
 import type {
@@ -339,7 +341,7 @@ export async function getArticleBySlug(
     : null;
 
   return {
-    article: await buildPublicDetail(article, version),
+    article: await buildPublicDetail(article, version, viewer),
     editorial: isOwner || isAdmin ? toArticleEditorial(article, version) : null,
   };
 }
@@ -347,17 +349,22 @@ export async function getArticleBySlug(
 async function buildPublicDetail(
   article: ArticleDocument,
   version: ArticleVersionDocument | null,
+  viewer: UserDocument | undefined,
 ): Promise<PublicArticleDetailDto> {
-  const [category, tags, author] = await Promise.all([
+  const [category, tags, author, viewerState] = await Promise.all([
     article.categoryId ? findCategoryById(article.categoryId) : Promise.resolve(null),
     findTagsByIds(article.tagIds),
     findUserById(article.authorId.toString()),
+    buildViewerState(viewer, article._id),
   ]);
 
-  return toPublicArticleDetail(article, version, category, tags, author);
+  return toPublicArticleDetail(article, version, category, tags, author, viewerState);
 }
 
-async function buildPublicSummary(article: ArticleDocument): Promise<PublicArticleSummaryDto> {
+async function buildPublicSummary(
+  article: ArticleDocument,
+  viewerState: ViewerInteractionDto | null,
+): Promise<PublicArticleSummaryDto> {
   const [version, category, tags, author] = await Promise.all([
     article.currentVersionId
       ? articleRepository.findVersionById(article.currentVersionId)
@@ -367,7 +374,30 @@ async function buildPublicSummary(article: ArticleDocument): Promise<PublicArtic
     findUserById(article.authorId.toString()),
   ]);
 
-  return toPublicArticleSummary(article, version, category, tags, author);
+  return toPublicArticleSummary(article, version, category, tags, author, viewerState);
+}
+
+/**
+ * Build public summaries for a page of articles.
+ *
+ * The viewer's interaction state is resolved once for the whole page — three
+ * queries in total — rather than per article, so adding personal state to a
+ * list does not multiply its query count (docs/PRD.md §43).
+ */
+export async function buildPublicSummaries(
+  articles: ArticleDocument[],
+  viewer: UserDocument | undefined,
+): Promise<PublicArticleSummaryDto[]> {
+  const viewerMap = await buildViewerStateMap(
+    viewer,
+    articles.map((article) => article._id),
+  );
+
+  return Promise.all(
+    articles.map((article) =>
+      buildPublicSummary(article, viewerMap?.get(article.id as string) ?? null),
+    ),
+  );
 }
 
 export interface PublicArticleListResult {
@@ -386,6 +416,7 @@ export interface PublicArticleListResult {
  */
 export async function listPublishedArticles(
   query: PublicArticleListInput,
+  viewer: UserDocument | undefined,
 ): Promise<PublicArticleListResult> {
   const { articles, total } = await articleRepository.listPublished({
     page: query.page,
@@ -393,7 +424,7 @@ export async function listPublishedArticles(
   });
 
   return {
-    articles: await Promise.all(articles.map(buildPublicSummary)),
+    articles: await buildPublicSummaries(articles, viewer),
     total,
     page: query.page,
     limit: query.limit,
@@ -404,6 +435,7 @@ export async function listPublishedArticles(
 export async function listPublishedByAuthor(
   authorId: string,
   query: PublicArticleListInput,
+  viewer?: UserDocument | undefined,
 ): Promise<PublicArticleListResult> {
   const id = articleRepository.toObjectId(authorId);
 
@@ -417,7 +449,7 @@ export async function listPublishedByAuthor(
   });
 
   return {
-    articles: await Promise.all(articles.map(buildPublicSummary)),
+    articles: await buildPublicSummaries(articles, viewer),
     total,
     page: query.page,
     limit: query.limit,

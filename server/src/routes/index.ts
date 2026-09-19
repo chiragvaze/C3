@@ -7,6 +7,7 @@ import { categoriesRouter } from '../modules/categories/category.routes.js';
 import { tagsRouter } from '../modules/tags/tag.routes.js';
 import { adminReviewsRouter, reviewsRouter } from '../modules/reviews/review.routes.js';
 import { adminArticlesRouter } from '../modules/publishing/publishing.routes.js';
+import { commentsRouter } from '../modules/comments/comment.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -20,6 +21,7 @@ apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
 apiRouter.use('/me', meRouter);
 apiRouter.use('/articles', articlesRouter);
+apiRouter.use('/comments', commentsRouter);
 apiRouter.use('/categories', categoriesRouter);
 apiRouter.use('/tags', tagsRouter);
 apiRouter.use('/reviews', reviewsRouter);

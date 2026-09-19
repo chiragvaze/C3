@@ -98,3 +98,25 @@ export const publishingActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE
  * reading so a person browsing the archive is never throttled.
  */
 export const publicReadRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
+
+/**
+ * Comment creation and editing.
+ *
+ * `docs/SECURITY.md` §11 names "comments" explicitly. Set well above normal
+ * discussion so a conversation is never throttled, but low enough to stop a
+ * script filling a thread.
+ */
+export const commentRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 30 });
+
+/**
+ * Reporting.
+ *
+ * Also named by `docs/SECURITY.md` §11. Deliberately tight: reports feed a
+ * human moderation queue, and a flood of them is itself a form of abuse.
+ */
+export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
+
+// No limiter is defined for likes, reposts or bookmarks. `docs/SECURITY.md`
+// §11 does not name them, they are idempotent toggles guarded by unique
+// indexes, and inventing a ceiling for them would be an undocumented
+// restriction on ordinary reading behaviour (Phase 8 decision A8).

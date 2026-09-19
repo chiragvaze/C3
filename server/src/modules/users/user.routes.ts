@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
-import { requireAuth } from '../../middleware/authenticate.js';
+import { optionalAuth, requireAuth } from '../../middleware/authenticate.js';
 import { profileUpdateRateLimiter, usernameChangeRateLimiter } from '../../middleware/rateLimit.js';
 import * as userController from './user.controller.js';
 import * as articleController from '../articles/article.controller.js';
+import * as interactionController from '../interactions/interaction.controller.js';
 import { updateProfileSchema, updateUsernameSchema } from './user.validation.js';
 
 /**
@@ -13,7 +14,9 @@ import { updateProfileSchema, updateUsernameSchema } from './user.validation.js'
  */
 export const usersRouter: Router = Router();
 
-usersRouter.get('/:username', userController.getPublicProfile);
+// `optionalAuth`: the profile is public, but a signed-in visitor also receives
+// their own interaction state on the articles shown here.
+usersRouter.get('/:username', optionalAuth, userController.getPublicProfile);
 
 /**
  * Self-service routes, mounted at `/api/me`.
@@ -45,3 +48,11 @@ meRouter.patch(
 // The author dashboard's article list (docs/API.md §3). It lives under `/me`
 // because the documented path is `GET /api/me/articles`.
 meRouter.get('/articles', requireAuth, articleController.listMyArticles);
+
+/**
+ * Saved Articles (docs/API.md §8, docs/PRD.md §24).
+ *
+ * Private: the owner comes from the session, so there is no request shape that
+ * asks for another user's saved list.
+ */
+meRouter.get('/saved', requireAuth, interactionController.listSaved);

@@ -160,6 +160,18 @@ updatedAt
 ```
 Use `parentCommentId` for replies.
 
+Threads are two levels deep: a top-level comment and one level of reply. A
+reply to a reply is attached to the same top-level comment, so
+`parentCommentId` always points at a top-level comment or is null and no third
+level can exist.
+
+Deletion is soft. The record survives as a tombstone — `deleted` is set,
+`content` is cleared, and the author is withheld from the API — so a thread
+keeps its shape without republishing withdrawn text. Soft-deleting decrements
+`articles.engagement.commentCount` exactly once.
+
+Comments are plain text; rich text applies to articles only.
+
 ## 7. Interaction collections
 `article_likes`: `articleId`, `userId`, `createdAt` — unique `(articleId,userId)`
 
@@ -168,6 +180,21 @@ Use `parentCommentId` for replies.
 `reposts`: `articleId`, `userId`, `createdAt` — unique `(articleId,userId)`
 
 `bookmarks`: `articleId`, `userId`, `createdAt` — unique `(articleId,userId)`
+
+### Toggle semantics
+
+All four are toggles: one POST creates the record when absent and removes it
+when present. The unique pair is the authority, not application code — a
+duplicate request loses on the index and must leave the counter untouched.
+
+The matching counter (`articles.engagement.*`, `comments.likeCount`) moves by
+atomic `$inc` **only** when the interaction record actually changed, so a
+repeated or concurrent request cannot count twice. Counters are never
+recomputed from the collections during this phase; reconciliation and
+aggregation belong to the analytics phase.
+
+Bookmarks are private: there is no public bookmark endpoint and deliberately no
+bookmark counter anywhere in the model.
 
 ## 8. categories
 ```text
@@ -223,6 +250,27 @@ Target types: `ARTICLE`, `COMMENT`
 Reasons: `SPAM`, `INAPPROPRIATE`, `COPYRIGHT`, `FALSE_INFORMATION`, `OTHER`
 
 Statuses: `OPEN`, `DISMISSED`, `ACTION_TAKEN`
+
+A report carries a reason and no free text. `adminAction`, `resolvedBy` and
+`resolvedAt` are written only when a report is resolved, which is a moderation
+action and not part of the engagement phase.
+
+There is deliberately **no unique index**: once a report has been resolved the
+same reporter must be able to report the same target again. "At most one `OPEN`
+report per reporter per target" is enforced in the service instead, and a
+repeat submission is idempotent rather than an error.
+
+Without a unique index, a single `findOneAndUpdate` upsert cannot by itself
+rule out two *concurrent* submissions each inserting their own document. The
+service therefore follows every upsert with a convergence step: find all
+`OPEN` reports for that reporter/target, keep the oldest, and delete the rest.
+Whichever of two racing requests commits its insert second is guaranteed to
+run this step after both documents exist, so the pair always collapses to one
+survivor — never zero, never more than one.
+
+Users cannot report their own article or comment. Reporting a comment also
+requires its article to still be `PUBLISHED`, the same precondition as every
+other engagement action on that article.
 
 ## 12. removal_requests
 ```text
@@ -284,9 +332,20 @@ articles: unique slug, authorId+status, status+createdAt,
 article_versions: articleId+versionNumber unique
 reviews: articleId+createdAt, reviewerId+createdAt
 comments: articleId+createdAt, articleId+parentCommentId+createdAt
-interactions: relevant user/content unique pairs
-reports: status+createdAt
+interactions: relevant user/content unique pairs —
+          article_likes: unique articleId+userId
+          comment_likes: unique commentId+userId
+          reposts:       unique articleId+userId, userId+createdAt desc
+          bookmarks:     unique articleId+userId, userId+createdAt desc
+reports: status+createdAt desc, reporterId+targetType+targetId+status
 ```
+
+The `userId+createdAt` indexes on `reposts` and `bookmarks` serve the
+newest-first reads those collections are queried by: Saved Articles and the
+reposts shown on a profile.
+
+The `reporterId+targetType+targetId+status` index supports the "one open report
+per reporter per target" check; it is not unique, for the reason given in §11.
 
 ## 17. Data Rules
 - Public articles remain attributable to their author.

@@ -727,6 +727,59 @@ export async function listPendingNominations(
   return { articles, total };
 }
 
+// ---------------------------------------------------------------------------
+// Phase 8 — engagement
+// ---------------------------------------------------------------------------
+
+/** The engagement counters an interaction may move (docs/DATABASE.md §3). */
+export type EngagementCounter = 'likeCount' | 'commentCount' | 'repostCount';
+
+/**
+ * Move one engagement counter, atomically (docs/CODING-RULES.md §15).
+ *
+ * Callers must only reach this when the underlying interaction record actually
+ * changed, so a duplicate request cannot count twice. `shareCount` is
+ * deliberately not reachable: nothing in this phase increments it.
+ */
+export async function incrementEngagement(
+  articleId: Types.ObjectId,
+  counter: EngagementCounter,
+  delta: number,
+): Promise<number> {
+  const updated = await ArticleModel.findOneAndUpdate(
+    { _id: articleId },
+    { $inc: { [`engagement.${counter}`]: delta } },
+    { new: true },
+  ).exec();
+
+  return updated?.engagement?.[counter] ?? 0;
+}
+
+/**
+ * Published articles from a set of ids, preserving the order given.
+ *
+ * Used by Saved Articles and profile reposts: the interaction collections hold
+ * ids in interaction order, and the article documents come back in whatever
+ * order MongoDB likes, so the caller's ordering is reapplied here.
+ *
+ * The `PUBLISHED` filter is what stops a private list from leaking an article
+ * that has since been unpublished (Phase 8 decision A6).
+ */
+export async function findPublishedByIds(articleIds: Types.ObjectId[]): Promise<ArticleDocument[]> {
+  if (articleIds.length === 0) return [];
+
+  const articles = await ArticleModel.find({
+    _id: { $in: articleIds },
+    status: 'PUBLISHED' satisfies ArticleStatus,
+  }).exec();
+
+  const byId = new Map(articles.map((article) => [article.id as string, article]));
+
+  return articleIds
+    .map((id) => byId.get(id.toString()))
+    .filter((article): article is ArticleDocument => article !== undefined);
+}
+
 export interface ListArticlesOptions {
   authorId: Types.ObjectId;
   status?: ArticleStatus;

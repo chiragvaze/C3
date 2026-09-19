@@ -46,6 +46,13 @@ export const ERROR_CODES = {
   ARTICLE_NOT_PUBLISHED: 'ARTICLE_NOT_PUBLISHED',
   ARTICLE_NOT_SCHEDULED: 'ARTICLE_NOT_SCHEDULED',
   SCHEDULE_TIME_INVALID: 'SCHEDULE_TIME_INVALID',
+
+  // --- Phase 8: engagement -----------------------------------------------
+  /** The article is not published, so it cannot be engaged with. */
+  ARTICLE_NOT_INTERACTABLE: 'ARTICLE_NOT_INTERACTABLE',
+  COMMENT_NOT_FOUND: 'COMMENT_NOT_FOUND',
+  /** The comment is a tombstone: it cannot be edited, liked or replied to. */
+  COMMENT_DELETED: 'COMMENT_DELETED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

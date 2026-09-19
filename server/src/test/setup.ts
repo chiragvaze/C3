@@ -38,6 +38,21 @@ beforeAll(async () => {
   // (articleId, versionNumber) is what stops a concurrent revision from
   // duplicating a version number (docs/DATABASE.md §4).
   await ArticleVersionModel.init();
+
+  // The interaction collections' unique (target, user) pairs are what make the
+  // engagement toggles correct under concurrency. Without `init()` the indexes
+  // would not exist and every duplicate-prevention test would pass for the
+  // wrong reason (docs/DATABASE.md §7).
+  const { CommentModel } = await import('../modules/comments/comment.model.js');
+  const { ReportModel } = await import('../modules/reports/report.model.js');
+  const { ArticleLikeModel, CommentLikeModel, RepostModel, BookmarkModel } =
+    await import('../modules/interactions/interaction.model.js');
+  await CommentModel.init();
+  await ReportModel.init();
+  await ArticleLikeModel.init();
+  await CommentLikeModel.init();
+  await RepostModel.init();
+  await BookmarkModel.init();
 });
 
 afterEach(async () => {

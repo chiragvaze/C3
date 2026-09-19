@@ -66,6 +66,9 @@ export function MainLayout() {
                 <Link to="/dashboard/articles" className="text-slate-700 hover:text-slate-900">
                   My articles
                 </Link>
+                <Link to="/saved" className="text-slate-700 hover:text-slate-900">
+                  Saved
+                </Link>
                 {(user.role === 'REVIEWER' || user.role === 'ADMIN') && (
                   <Link to="/reviews" className="text-slate-700 hover:text-slate-900">
                     Review

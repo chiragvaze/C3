@@ -31,6 +31,10 @@ export type ErrorCode =
   | 'ARTICLE_NOT_PUBLISHED'
   | 'ARTICLE_NOT_SCHEDULED'
   | 'SCHEDULE_TIME_INVALID'
+  // Engagement (docs/API.md §6, §7).
+  | 'ARTICLE_NOT_INTERACTABLE'
+  | 'COMMENT_NOT_FOUND'
+  | 'COMMENT_DELETED'
   // Returned by the client itself when the API could not be reached at all.
   | 'NETWORK_ERROR';
 

@@ -93,4 +93,12 @@ export interface ProfileLookupDto {
    */
   articles: PublicArticleSummaryDto[];
   articleTotal: number;
+  /**
+   * Articles this user has reposted (docs/PRD.md §23.2).
+   *
+   * References to the original articles, carrying their original authors'
+   * attribution — never a copy of the content.
+   */
+  reposts: PublicArticleSummaryDto[];
+  repostTotal: number;
 }

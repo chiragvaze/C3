@@ -37,6 +37,14 @@ export interface ProfileLookup {
    */
   articles: PublicArticleSummary[];
   articleTotal: number;
+  /**
+   * Articles this user has reposted (docs/PRD.md §23.2).
+   *
+   * References to the originals — each carries its own author's attribution,
+   * not this profile's owner.
+   */
+  reposts: PublicArticleSummary[];
+  repostTotal: number;
 }
 
 export interface UpdateProfilePayload {

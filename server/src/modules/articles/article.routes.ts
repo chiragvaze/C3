@@ -4,13 +4,20 @@ import { optionalAuth, requireAuth } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/authorize.js';
 import {
   articleWriteRateLimiter,
+  commentRateLimiter,
   publicReadRateLimiter,
   publishingActionRateLimiter,
+  reportRateLimiter,
 } from '../../middleware/rateLimit.js';
 import * as articleController from './article.controller.js';
 import * as publishingController from '../publishing/publishing.controller.js';
+import * as commentController from '../comments/comment.controller.js';
+import * as interactionController from '../interactions/interaction.controller.js';
+import * as reportController from '../reports/report.controller.js';
 import { createArticleSchema, updateArticleSchema } from './article.validation.js';
 import { scheduleArticleSchema, setFeaturedSchema } from '../publishing/publishing.validation.js';
+import { createCommentSchema } from '../comments/comment.validation.js';
+import { createReportSchema } from '../reports/report.validation.js';
 
 /**
  * Article routes mounted at `/api/articles` (docs/API.md §3, §5).
@@ -27,7 +34,14 @@ export const articlesRouter: Router = Router();
  * authentication: published articles are readable by anyone
  * (docs/PRD.md §8).
  */
-articlesRouter.get('/', publicReadRateLimiter, articleController.listPublishedArticles);
+// `optionalAuth` so a signed-in reader receives their own interaction state
+// alongside the public payload; anonymous callers simply get `viewer: null`.
+articlesRouter.get(
+  '/',
+  publicReadRateLimiter,
+  optionalAuth,
+  articleController.listPublishedArticles,
+);
 
 articlesRouter.post(
   '/',
@@ -123,6 +137,44 @@ articlesRouter.patch(
   publishingActionRateLimiter,
   validateBody(setFeaturedSchema),
   publishingController.setFeatured,
+);
+
+/**
+ * Engagement (docs/API.md §6, §7).
+ *
+ * Login is required for every one of these (docs/USER-FLOWS.md §1). Each
+ * toggle takes no body: whether the call creates or removes the interaction is
+ * derived from what is stored, never from the request.
+ *
+ * Likes, reposts and bookmarks carry no rate limiter — `docs/SECURITY.md` §11
+ * names comments, reports and views, and these are idempotent toggles guarded
+ * by unique indexes.
+ */
+articlesRouter.get(
+  '/:id/comments',
+  publicReadRateLimiter,
+  optionalAuth,
+  commentController.listComments,
+);
+
+articlesRouter.post(
+  '/:id/comments',
+  requireAuth,
+  commentRateLimiter,
+  validateBody(createCommentSchema),
+  commentController.createComment,
+);
+
+articlesRouter.post('/:id/like', requireAuth, interactionController.toggleArticleLike);
+articlesRouter.post('/:id/repost', requireAuth, interactionController.toggleRepost);
+articlesRouter.post('/:id/bookmark', requireAuth, interactionController.toggleBookmark);
+
+articlesRouter.post(
+  '/:id/report',
+  requireAuth,
+  reportRateLimiter,
+  validateBody(createReportSchema),
+  reportController.reportArticle,
 );
 
 articlesRouter.patch(

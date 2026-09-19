@@ -7,6 +7,7 @@ import { toPublicUser, toSelfUser } from './user.dto.js';
 import type { UserDocument } from './user.model.js';
 import type { ProfileLookupDto, SelfUserDto } from './user.types.js';
 import { listPublishedByAuthor } from '../articles/article.service.js';
+import { listRepostedArticles } from '../interactions/saved.service.js';
 import type { UpdateProfileInput, UpdateUsernameInput } from './user.validation.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
@@ -23,7 +24,10 @@ const PROFILE_ARTICLES_LIMIT = 20;
  * username, never a caller-supplied URL, so this cannot be used as an open
  * redirect.
  */
-export async function getPublicProfile(requestedUsername: string): Promise<ProfileLookupDto> {
+export async function getPublicProfile(
+  requestedUsername: string,
+  viewer?: UserDocument | undefined,
+): Promise<ProfileLookupDto> {
   const user = await userRepository.findByCurrentOrPastUsername(requestedUsername);
 
   if (!user) {
@@ -35,10 +39,21 @@ export async function getPublicProfile(requestedUsername: string): Promise<Profi
 
   // Published work only (docs/PRD.md §29). An archived author keeps theirs,
   // because published content stays part of the college archive.
-  const published = await listPublishedByAuthor(user.id as string, {
-    page: PROFILE_ARTICLES_PAGE,
-    limit: PROFILE_ARTICLES_LIMIT,
-  });
+  //
+  // Reposts appear alongside it (docs/PRD.md §23.2). A repost references the
+  // original article, so these summaries carry the original author's
+  // attribution rather than this profile's owner.
+  const [published, reposted] = await Promise.all([
+    listPublishedByAuthor(
+      user.id as string,
+      { page: PROFILE_ARTICLES_PAGE, limit: PROFILE_ARTICLES_LIMIT },
+      viewer,
+    ),
+    listRepostedArticles(user.id as string, viewer, {
+      page: PROFILE_ARTICLES_PAGE,
+      limit: PROFILE_ARTICLES_LIMIT,
+    }),
+  ]);
 
   return {
     user: toPublicUser(user),
@@ -47,6 +62,8 @@ export async function getPublicProfile(requestedUsername: string): Promise<Profi
     isRedirect: normalizedRequest !== canonicalUsername,
     articles: published.articles,
     articleTotal: published.total,
+    reposts: reposted.articles,
+    repostTotal: reposted.total,
   };
 }
 
