@@ -19,12 +19,23 @@ export const ARTICLE_STATUSES = [
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 
 /**
- * Statuses in which the author may still freely edit or delete their own
- * article (docs/PRD.md §27 — "Author can freely edit/delete drafts").
+ * Statuses in which the author may still edit their own article.
  *
- * The transitions that introduce the other statuses belong to Phase 4 onwards.
+ * `DRAFT` is free editing (docs/PRD.md §27). `CHANGES_REQUESTED` is the
+ * revision window (docs/USER-FLOWS.md §9) and carries an extra condition the
+ * service enforces: the version a reviewer judged is immutable, so the author
+ * must cut a new version before the editor opens.
  */
-export const AUTHOR_EDITABLE_STATUSES: readonly ArticleStatus[] = ['DRAFT'];
+export const AUTHOR_EDITABLE_STATUSES: readonly ArticleStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
+
+/**
+ * Statuses in which the author may delete their own article outright.
+ *
+ * Deliberately narrower than the editable set: docs/PRD.md §27 permits free
+ * deletion of *drafts* only. Once an article has been through review, deleting
+ * it would destroy editorial history that docs/PRD.md §18 requires preserved.
+ */
+export const AUTHOR_DELETABLE_STATUSES: readonly ArticleStatus[] = ['DRAFT'];
 
 export interface CategoryDto {
   id: string;

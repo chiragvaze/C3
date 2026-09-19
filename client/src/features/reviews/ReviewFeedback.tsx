@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import * as reviewApi from './review.api';
 import type { Review } from './review.types';
 import { ApiRequestError } from '../../services/apiClient';
-import { Alert } from '../../components/ui/Alert';
 import { StatusPill } from '../../components/ui/StatusPill';
 
 type LoadState =
@@ -13,8 +12,18 @@ type LoadState =
  *
  * The endpoint restricts itself to the author, the assigned reviewer and
  * admins, so a 403 here simply means there is nothing this viewer may see.
+ *
+ * Each review is labelled with the version it judged: inline comments point
+ * into that version's text and are never re-anchored onto a later one
+ * (docs/DATABASE.md §5).
  */
-export function ReviewFeedback({ articleId }: { articleId: string }) {
+export function ReviewFeedback({
+  articleId,
+  heading = 'Reviewer feedback',
+}: {
+  articleId: string;
+  heading?: string;
+}) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -49,7 +58,7 @@ export function ReviewFeedback({ articleId }: { articleId: string }) {
   return (
     <section className="space-y-3" aria-labelledby="reviewer-feedback">
       <h2 id="reviewer-feedback" className="text-lg font-semibold tracking-tight">
-        Reviewer feedback
+        {heading}
       </h2>
 
       {state.reviews.map((review) => (
@@ -58,6 +67,7 @@ export function ReviewFeedback({ articleId }: { articleId: string }) {
             <StatusPill tone={review.decision === 'APPROVE' ? 'positive' : 'negative'}>
               {review.decision.replace(/_/g, ' ').toLowerCase()}
             </StatusPill>
+            <StatusPill tone="neutral">Version {review.articleVersionNumber}</StatusPill>
             <span className="text-xs text-slate-500">
               {review.reviewer ? review.reviewer.fullName : 'A reviewer'} ·{' '}
               {new Date(review.createdAt).toLocaleString()}
@@ -70,7 +80,9 @@ export function ReviewFeedback({ articleId }: { articleId: string }) {
 
           {review.inlineComments.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-slate-700">Inline comments</h3>
+              <h3 className="text-xs font-semibold text-slate-700">
+                Inline comments on version {review.articleVersionNumber}
+              </h3>
               <ul className="space-y-2">
                 {review.inlineComments.map((comment, index) => (
                   <li
@@ -87,12 +99,6 @@ export function ReviewFeedback({ articleId }: { articleId: string }) {
           )}
         </article>
       ))}
-
-      {!state.reviews.some((review) => review.decision === 'APPROVE') && (
-        <Alert tone="info">
-          Responding to this feedback with a revised version is not available yet.
-        </Alert>
-      )}
     </section>
   );
 }

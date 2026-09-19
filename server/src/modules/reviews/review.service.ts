@@ -73,11 +73,16 @@ async function toQueueItem(article: ArticleDocument, now: Date): Promise<ReviewQ
 
 async function toReviewDto(review: ReviewDocument): Promise<ReviewDto> {
   const reviewer = await findUserById(review.reviewerId.toString());
+  // The version number is derived, not stored: docs/PRD.md §20 requires review
+  // history to record which version was judged, and a raw ObjectId cannot be
+  // shown to a reader.
+  const version = await articleRepository.findVersionById(review.articleVersionId);
 
   return {
     id: review.id as string,
     articleId: review.articleId.toString(),
     articleVersionId: review.articleVersionId.toString(),
+    articleVersionNumber: version?.versionNumber ?? 0,
     reviewer: reviewer
       ? {
           id: reviewer.id as string,
@@ -355,6 +360,19 @@ export async function reassignReview(
     });
   }
 
+  // Reassignment only makes sense for an article that is actually in the
+  // review workflow. An article whose author is revising it after
+  // CHANGES_REQUESTED must not be dragged back to UNDER_REVIEW, which would
+  // strand the revision; REJECTED, APPROVED and the drafting states are
+  // outside review altogether.
+  if (!articleRepository.REASSIGNABLE_STATUSES.includes(article.status as ArticleStatus)) {
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      'This article is not currently in the review workflow, so it cannot be reassigned.',
+    );
+  }
+
   const previousReviewerId = article.review?.reviewerId?.toString() ?? null;
   const now = new Date();
 
@@ -366,7 +384,12 @@ export async function reassignReview(
   });
 
   if (!updated) {
-    throw ApiError.notFound('Article not found.');
+    // Lost a race: the article left a reassignable state in between.
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      'This article is not currently in the review workflow, so it cannot be reassigned.',
+    );
   }
 
   await recordAudit({

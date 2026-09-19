@@ -270,7 +270,25 @@ export function releaseClaim(params: {
   ).exec();
 }
 
-/** Administrative reassignment of a review to another reviewer. */
+/**
+ * Statuses an administrator may reassign.
+ *
+ * The same set as `CLAIMABLE_STATUSES`: reassignment hands an article to a
+ * reviewer, so it is only meaningful where a reviewer could have claimed it.
+ * `CHANGES_REQUESTED` is pointedly absent — that article is back with its
+ * author, and forcing it to `UNDER_REVIEW` would strand a revision in
+ * progress. `DRAFT`, `REJECTED`, `APPROVED` and the publishing states are
+ * outside the review workflow entirely.
+ */
+export const REASSIGNABLE_STATUSES: readonly ArticleStatus[] = CLAIMABLE_STATUSES;
+
+/**
+ * Administrative reassignment of a review to another reviewer.
+ *
+ * The status precondition lives inside the filter, so an article that leaves a
+ * reassignable state between the service's check and this write matches
+ * nothing rather than being dragged back into review.
+ */
 export function reassignClaim(params: {
   articleId: Types.ObjectId;
   reviewerId: Types.ObjectId;
@@ -278,7 +296,11 @@ export function reassignClaim(params: {
   lockExpiresAt: Date;
 }): Promise<ArticleDocument | null> {
   return ArticleModel.findOneAndUpdate(
-    { _id: params.articleId, authorId: { $ne: params.reviewerId } },
+    {
+      _id: params.articleId,
+      status: { $in: [...REASSIGNABLE_STATUSES] },
+      authorId: { $ne: params.reviewerId },
+    },
     {
       $set: {
         status: 'UNDER_REVIEW' satisfies ArticleStatus,

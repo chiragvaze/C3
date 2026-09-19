@@ -610,6 +610,20 @@ describe('POST /api/reviews/:articleId', () => {
     }
   });
 
+  it('accepts an approval with no overall feedback', async () => {
+    // docs/PRD.md §20 demands a reason for a rejection, not for an approval.
+    const { articleId, reviewer } = await claimed();
+
+    const response = await request(app)
+      .post(`/api/reviews/${articleId}`)
+      .set('Cookie', reviewer)
+      .send({ decision: 'APPROVE', overallFeedback: '', inlineComments: [] })
+      .expect(201);
+
+    expect(response.body.data.review.overallFeedback).toBe('');
+    expect((await ArticleModel.findById(articleId).orFail()).status).toBe('APPROVED');
+  });
+
   it('rejects unknown fields in the body', async () => {
     const { articleId, reviewer } = await claimed();
 

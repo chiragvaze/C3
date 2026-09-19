@@ -1,3 +1,4 @@
+import { MongoServerError } from 'mongodb';
 import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
@@ -17,20 +18,24 @@ import {
   type TipTapNode,
 } from './tiptapContent.js';
 import {
-  SUBMITTABLE_STATUSES,
+  SUBMISSION_TARGET,
   VERSIONABLE_STATUSES,
   WITHDRAWABLE_STATUSES,
   assertTransition,
+  humanStatus,
+  isSubmittable,
 } from './articleState.js';
 import { toArticleDetail, toArticleSummary, toVersionDto } from './article.dto.js';
 import {
   ARTICLE_STATUSES,
+  AUTHOR_DELETABLE_STATUSES,
   AUTHOR_EDITABLE_STATUSES,
   type ArticleDetailDto,
   type ArticleStatus,
   type ArticleSummaryDto,
   type ArticleVersionDto,
 } from './article.types.js';
+import { existsReviewForVersion } from '../reviews/review.repository.js';
 import type { ArticleDocument } from './article.model.js';
 import type {
   CreateArticleInput,
@@ -40,6 +45,7 @@ import type {
 
 const FIRST_VERSION = 1;
 const UNTITLED = 'Untitled draft';
+const MONGO_DUPLICATE_KEY = 11000;
 
 /** Translate a content-shape failure into a field-level validation error. */
 function validateContentOrThrow(raw: unknown): TipTapNode {
@@ -74,14 +80,45 @@ async function loadOwnedArticle(articleId: string, user: UserDocument): Promise<
 
 function assertEditable(article: ArticleDocument): void {
   if (!AUTHOR_EDITABLE_STATUSES.includes(article.status as ArticleStatus)) {
-    // Editing a submitted or published article runs through the workflow
-    // introduced in later phases, not the editor.
+    // A submitted, approved or published article moves through the workflow,
+    // not the editor.
     throw new ApiError(
       409,
       ERROR_CODES.ARTICLE_INVALID_STATE,
       'This article can no longer be edited directly.',
     );
   }
+}
+
+/**
+ * Has the author cut a revision the reviewer has not seen?
+ *
+ * The version a review was written against is immutable (docs/DATABASE.md §4,
+ * docs/PRD.md §18). A review is bound to whatever `currentVersionId` held at
+ * decision time, so straight after `CHANGES_REQUESTED` the current version is
+ * the reviewed one and is frozen. `POST /:id/versions` appends version N+1 and
+ * repoints `currentVersionId`, which is what opens the editor again.
+ */
+async function hasUnreviewedCurrentVersion(article: ArticleDocument): Promise<boolean> {
+  if (!article.currentVersionId) return false;
+  return !(await existsReviewForVersion(article._id, article.currentVersionId));
+}
+
+/**
+ * Guard every write to an article's body.
+ *
+ * Refuses when the current version has already been reviewed, so no code path
+ * — manual save, autosave or metadata edit — can alter content a reviewer has
+ * judged.
+ */
+async function assertVersionWritable(article: ArticleDocument): Promise<void> {
+  if (await hasUnreviewedCurrentVersion(article)) return;
+
+  throw new ApiError(
+    409,
+    ERROR_CODES.ARTICLE_INVALID_STATE,
+    'A reviewer has already read this version. Start a new version to make changes.',
+  );
 }
 
 async function buildDetail(article: ArticleDocument): Promise<ArticleDetailDto> {
@@ -150,6 +187,7 @@ export async function updateDraft(
 ): Promise<ArticleDetailDto> {
   const article = await loadOwnedArticle(articleId, user);
   assertEditable(article);
+  await assertVersionWritable(article);
 
   const content = input.content === undefined ? undefined : validateContentOrThrow(input.content);
   const categoryId =
@@ -164,8 +202,9 @@ export async function updateDraft(
   if (input.title !== undefined) {
     const title = input.title.trim();
     metadata.title = title.length > 0 ? title : UNTITLED;
-    // The slug tracks the title only while the article is a draft, so a
-    // published URL never moves (docs/PRD.md §23.3).
+    // The slug tracks the title only while the article is unpublished — a
+    // draft or a revision — so a published URL never moves
+    // (docs/PRD.md §23.3).
     metadata.slug = buildSlug(metadata.title);
   }
   if (categoryId !== undefined) metadata.categoryId = categoryId;
@@ -189,15 +228,24 @@ export async function updateDraft(
   return buildDetail(updated);
 }
 
-/** Delete a draft (docs/PRD.md §27 — drafts only). */
+/**
+ * Delete a draft (docs/PRD.md §27 — drafts only).
+ *
+ * Deliberately narrower than editing: an article that has been through review
+ * carries editorial history, so deletion stops at `DRAFT` even though
+ * `CHANGES_REQUESTED` is editable.
+ */
 export async function deleteDraft(user: UserDocument, articleId: string): Promise<void> {
   const article = await loadOwnedArticle(articleId, user);
-  assertEditable(article);
+
+  if (!AUTHOR_DELETABLE_STATUSES.includes(article.status as ArticleStatus)) {
+    throw new ApiError(409, ERROR_CODES.ARTICLE_INVALID_STATE, 'Only a draft can be deleted.');
+  }
 
   const deleted = await articleRepository.deleteOwnedArticle(
     article._id,
     user._id,
-    AUTHOR_EDITABLE_STATUSES,
+    AUTHOR_DELETABLE_STATUSES,
   );
 
   if (!deleted) {
@@ -270,37 +318,87 @@ export async function getArticleBySlug(
   return buildDetail(article);
 }
 
-/** Version history for an article the caller owns. */
+/**
+ * Version history (docs/API.md §3).
+ *
+ * Readable by the author, by the reviewer currently assigned to the article,
+ * and by administrators. The reviewer needs it to compare versions
+ * (docs/PRD.md §18); nobody else has any documented claim on unpublished
+ * content, and they get the same 404 as a missing article rather than a 403,
+ * so drafts are not enumerable.
+ */
 export async function listVersions(
   user: UserDocument,
   articleId: string,
 ): Promise<ArticleVersionDto[]> {
-  const article = await loadOwnedArticle(articleId, user);
+  const article = await articleRepository.findArticleById(articleId);
+
+  if (!article) {
+    throw ApiError.notFound('Article not found.');
+  }
+
+  const viewerId = user.id as string;
+  const isAuthor = article.authorId.toString() === viewerId;
+  const isAssignedReviewer = (article.review?.reviewerId?.toString() ?? null) === viewerId;
+
+  if (!isAuthor && !isAssignedReviewer && user.role !== 'ADMIN') {
+    throw ApiError.notFound('Article not found.');
+  }
+
   const versions = await articleRepository.findVersionsForArticle(article._id);
   return versions.map(toVersionDto);
 }
 
 /**
- * Submit a draft for review (docs/USER-FLOWS.md §7).
+ * Submit an article for review (docs/USER-FLOWS.md §7 and §9).
  *
- * `DRAFT → SUBMITTED`. The current version is frozen by this move: from here
- * on `assertEditable` refuses edits, so a reviewer sees exactly what was sent
- * (docs/DATABASE.md §4).
+ * One endpoint serves both moves, because `docs/API.md` §3 defines no separate
+ * resubmit route: `DRAFT → SUBMITTED` for a first submission and
+ * `CHANGES_REQUESTED → RESUBMITTED` for a revision. The target is looked up
+ * from the article's stored status and never read from the request.
+ *
+ * The current version is frozen by this move: from here on the version is
+ * unwritable, so a reviewer sees exactly what was sent (docs/DATABASE.md §4).
  */
 export async function submitArticle(
   user: UserDocument,
   articleId: string,
 ): Promise<ArticleDetailDto> {
   const article = await loadOwnedArticle(articleId, user);
+  const from = article.status as ArticleStatus;
 
-  assertTransition(article.status as ArticleStatus, 'SUBMITTED');
+  if (!isSubmittable(from)) {
+    throw new ApiError(
+      409,
+      ERROR_CODES.ARTICLE_INVALID_STATE,
+      `An article that is ${humanStatus(from)} cannot be sent for review.`,
+    );
+  }
+
+  const toStatus: ArticleStatus = SUBMISSION_TARGET[from];
+  assertTransition(from, toStatus);
   await assertReadyForReview(article);
+
+  if (from === 'CHANGES_REQUESTED') {
+    // Resubmitting the very version the reviewer judged would bind a second
+    // review to the same version and make the history ambiguous, so a fresh
+    // version is required (docs/PRD.md §18).
+    if (!(await hasUnreviewedCurrentVersion(article))) {
+      throw new ApiError(
+        409,
+        ERROR_CODES.ARTICLE_INVALID_STATE,
+        'Start a new version before resubmitting this article.',
+      );
+    }
+  }
 
   const updated = await articleRepository.transitionStatus({
     articleId: article._id,
     authorId: user._id,
-    fromStatuses: SUBMITTABLE_STATUSES,
-    toStatus: 'SUBMITTED',
+    // Exactly the status this call decided on, so two simultaneous submissions
+    // cannot both apply: the loser matches nothing.
+    fromStatuses: [from],
+    toStatus,
   });
 
   if (!updated) {
@@ -312,7 +410,9 @@ export async function submitArticle(
     );
   }
 
-  logger.info(`Article ${updated.id as string} submitted by user ${user.id as string}.`);
+  logger.info(
+    `Article ${updated.id as string} sent for review by user ${user.id as string}: ${from} → ${toStatus}.`,
+  );
   return buildDetail(updated);
 }
 
@@ -386,8 +486,8 @@ export async function withdrawArticle(
  * current content as its starting point, and repoints `currentVersionId`.
  *
  * Permitted only where the documentation places a new version — after reviewer
- * feedback. The edit-and-resubmit loop that follows belongs to the revisions
- * phase, so this does not change the article's status.
+ * feedback. This does not change the article's status: the article stays
+ * `CHANGES_REQUESTED` until the author resubmits.
  */
 export async function createNextVersion(
   user: UserDocument,
@@ -413,15 +513,32 @@ export async function createNextVersion(
 
   const nextNumber = (await articleRepository.latestVersionNumber(article._id)) + 1;
 
-  const version = await articleRepository.createVersion({
-    articleId: article._id,
-    versionNumber: nextNumber,
-    title: current.title,
-    content: current.content,
-    categoryId: current.categoryId ?? null,
-    tagIds: [...current.tagIds],
-    createdBy: user._id,
-  });
+  // Reading the highest number and then inserting is a read-then-write; the
+  // unique (articleId, versionNumber) index is the actual guarantee, so a
+  // concurrent second revision loses on the index rather than duplicating a
+  // version number (docs/DATABASE.md §4). There is no cap on how many versions
+  // an author may cut — each one is preserved.
+  let version;
+  try {
+    version = await articleRepository.createVersion({
+      articleId: article._id,
+      versionNumber: nextNumber,
+      title: current.title,
+      content: current.content,
+      categoryId: current.categoryId ?? null,
+      tagIds: [...current.tagIds],
+      createdBy: user._id,
+    });
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === MONGO_DUPLICATE_KEY) {
+      throw new ApiError(
+        409,
+        ERROR_CODES.ARTICLE_INVALID_STATE,
+        'Another version of this article was created at the same moment. Try again.',
+      );
+    }
+    throw error;
+  }
 
   await articleRepository.setCurrentVersion(article._id, version._id);
 

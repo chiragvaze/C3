@@ -9,15 +9,19 @@ import type {
   Tag,
 } from '../../features/articles/article.types';
 import {
+  canStartRevision,
   canSubmit,
   canWithdraw,
   isEditable,
   readOnlyReason,
   statusLabel,
   statusTone,
+  submitLabel,
 } from '../../features/articles/articleStatus';
+import * as reviewApi from '../../features/reviews/review.api';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
+import { VersionComparison } from '../../features/articles/VersionComparison';
 import { ArticleEditor } from '../../features/articles/editor/ArticleEditor';
 import { ArticleContent } from '../../features/articles/editor/ArticleContent';
 import { describeSaveState, useAutosave } from '../../features/articles/useAutosave';
@@ -64,6 +68,11 @@ export function WriteArticlePage() {
   const [status, setStatus] = useState<ArticleStatus>('DRAFT');
   const [workflowPending, setWorkflowPending] = useState(false);
   const [workflowMessage, setWorkflowMessage] = useState<string | null>(null);
+  // True once the author has cut a version no reviewer has seen. The server is
+  // the authority; this only decides whether to offer the editor.
+  const [hasOpenRevision, setHasOpenRevision] = useState(false);
+  const [versionNumber, setVersionNumber] = useState(0);
+  const [comparing, setComparing] = useState(false);
 
   // Held in a ref so autosave always sends the newest body without making the
   // save callback change identity on every keystroke.
@@ -149,9 +158,22 @@ export function WriteArticlePage() {
         setCategoryId(detail.article.category?.id ?? '');
         setTagIds(detail.article.tags.map((tag) => tag.id));
         setStatus(detail.article.status);
+        setVersionNumber(detail.article.versionNumber);
         contentRef.current = detail.article.content;
         setInitialContent(detail.article.content);
         setLoad({ status: 'ready', article: detail.article });
+
+        if (detail.article.status === 'CHANGES_REQUESTED') {
+          // A revision is open when no review points at the current version —
+          // the same rule the server enforces before accepting an edit.
+          const history = await reviewApi.fetchArticleReviews(id, controller.signal);
+          if (controller.signal.aborted) return;
+          setHasOpenRevision(
+            !history.reviews.some(
+              (review) => review.articleVersionId === detail.article.currentVersionId,
+            ),
+          );
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         setLoad({
@@ -232,10 +254,47 @@ export function WriteArticlePage() {
     setWorkflowPending(true);
 
     try {
-      if (isEditable(status)) await saveNow();
+      if (isEditable(status, hasOpenRevision)) await saveNow();
       const result = await action(articleId);
       setStatus(result.article.status);
+      setVersionNumber(result.article.versionNumber);
+      // The editor closes on this transition and the page falls back to the
+      // read-only view, which must show what was just sent rather than the
+      // body this page was opened with.
+      setInitialContent(result.article.content);
+      contentRef.current = result.article.content;
+      // Whatever was open is now with a reviewer again.
+      setHasOpenRevision(false);
       setWorkflowMessage(successMessage);
+    } catch (error) {
+      capture(error);
+    } finally {
+      setWorkflowPending(false);
+    }
+  }
+
+  /**
+   * Start a revision (docs/PRD.md §18).
+   *
+   * Appends a new version carrying the current content forward and leaves
+   * every earlier version untouched, which is what reopens the editor.
+   */
+  async function handleStartRevision() {
+    const articleId = articleIdRef.current;
+    if (articleId === null) return;
+
+    clear();
+    setWorkflowMessage(null);
+    setWorkflowPending(true);
+
+    try {
+      const result = await articleApi.createVersion(articleId);
+      setVersionNumber(result.version.versionNumber);
+      setHasOpenRevision(true);
+      setComparing(false);
+      setWorkflowMessage(
+        `Version ${String(result.version.versionNumber)} started. Earlier versions are kept as they were.`,
+      );
     } catch (error) {
       capture(error);
     } finally {
@@ -269,7 +328,8 @@ export function WriteArticlePage() {
     );
   }
 
-  const editable = isEditable(status);
+  const editable = isEditable(status, hasOpenRevision);
+  const isDraft = status === 'DRAFT';
 
   return (
     <div className="space-y-6">
@@ -279,6 +339,7 @@ export function WriteArticlePage() {
             ← Back
           </Link>
           <StatusPill tone={statusTone(status)}>{statusLabel(status)}</StatusPill>
+          {versionNumber > 0 && <StatusPill tone="neutral">Version {versionNumber}</StatusPill>}
         </div>
 
         <div className="flex items-center gap-3">
@@ -303,6 +364,19 @@ export function WriteArticlePage() {
             {previewing ? 'Back to editing' : 'Preview'}
           </button>
 
+          {!isDraft && articleIdRef.current !== null && (
+            <button
+              type="button"
+              aria-pressed={comparing}
+              onClick={() => {
+                setComparing((value) => !value);
+              }}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {comparing ? 'Hide comparison' : 'Compare versions'}
+            </button>
+          )}
+
           {editable && (
             <button
               type="button"
@@ -314,14 +388,32 @@ export function WriteArticlePage() {
             </button>
           )}
 
-          {canSubmit(status) && (
+          {canStartRevision(status, hasOpenRevision) && (
             <button
               type="button"
-              onClick={() => void runTransition(articleApi.submitArticle, 'Submitted for review.')}
+              onClick={() => void handleStartRevision()}
               disabled={workflowPending || articleIdRef.current === null}
               className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
             >
-              {workflowPending ? 'Submitting…' : 'Submit'}
+              {workflowPending ? 'Starting…' : 'Start a revision'}
+            </button>
+          )}
+
+          {canSubmit(status, hasOpenRevision) && (
+            <button
+              type="button"
+              onClick={() =>
+                void runTransition(
+                  articleApi.submitArticle,
+                  status === 'CHANGES_REQUESTED'
+                    ? 'Resubmitted for review.'
+                    : 'Submitted for review.',
+                )
+              }
+              disabled={workflowPending || articleIdRef.current === null}
+              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {workflowPending ? 'Sending…' : submitLabel(status)}
             </button>
           )}
 
@@ -348,10 +440,20 @@ export function WriteArticlePage() {
       {errors.fields['content'] && <Alert tone="error">{errors.fields['content']}</Alert>}
       {workflowMessage && <Alert tone="success">{workflowMessage}</Alert>}
       {!editable && <Alert tone="info">{readOnlyReason(status)}</Alert>}
+      {editable && status === 'CHANGES_REQUESTED' && (
+        <Alert tone="info">
+          You are editing version {versionNumber}. Resubmit when you are ready — the versions a
+          reviewer has already read stay exactly as they were.
+        </Alert>
+      )}
 
       {/* Reviewer feedback, once there is any. Renders nothing otherwise. */}
-      {articleIdRef.current !== null && !editable && (
+      {articleIdRef.current !== null && !isDraft && (
         <ReviewFeedback articleId={articleIdRef.current} />
+      )}
+
+      {articleIdRef.current !== null && comparing && (
+        <VersionComparison articleId={articleIdRef.current} />
       )}
 
       {previewing || !editable ? (

@@ -32,8 +32,30 @@ export const STATUS_TRANSITIONS: Readonly<Record<ArticleStatus, readonly Article
   UNPUBLISHED: [],
 };
 
+/**
+ * Where a submission lands, keyed by the status it starts from.
+ *
+ * A first submission becomes `SUBMITTED`; a revision answering reviewer
+ * feedback becomes `RESUBMITTED` (docs/USER-FLOWS.md §9). Both are edges the
+ * graph above already declares. The target is derived here from the article's
+ * stored status and is never supplied by the client.
+ */
+export const SUBMISSION_TARGET = {
+  DRAFT: 'SUBMITTED',
+  CHANGES_REQUESTED: 'RESUBMITTED',
+} as const satisfies Partial<Record<ArticleStatus, ArticleStatus>>;
+
+export type SubmittableStatus = keyof typeof SUBMISSION_TARGET;
+
 /** Statuses from which the author may submit for review. */
-export const SUBMITTABLE_STATUSES: readonly ArticleStatus[] = ['DRAFT'];
+export const SUBMITTABLE_STATUSES: readonly ArticleStatus[] = Object.keys(
+  SUBMISSION_TARGET,
+) as SubmittableStatus[];
+
+/** Narrowing guard for the submission table above. */
+export function isSubmittable(status: ArticleStatus): status is SubmittableStatus {
+  return status in SUBMISSION_TARGET;
+}
 
 /**
  * Statuses from which the author may withdraw.
@@ -68,14 +90,26 @@ export function assertTransition(from: ArticleStatus, to: ArticleStatus): void {
 }
 
 /**
- * A version is editable only while it is the working copy of a draft.
+ * Statuses in which the article's *current* version may be written to.
+ *
+ * `DRAFT` is the working copy before a first submission. `CHANGES_REQUESTED`
+ * is the revision window (docs/USER-FLOWS.md §9), but only once the author has
+ * cut a fresh version — the version a reviewer judged stays frozen, which
+ * `isVersionMutable` cannot see on its own and the service enforces.
+ */
+export const VERSION_EDITABLE_STATUSES: readonly ArticleStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
+
+/**
+ * A version is editable only while its article is in a writing state.
  *
  * Once an article has been submitted its version is frozen: the reviewer must
  * see exactly what the author sent, and `docs/DATABASE.md` §4 requires
- * versions to be preserved as immutable records.
+ * versions to be preserved as immutable records. This is the status half of
+ * that rule; the other half — "no review points at this version" — needs the
+ * reviews collection and lives in the article service.
  */
 export function isVersionMutable(status: ArticleStatus): boolean {
-  return status === 'DRAFT';
+  return VERSION_EDITABLE_STATUSES.includes(status);
 }
 
 /** Lower-cased, space-separated status for user-facing messages. */

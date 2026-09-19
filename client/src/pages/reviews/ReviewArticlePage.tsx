@@ -10,6 +10,8 @@ import {
   type ReviewDecision,
 } from '../../features/reviews/review.types';
 import { buildExtensions } from '../../features/articles/editor/editorExtensions';
+import { VersionComparison } from '../../features/articles/VersionComparison';
+import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
 import { ApiRequestError } from '../../services/apiClient';
 import { useFormErrors } from '../../features/auth/useFormErrors';
 import { Alert } from '../../components/ui/Alert';
@@ -41,6 +43,7 @@ export function ReviewArticlePage() {
   const [selection, setSelection] = useState<{ from: number; to: number; text: string } | null>(
     null,
   );
+  const [comparing, setComparing] = useState(false);
 
   // The reviewed body is read-only; selection is used purely to anchor comments.
   const editor = useEditor(
@@ -160,6 +163,16 @@ export function ReviewArticlePage() {
         </Link>
         <div className="flex items-center gap-3">
           <StatusPill tone="neutral">Version {article.versionNumber}</StatusPill>
+          <button
+            type="button"
+            aria-pressed={comparing}
+            onClick={() => {
+              setComparing((value) => !value);
+            }}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {comparing ? 'Hide comparison' : 'Compare versions'}
+          </button>
           <span className="text-sm text-slate-600">{deadline}</span>
         </div>
       </div>
@@ -177,6 +190,12 @@ export function ReviewArticlePage() {
       {errors.fields['overallFeedback'] && (
         <Alert tone="error">{errors.fields['overallFeedback']}</Alert>
       )}
+
+      {comparing && <VersionComparison articleId={article.articleId} />}
+
+      {/* Earlier decisions on this article, each against the version it judged
+          (docs/PRD.md §20). Renders nothing on a first review. */}
+      <ReviewFeedback articleId={article.articleId} heading="Previous reviews" />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <article className="rounded-lg border border-slate-200 p-5">

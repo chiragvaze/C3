@@ -27,3 +27,19 @@ export function findReviewsForArticle(articleId: Types.ObjectId): Promise<Review
 export function findReviewsByReviewer(reviewerId: Types.ObjectId): Promise<ReviewDocument[]> {
   return ReviewModel.find({ reviewerId }).sort({ createdAt: -1 }).limit(100).exec();
 }
+
+/**
+ * Has any review been written against this exact version?
+ *
+ * This is the authority for version immutability: a version a reviewer has
+ * judged can never be written to again (docs/DATABASE.md §4, docs/PRD.md §18).
+ * Scoped by `articleId` so the query rides the documented
+ * `articleId + createdAt` index rather than scanning the collection.
+ */
+export async function existsReviewForVersion(
+  articleId: Types.ObjectId,
+  articleVersionId: Types.ObjectId,
+): Promise<boolean> {
+  const existing = await ReviewModel.exists({ articleId, articleVersionId }).exec();
+  return existing !== null;
+}

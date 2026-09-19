@@ -30,8 +30,14 @@ beforeAll(async () => {
   // Build unique indexes up front so duplicate-key behaviour is exercised.
   const { UserModel } = await import('../modules/users/user.model.js');
   const { AuthTokenModel } = await import('../modules/auth/authToken.model.js');
+  const { ArticleModel } = await import('../modules/articles/article.model.js');
+  const { ArticleVersionModel } = await import('../modules/articles/articleVersion.model.js');
   await UserModel.init();
   await AuthTokenModel.init();
+  await ArticleModel.init();
+  // (articleId, versionNumber) is what stops a concurrent revision from
+  // duplicating a version number (docs/DATABASE.md §4).
+  await ArticleVersionModel.init();
 });
 
 afterEach(async () => {

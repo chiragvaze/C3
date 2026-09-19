@@ -126,8 +126,15 @@ describe('article state machine', () => {
   });
 
   it('permits withdrawal only from the documented states', () => {
+    // docs/PRD.md §27 names "Submitted/Under Review" and nothing else — in
+    // particular a revision cannot be abandoned by withdrawing it.
     expect(WITHDRAWABLE_STATUSES).toEqual(['SUBMITTED', 'UNDER_REVIEW']);
-    expect(SUBMITTABLE_STATUSES).toEqual(['DRAFT']);
+  });
+
+  it('permits submission from a draft and from a revision', () => {
+    // A first submission and a resubmission share one endpoint because
+    // docs/API.md §3 defines no separate resubmit route.
+    expect(SUBMITTABLE_STATUSES).toEqual(['DRAFT', 'CHANGES_REQUESTED']);
   });
 });
 
@@ -215,11 +222,15 @@ describe('POST /api/articles/:id/submit', () => {
     expect((await ArticleModel.findById(article.id).orFail()).status).toBe('DRAFT');
   });
 
-  it('refuses to submit from any non-draft status', async () => {
+  it('refuses to submit from any non-submittable status', async () => {
     const cookie = await signIn();
     const article = await createReadyDraft(cookie);
 
-    for (const status of ARTICLE_STATUSES.filter((s) => s !== 'DRAFT')) {
+    // CHANGES_REQUESTED is excluded because it is the resubmission path, which
+    // has its own preconditions and is covered in articleRevision.test.ts.
+    for (const status of ARTICLE_STATUSES.filter(
+      (s) => s !== 'DRAFT' && s !== 'CHANGES_REQUESTED',
+    )) {
       await forceStatus(article.id, status);
 
       const response = await request(app)

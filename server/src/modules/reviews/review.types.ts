@@ -35,6 +35,8 @@ export interface ReviewDto {
   id: string;
   articleId: string;
   articleVersionId: string;
+  /** Derived from `articleVersionId` so history can name the version judged. */
+  articleVersionNumber: number;
   reviewer: { id: string; fullName: string; username: string } | null;
   decision: ReviewDecision;
   overallFeedback: string;

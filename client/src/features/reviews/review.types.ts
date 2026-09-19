@@ -26,6 +26,8 @@ export interface Review {
   id: string;
   articleId: string;
   articleVersionId: string;
+  /** The version this review judged (docs/PRD.md §20). */
+  articleVersionNumber: number;
   reviewer: { id: string; fullName: string; username: string } | null;
   decision: ReviewDecision;
   overallFeedback: string;

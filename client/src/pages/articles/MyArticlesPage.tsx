@@ -7,7 +7,7 @@ import {
   canDelete,
   canSubmit,
   canWithdraw,
-  isEditable,
+  openArticleLabel,
   statusLabel,
   statusTone,
 } from '../../features/articles/articleStatus';
@@ -176,7 +176,7 @@ export function MyArticlesPage() {
                     to={`/write/${article.id}`}
                     className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
-                    {isEditable(article.status) ? 'Edit' : 'View'}
+                    {openArticleLabel(article.status)}
                   </Link>
 
                   {canSubmit(article.status) && (

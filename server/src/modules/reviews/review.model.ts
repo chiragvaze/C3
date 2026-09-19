@@ -31,7 +31,12 @@ const reviewSchema = new Schema(
     reviewerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 
     decision: { type: String, enum: REVIEW_DECISIONS, required: true },
-    overallFeedback: { type: String, required: true, maxlength: 10_000 },
+
+    // Not `required`: Mongoose treats an empty string as missing, and an
+    // approval needs no words. Where a reason *is* mandatory — rejecting or
+    // requesting changes — the request schema enforces it, which is the layer
+    // that knows the decision (docs/PRD.md §20).
+    overallFeedback: { type: String, default: '', maxlength: 10_000 },
     inlineComments: { type: [inlineCommentSchema], default: [] },
   },
   { timestamps: true },
