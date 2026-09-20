@@ -10,6 +10,7 @@ import { BookmarkButton } from '../../features/engagement/BookmarkButton';
 import { ShareMenu } from '../../features/engagement/ShareMenu';
 import { ReportDialog } from '../../features/engagement/ReportDialog';
 import { CommentList } from '../../features/comments/CommentList';
+import { useArticleView } from '../../features/analytics/useArticleView';
 import { useAuth } from '../../features/auth/useAuth';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
@@ -78,6 +79,20 @@ export function ArticlePage() {
       controller.abort();
     };
   }, [slug]);
+
+  /**
+   * Report the read (docs/API.md §7, Phase 10 decision BD-2).
+   *
+   * Fired once the article has loaded, and only for a published one: an
+   * author previewing their own unpublished draft has `editorial.status`
+   * saying so, and the server would refuse the ping anyway. Nothing about
+   * this is visible — no view count is displayed here (docs/UI-UX.md §5).
+   */
+  const loaded = state.status === 'ready' ? state.data : null;
+  useArticleView(
+    loaded?.article.id,
+    loaded !== null && (loaded.editorial === null || loaded.editorial.status === 'PUBLISHED'),
+  );
 
   // A route with no slug cannot resolve to an article.
   if (!slug) return <ArticleNotFound />;

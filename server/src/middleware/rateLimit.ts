@@ -122,6 +122,17 @@ export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
 // restriction on ordinary reading behaviour (Phase 8 decision A8).
 
 /**
+ * Article views — `docs/SECURITY.md` §11 names "views" explicitly.
+ *
+ * Generous, because it governs ordinary reading: a reader opening many
+ * articles in a session must never be throttled. It is not the
+ * anti-inflation control — the 24-hour deduplication window is
+ * (docs/PRD.md §28, Phase 10 decision BD-3) — it only bounds how fast a
+ * client discarding its analytics cookie could manufacture identities.
+ */
+export const viewRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
+
+/**
  * Search — `docs/SECURITY.md` §11 names "expensive search" explicitly.
  *
  * Applied in addition to `publicReadRateLimiter`, only on requests that carry

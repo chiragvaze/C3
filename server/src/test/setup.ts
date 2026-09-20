@@ -61,6 +61,14 @@ beforeAll(async () => {
   const { CategoryFollowModel } = await import('../modules/categories/categoryFollow.model.js');
   await CategoryModel.init();
   await CategoryFollowModel.init();
+
+  // `article_view_events`' unique (articleId, identityKey, bucketStart) pair
+  // is what makes view deduplication correct under concurrency, and the TTL
+  // index is the documented retention mechanism (docs/DATABASE.md §13,
+  // Phase 10 decisions BD-3/BD-7). Without `init()` both would be absent and
+  // every deduplication test would pass for the wrong reason.
+  const { ArticleViewEventModel } = await import('../modules/analytics/articleViewEvent.model.js');
+  await ArticleViewEventModel.init();
 });
 
 afterEach(async () => {

@@ -8,8 +8,10 @@ import {
   publicReadRateLimiter,
   publishingActionRateLimiter,
   reportRateLimiter,
+  viewRateLimiter,
 } from '../../middleware/rateLimit.js';
 import * as articleController from './article.controller.js';
+import * as analyticsController from '../analytics/analytics.controller.js';
 import * as publishingController from '../publishing/publishing.controller.js';
 import * as commentController from '../comments/comment.controller.js';
 import * as interactionController from '../interactions/interaction.controller.js';
@@ -168,6 +170,16 @@ articlesRouter.post(
 articlesRouter.post('/:id/like', requireAuth, interactionController.toggleArticleLike);
 articlesRouter.post('/:id/repost', requireAuth, interactionController.toggleRepost);
 articlesRouter.post('/:id/bookmark', requireAuth, interactionController.toggleBookmark);
+
+/**
+ * View tracking (docs/API.md §7, Phase 10).
+ *
+ * `optionalAuth`, not `requireAuth`: anonymous readers are most of the
+ * audience for a published article (docs/PRD.md §8), and their views count.
+ * The response never includes the article's view count — that number is not
+ * public (docs/PRD.md §4, §28).
+ */
+articlesRouter.post('/:id/view', viewRateLimiter, optionalAuth, analyticsController.recordView);
 
 articlesRouter.post(
   '/:id/report',

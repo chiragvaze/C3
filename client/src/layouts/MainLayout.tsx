@@ -81,6 +81,9 @@ export function MainLayout() {
                 <Link to="/dashboard/articles" className="text-slate-700 hover:text-slate-900">
                   My articles
                 </Link>
+                <Link to="/dashboard/analytics" className="text-slate-700 hover:text-slate-900">
+                  Analytics
+                </Link>
                 <Link to="/saved" className="text-slate-700 hover:text-slate-900">
                   Saved
                 </Link>
@@ -90,9 +93,14 @@ export function MainLayout() {
                   </Link>
                 )}
                 {user.role === 'ADMIN' && (
-                  <Link to="/admin/publishing" className="text-slate-700 hover:text-slate-900">
-                    Publishing
-                  </Link>
+                  <>
+                    <Link to="/admin/publishing" className="text-slate-700 hover:text-slate-900">
+                      Publishing
+                    </Link>
+                    <Link to="/admin/analytics" className="text-slate-700 hover:text-slate-900">
+                      Platform
+                    </Link>
+                  </>
                 )}
                 <Link
                   to={`/u/${encodeURIComponent(user.profile.username)}`}

@@ -11,6 +11,8 @@ import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
 import { ArticleListPage } from '../pages/articles/ArticleListPage';
 import { ArticlePage } from '../pages/articles/ArticlePage';
 import { PublishingPage } from '../pages/admin/PublishingPage';
+import { AdminAnalyticsPage } from '../pages/admin/AnalyticsPage';
+import { MyAnalyticsPage } from '../pages/analytics/MyAnalyticsPage';
 import { SavedArticlesPage } from '../pages/SavedArticlesPage';
 import { ExplorePage } from '../pages/discovery/ExplorePage';
 import { TrendingPage } from '../pages/discovery/TrendingPage';
@@ -77,6 +79,10 @@ export function AppRoutes() {
           {/* The personalized feed (docs/PRD.md §14, Phase 9 decision BD-7).
               `HomePage` at `/` is untouched. */}
           <Route path="feed" element={<FeedPage />} />
+
+          {/* The author's own readership figures (docs/PRD.md §32.1).
+              Private: the server resolves the owner from the session. */}
+          <Route path="dashboard/analytics" element={<MyAnalyticsPage />} />
         </Route>
 
         {/* Reviewer workflow (docs/UI-UX.md §8, §9) */}
@@ -89,6 +95,9 @@ export function AppRoutes() {
             the server authorises every action again. */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="admin/publishing" element={<PublishingPage />} />
+          {/* Platform analytics only (docs/PRD.md §32.3, Phase 10 decision
+              BD-11). The moderation dashboard is a later phase. */}
+          <Route path="admin/analytics" element={<AdminAnalyticsPage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

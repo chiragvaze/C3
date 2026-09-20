@@ -8,6 +8,7 @@ import * as articleController from '../articles/article.controller.js';
 import * as interactionController from '../interactions/interaction.controller.js';
 import * as discoveryController from '../discovery/discovery.controller.js';
 import * as categoryFollowController from '../categories/categoryFollow.controller.js';
+import * as analyticsController from '../analytics/analytics.controller.js';
 import { updateProfileSchema, updateUsernameSchema } from './user.validation.js';
 
 /**
@@ -70,3 +71,11 @@ meRouter.get('/followed-categories', requireAuth, categoryFollowController.listF
 
 /** The personalized feed (docs/API.md §15, Phase 9 decision BD-7). */
 meRouter.get('/feed', requireAuth, discoveryController.feed);
+
+/**
+ * The author's own analytics (docs/API.md §8, docs/PRD.md §32.1, Phase 10).
+ *
+ * Private: the owner comes from the session, so there is no request shape
+ * that asks for another author's figures.
+ */
+meRouter.get('/analytics', requireAuth, analyticsController.getOwnAnalytics);

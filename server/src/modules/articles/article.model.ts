@@ -120,6 +120,12 @@ articleSchema.index({ tagIds: 1, status: 1, 'publication.publishedAt': -1 });
 // `discovery/discovery.repository.ts` — so no further text index is needed.
 articleSchema.index({ title: 'text' });
 
+// --- Phase 10: analytics -----------------------------------------------
+// The Admin analytics table orders by lifetime views (docs/API.md §13).
+// Unfiltered by status on purpose: an unpublished article keeps the views it
+// earned, and the table shows every article with its status.
+articleSchema.index({ 'viewStats.totalViews': -1 });
+
 export type ArticleSchemaType = InferSchemaType<typeof articleSchema>;
 export type ArticleDocument = HydratedDocument<ArticleSchemaType>;
 

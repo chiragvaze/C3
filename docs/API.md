@@ -163,7 +163,25 @@ a `PUBLISHED` article.
 There is no share endpoint: sharing is client-side, and `engagement.shareCount`
 is not incremented or exposed.
 
-`POST /api/articles/:id/view` belongs to the analytics phase.
+`POST /api/articles/:id/view` records a read (Phase 10). It takes no body,
+uses optional authentication — anonymous views count, because published
+articles are public — and returns `{ recorded }` and nothing else. It never
+returns the article's view count, which is not public (`PRD.md` §4, §28).
+
+`recorded` is `false`, with no error, when the view was not counted:
+
+- the same identity already viewed that article inside the last 24 hours
+  (`DATABASE.md` §13); or
+- the viewer is the article's own author — a self-view never inflates the
+  number its author is shown.
+
+A signed-in reader is identified by their user id; an anonymous reader by an
+opaque, HttpOnly, analytics-only cookie that is never used for authentication
+and never returned by any endpoint. No IP address or user-agent fingerprint is
+recorded (`SECURITY.md` §19). The endpoint is rate-limited (`SECURITY.md` §11),
+though deduplication — not the limiter — is the documented anti-inflation
+mechanism. A non-`PUBLISHED` article returns `ARTICLE_NOT_INTERACTABLE`, the
+same refusal every other interaction gives.
 
 Engagement error codes: `ARTICLE_NOT_INTERACTABLE`, `COMMENT_NOT_FOUND`,
 `COMMENT_DELETED`.
@@ -188,6 +206,23 @@ though the bookmark itself survives.
 `GET /api/users/:username` additionally returns `reposts` and `repostTotal` —
 the articles that user has reposted, each keeping its original author's
 attribution.
+
+`GET /api/me/analytics` (Phase 10) returns the signed-in author's own
+readership. The owner comes from the session, so no request shape asks for
+another author's figures. It covers **published** articles only (`PRD.md`
+§6.1) and returns:
+
+```jsonc
+{ "success": true, "data": {
+    "totals": { "totalViews", "totalLikes", "totalComments", "totalReposts",
+                "publishedArticles" },
+    "articles": [ { "id", "title", "slug", "publishedAt",
+                    "views", "likes", "comments", "reposts" } ],
+    "total": 3, "page": 1, "limit": 20 } }
+```
+
+`totals` describe the whole account; `articles` are paginated. Raw view
+events and viewer identities are never included.
 
 `GET /api/users/search` (Phase 9) matches by full name or username only.
 `q` is required, 2–100 characters (`SEARCH_QUERY_INVALID` outside that range).
@@ -265,6 +300,23 @@ POST  /api/admin/reviews/:articleId/reassign
 GET   /api/admin/analytics/overview
 GET   /api/admin/analytics/articles
 ```
+
+Both analytics endpoints are implemented in Phase 10 and are **ADMIN only** —
+`PRD.md` §6.4 grants platform analytics to Admin, and §6.3 grants a Reviewer
+none, so a Reviewer receives 403 like any other non-Admin.
+
+`GET /api/admin/analytics/overview` → `{ overview: { totalUsers,
+totalPublishedArticles, totalViews, totalLikes, totalComments, totalReposts } }`.
+
+`GET /api/admin/analytics/articles` → `{ articles, total, page, limit }`,
+ordered by lifetime views. Each row carries the author-analytics fields plus
+`status` and the article's public `author` identity. Unpublished articles are
+included, labelled with their status: an article keeps the views it earned
+while it was public.
+
+Deliberately absent from both: report counts, removal requests, moderation
+figures and audit data. Those belong to the admin/moderation phase. Neither
+endpoint exposes a viewer identity or a raw view event.
 
 ## 14. Discovery (Phase 9)
 ```text

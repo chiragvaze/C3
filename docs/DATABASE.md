@@ -92,6 +92,16 @@ publishes with no human present, and audit records require a real actor, so the
 publication is attributed to the person whose decision the job carried out
 rather than to a synthetic system account.
 
+### View statistics
+
+`viewStats.totalViews` is written from Phase 10 onwards by
+`POST /api/articles/:id/view`, by atomic `$inc` and only when a deduplicated
+event was genuinely created (§13). It is a **lifetime** figure: expiring raw
+events never decrements it, and unpublishing an article does not reset the
+views it already earned. It is visible to the article's author and to an
+Admin, and to nobody else — no public payload has ever carried it
+(`PRD.md` §4, §10, §28).
+
 ### Featured fields
 
 Featured is a two-step editorial decision: a Reviewer nominates and an Admin
@@ -192,6 +202,14 @@ atomic `$inc` **only** when the interaction record actually changed, so a
 repeated or concurrent request cannot count twice. Counters are never
 recomputed from the collections during this phase; reconciliation and
 aggregation belong to the analytics phase.
+
+Phase 10 adds that reconciliation without changing any of the write paths
+above: `analytics/reconciliation.service.ts` measures `engagement.likeCount`,
+`commentCount` and `repostCount` against the interaction records they
+summarise (live comments only — a tombstone is already decremented on
+deletion) and reports the drift. Correcting the drift is opt-in and writes the
+measured values; nothing runs it automatically, and no scheduled job exists.
+`shareCount` has no records to measure against and is left alone.
 
 Bookmarks are private: there is no public bookmark endpoint and deliberately no
 bookmark counter anywhere in the model.
@@ -301,9 +319,38 @@ articleId
 viewerUserId
 anonymousVisitorKey
 sessionKey
+identityKey            (Phase 10 — deduplication)
+bucketStart            (Phase 10 — deduplication)
 timestamp
 ```
 Use aggregation/retention strategy so raw events do not grow without bound.
+
+Implemented in Phase 10. The stream is written by `POST /api/articles/:id/view`
+and read by nothing: every analytics figure is served from counters on
+`articles`, so no endpoint can expose an event or the identity inside it
+(`SECURITY.md` §19).
+
+**Deduplication.** At most one view per article per identity per rolling 24
+hours (`PRD.md` §28 — "rather than counting every browser refresh blindly").
+`identityKey` is `u:<userId>` for a signed-in reader and `a:<visitorKey>` for
+an anonymous one, so a single unique index covers both; `bucketStart`
+quantises time so two simultaneous requests compute the same value. The unique
+`(articleId, identityKey, bucketStart)` index is the guarantee — a concurrent
+duplicate loses on the index and counts nothing. A rolling pre-check enforces
+the 24-hour rule across bucket boundaries. These two fields are the only
+addition to the documented shape.
+
+**Identity.** A signed-in reader is their user id. An anonymous reader is an
+opaque random value in an HttpOnly, analytics-only cookie that is never an
+authentication credential. No IP address and no user-agent fingerprint is
+derived, stored or logged. `sessionKey` is declared for shape stability and
+is not written: deduplication is by identity and window, so a per-session key
+would add nothing.
+
+**Retention.** A TTL index on `timestamp` expires events after 90 days. This
+never decrements `articles.viewStats.totalViews`, which is the lifetime total
+and outlives the events it was built from — so pruning costs historical
+granularity, never correctness of "Total views".
 
 ## 14. audit_logs
 ```text
@@ -348,7 +395,15 @@ interactions: relevant user/content unique pairs —
           bookmarks:     unique articleId+userId, userId+createdAt desc
 reports: status+createdAt desc, reporterId+targetType+targetId+status
 category_follows: unique userId+categoryId, userId+createdAt desc
+article_view_events: unique articleId+identityKey+bucketStart,
+          articleId+timestamp desc, TTL on timestamp (90 days)
+articles (analytics): viewStats.totalViews desc
 ```
+
+The Phase 10 additions serve view tracking (`API.md` §7): the unique triple is
+the deduplication guarantee, `articleId+timestamp` reads one article's stream,
+the TTL index is the documented retention strategy (§13), and
+`viewStats.totalViews desc` orders the Admin analytics table (`API.md` §13).
 
 The Phase 9 additions on `articles` serve Explore/Discovery (`API.md` §14):
 the `engagement.*` indexes back `sort=popular`/`sort=discussed`, the

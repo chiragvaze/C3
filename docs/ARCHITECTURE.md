@@ -179,13 +179,43 @@ Use Cloudinary or equivalent. Do not store binary image data in MongoDB.
 ## 12. Analytics
 Record meaningful article views with reasonable deduplication. Public view counts remain hidden.
 
+Implemented in Phase 10 as a single `analytics` module
+(`routes → controller → service → repository`), writing exactly two things: a
+row in `article_view_events` and `articles.viewStats.totalViews`. Everything
+else it does is a read.
+
+- **A view** is one client page-mount ping to `POST /api/articles/:id/view`.
+  There is no dwell threshold — deduplication, not the client, decides what
+  counts.
+- **Deduplication** is one view per article per identity per rolling 24 hours,
+  arbitrated by a unique index rather than by application logic
+  (`DATABASE.md` §13). The counter moves only when an event was actually
+  created, so a refresh, a retry and two concurrent requests all leave it
+  untouched.
+- **Identity** is the user id for a signed-in reader and an opaque
+  analytics-only HttpOnly cookie for an anonymous one. No IP address and no
+  user-agent fingerprint is used (`SECURITY.md` §19).
+- **Self-views do not count.** An author reading their own article would
+  otherwise inflate the one figure they are shown.
+- **Only `PUBLISHED` articles accrue views**, the same precondition every
+  other interaction carries.
+- **Retention** is a 90-day TTL index on the event stream; the lifetime
+  counter survives it.
+- **Reconciliation** (`DATABASE.md` §7) measures the Phase 8 engagement
+  counters against their interaction records. It is a diagnostic, not a job:
+  nothing schedules it, and correcting drift is opt-in.
+
+Analytics reach exactly two audiences — an article's author, and an Admin
+(`API.md` §8, §13). No viewer identity and no raw event is exposed to either.
+
 ## 13. Trending
-Implemented in Phase 9 (decisions BD-2/BD-4) as a deterministic formula,
-computed on every read — there is no stored `trendingScore` field, no job and
-no persisted aggregate:
+A deterministic formula, computed on every read — there is no stored
+`trendingScore` field, no job and no persisted aggregate. Introduced in
+Phase 9 (decisions BD-2/BD-4); views were added in Phase 10 (decision BD-8),
+once the server maintained a view counter it could stand behind:
 
 ```text
-score = (likes + 2 × comments + 3 × reposts) / (1 + ageInDays)
+score = (totalViews + likes + 2 × comments + 3 × reposts) / (1 + ageInDays)
 ```
 
 - **Candidate window:** published within the last 14 days.
@@ -193,9 +223,18 @@ score = (likes + 2 × comments + 3 × reposts) / (1 + ageInDays)
   insertion order or floating-point equality.
 - **Weights and the window are configuration** (`discovery/discovery.constants.ts`),
   never database fields.
-- **Known limitation:** views and shares are excluded. View tracking belongs
-  to Phase 10, and `engagement.shareCount` is never incremented (Phase 8
-  decision A7) — a number the server does not maintain cannot be ranked on.
+- **Views are the lifetime `viewStats.totalViews`**, not a count of events
+  inside the window. Raw events expire after 90 days (`DATABASE.md` §13), so
+  ranking on them would make today's ordering depend on when retention last
+  ran. A view is weighted the same as a like: it is the cheapest signal a
+  reader can give, so it must not outweigh a deliberate one.
+- **Known limitation:** shares are excluded. `engagement.shareCount` is never
+  incremented (Phase 8 decision A7) — a number the server does not maintain
+  cannot be ranked on.
+
+Trending exposes no view count: it reads `viewStats.totalViews` to order
+results, and the public payload it returns carries neither the score nor the
+views behind it (`PRD.md` §4).
 
 `GET /api/trending` (`API.md` §14) is its own endpoint, not an Explore sort.
 

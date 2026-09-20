@@ -8,7 +8,9 @@ import { containsPattern } from '../../utils/searchQuery.js';
 import {
   MS_PER_DAY,
   TRENDING_COMMENT_WEIGHT,
+  TRENDING_LIKE_WEIGHT,
   TRENDING_REPOST_WEIGHT,
+  TRENDING_VIEW_WEIGHT,
   TRENDING_WINDOW_DAYS,
 } from './discovery.constants.js';
 import type { ExploreSort } from './discovery.types.js';
@@ -187,9 +189,14 @@ export async function listPublishedByCategories(
 
 /**
  * Trending article ids, ranked by the documented formula (docs/ARCHITECTURE.md
- * §13, Phase 9 decisions BD-2/BD-4):
+ * §13, Phase 9 decisions BD-2/BD-4, Phase 10 decision BD-8):
  *
- *   score = (likes + 2*comments + 3*reposts) / (1 + ageInDays)
+ *   score = (totalViews + likes + 2*comments + 3*reposts) / (1 + ageInDays)
+ *
+ * Views are the *lifetime* `viewStats.totalViews`, not a count of events
+ * inside the window: raw events expire after 90 days (Phase 10 decision
+ * BD-7), so ranking on them would make yesterday's ordering depend on when
+ * the retention job last ran. The counter is stable and never decremented.
  *
  * `now` is a parameter rather than `$$NOW`, so a fixed instant produces a
  * reproducible ranking in tests and across repeated calls. Only ids are
@@ -212,7 +219,16 @@ export async function findTrendingArticleIds(params: {
           $divide: [
             {
               $add: [
-                '$engagement.likeCount',
+                {
+                  $multiply: [
+                    TRENDING_VIEW_WEIGHT,
+                    // An article published before Phase 10 has no `viewStats`
+                    // sub-document at all; missing reads as zero rather than
+                    // poisoning the whole score with null.
+                    { $ifNull: ['$viewStats.totalViews', 0] },
+                  ],
+                },
+                { $multiply: [TRENDING_LIKE_WEIGHT, '$engagement.likeCount'] },
                 { $multiply: [TRENDING_COMMENT_WEIGHT, '$engagement.commentCount'] },
                 { $multiply: [TRENDING_REPOST_WEIGHT, '$engagement.repostCount'] },
               ],

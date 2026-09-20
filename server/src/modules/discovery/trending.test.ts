@@ -11,12 +11,18 @@ import {
   publishedArticleWithMeta,
   setEngagement,
   setPublishedAt,
+  setViews,
 } from '../../test/discoveryHelpers.js';
 
 /**
- * Trending (docs/ARCHITECTURE.md §13, Phase 9 decisions BD-2/BD-4):
+ * Trending (docs/ARCHITECTURE.md §13, Phase 9 decisions BD-2/BD-4, Phase 10
+ * decision BD-8):
  *
- *   score = (likes + 2*comments + 3*reposts) / (1 + ageInDays)
+ *   score = (totalViews + likes + 2*comments + 3*reposts) / (1 + ageInDays)
+ *
+ * Views joined the formula in Phase 10, using the lifetime
+ * `viewStats.totalViews` counter rather than a count of events inside the
+ * window, so ranking never depends on when retention last pruned the stream.
  */
 
 const mailbox = new CapturingEmailTransport();
@@ -103,20 +109,87 @@ describe('GET /api/trending', () => {
     expect(response.body.data.articles).toEqual([]);
   });
 
-  it('ignores shareCount and viewStats entirely', async () => {
+  it('ignores shareCount, which nothing increments', async () => {
     const now = new Date();
     const genuine = await publishedArticleWithMeta(app, people, { title: 'Genuine Engagement' });
-    const inflated = await publishedArticleWithMeta(app, people, { title: 'Inflated Only' });
+    const shared = await publishedArticleWithMeta(app, people, { title: 'Shares Only' });
     await setPublishedAt(genuine.id, now);
-    await setPublishedAt(inflated.id, now);
+    await setPublishedAt(shared.id, now);
     await setEngagement(genuine.id, { likeCount: 3 });
     await ArticleModel.updateOne(
-      { _id: inflated.id },
-      { $set: { 'engagement.shareCount': 10_000, 'viewStats.totalViews': 1_000_000 } },
+      { _id: shared.id },
+      { $set: { 'engagement.shareCount': 10_000 } },
     ).exec();
 
     const response = await request(app).get('/api/trending').expect(200);
-    expect(titles(response)).toEqual(['Genuine Engagement', 'Inflated Only']);
+    expect(titles(response)).toEqual(['Genuine Engagement', 'Shares Only']);
+  });
+
+  it('counts views towards the score (Phase 10 decision BD-8)', async () => {
+    const now = new Date();
+    const read = await publishedArticleWithMeta(app, people, { title: 'Widely Read' });
+    const liked = await publishedArticleWithMeta(app, people, { title: 'Lightly Liked' });
+    await setPublishedAt(read.id, now);
+    await setPublishedAt(liked.id, now);
+    await setViews(read.id, 10);
+    await setEngagement(liked.id, { likeCount: 3 });
+
+    const response = await request(app).get('/api/trending').expect(200);
+    expect(titles(response)).toEqual(['Widely Read', 'Lightly Liked']);
+  });
+
+  it('weighs one view the same as one like, and below a comment or a repost', async () => {
+    const now = new Date();
+    const viewed = await publishedArticleWithMeta(app, people, { title: 'Six Views' });
+    const liked = await publishedArticleWithMeta(app, people, { title: 'Six Likes' });
+    const commented = await publishedArticleWithMeta(app, people, { title: 'Four Comments' });
+    const reposted = await publishedArticleWithMeta(app, people, { title: 'Three Reposts' });
+
+    for (const article of [viewed, liked, commented, reposted]) {
+      await setPublishedAt(article.id, now);
+    }
+
+    // 6 views = 6; 6 likes = 6; 4 comments = 8; 3 reposts = 9.
+    await setViews(viewed.id, 6);
+    await setEngagement(liked.id, { likeCount: 6 });
+    await setEngagement(commented.id, { commentCount: 4 });
+    await setEngagement(reposted.id, { repostCount: 3 });
+
+    const response = await request(app).get('/api/trending').expect(200);
+    const ranked = titles(response);
+
+    expect(ranked[0]).toBe('Three Reposts');
+    expect(ranked[1]).toBe('Four Comments');
+    // Six views and six likes score identically, so the `_id` tiebreak
+    // decides — what matters is that both sit below the weighted signals.
+    expect(ranked.slice(2).sort()).toEqual(['Six Likes', 'Six Views']);
+  });
+
+  it('combines views with engagement in one score', async () => {
+    const now = new Date();
+    const mixed = await publishedArticleWithMeta(app, people, { title: 'Mixed Signals' });
+    const single = await publishedArticleWithMeta(app, people, { title: 'One Repost' });
+    await setPublishedAt(mixed.id, now);
+    await setPublishedAt(single.id, now);
+
+    // 2 views + 2 likes = 4, against a single repost worth 3.
+    await setViews(mixed.id, 2);
+    await setEngagement(mixed.id, { likeCount: 2 });
+    await setEngagement(single.id, { repostCount: 1 });
+
+    const response = await request(app).get('/api/trending').expect(200);
+    expect(titles(response)).toEqual(['Mixed Signals', 'One Repost']);
+  });
+
+  it('excludes a heavily viewed article published outside the 14-day window', async () => {
+    const recent = await publishedArticleWithMeta(app, people, { title: 'Recent Piece' });
+    const stale = await publishedArticleWithMeta(app, people, { title: 'Stale But Viewed' });
+    await setPublishedAt(recent.id, new Date(Date.now() - 2 * DAY_MS));
+    await setPublishedAt(stale.id, new Date(Date.now() - 15 * DAY_MS));
+    await setViews(stale.id, 5_000);
+
+    const response = await request(app).get('/api/trending').expect(200);
+    expect(titles(response)).toEqual(['Recent Piece']);
   });
 
   it('is deterministic across repeated calls, tiebreaking on _id when scores tie', async () => {

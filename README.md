@@ -272,7 +272,22 @@ GET    /api/users/search           ?q&page&limit                   — name/user
 POST   /api/categories/:id/follow                                  — follow a category (session)
 DELETE /api/categories/:id/follow                                  — unfollow a category (session)
 GET    /api/me/followed-categories                                 — the caller's followed categories
+
+POST   /api/articles/:id/view                                      — record a read; returns { recorded }
+GET    /api/me/analytics           ?page&limit                     — the author's own readership
+GET    /api/admin/analytics/overview                               — platform totals (admin)
+GET    /api/admin/analytics/articles ?page&limit                   — per-article analytics (admin)
 ```
+
+### View tracking
+
+Views are recorded internally and never shown publicly. A read counts at most
+once per article per reader per 24 hours; an author's own views do not count,
+and only published articles accrue them. Signed-in readers are identified by
+their user id, anonymous readers by an opaque analytics-only cookie — no IP
+address or user-agent fingerprint is stored. Raw events expire after 90 days,
+while `viewStats.totalViews` is a lifetime figure visible only to the
+article's author and to an Admin.
 
 ### Publication scheduling
 

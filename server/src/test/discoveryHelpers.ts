@@ -70,6 +70,19 @@ export async function setEngagement(
   await ArticleModel.updateOne({ _id: articleId }, { $set: fields }).exec();
 }
 
+/**
+ * Set the lifetime view counter directly (Phase 10).
+ *
+ * Trending reads `viewStats.totalViews`, so ranking tests set the counter
+ * rather than replaying hundreds of deduplicated view pings.
+ */
+export async function setViews(articleId: string, totalViews: number): Promise<void> {
+  await ArticleModel.updateOne(
+    { _id: articleId },
+    { $set: { 'viewStats.totalViews': totalViews } },
+  ).exec();
+}
+
 export async function createTag(app: Express, cookie: string, name: string): Promise<string> {
   const response = await request(app)
     .post('/api/tags')
