@@ -231,6 +231,13 @@ createdAt
 ```
 Unique `(userId,categoryId)`.
 
+Implemented in Phase 9 as the **single source of truth** for category
+following (`API.md` §10). `users.followedCategories[]` (§2) is intentionally
+left unwritten and unused — it exists only so the `users` document shape does
+not need to change later. Reading the personalized feed (`GET /api/me/feed`)
+and `GET /api/me/followed-categories` both read exclusively from this
+collection.
+
 ## 11. reports
 ```text
 _id
@@ -328,7 +335,9 @@ Types: `EMAIL_VERIFICATION`, `PASSWORD_RESET`, `REFRESH_SESSION`
 users: unique email, unique username, role, accountStatus
 articles: unique slug, authorId+status, status+createdAt,
           status+publication.scheduledAt, status+publication.publishedAt desc,
-          categoryId+status+createdAt, review.reviewerId+status
+          categoryId+status+createdAt, review.reviewerId+status,
+          status+engagement.likeCount desc, status+engagement.commentCount desc,
+          tagIds+status+publication.publishedAt desc, text index on title
 article_versions: articleId+versionNumber unique
 reviews: articleId+createdAt, reviewerId+createdAt
 comments: articleId+createdAt, articleId+parentCommentId+createdAt
@@ -338,7 +347,14 @@ interactions: relevant user/content unique pairs —
           reposts:       unique articleId+userId, userId+createdAt desc
           bookmarks:     unique articleId+userId, userId+createdAt desc
 reports: status+createdAt desc, reporterId+targetType+targetId+status
+category_follows: unique userId+categoryId, userId+createdAt desc
 ```
+
+The Phase 9 additions on `articles` serve Explore/Discovery (`API.md` §14):
+the `engagement.*` indexes back `sort=popular`/`sort=discussed`, the
+`tagIds` compound index backs the `?tag=` filter, and the text index on
+`title` backs search (Phase 9 decision BD-3). No `trendingScore` field or
+index exists — Trending is computed on read (`ARCHITECTURE.md` §13).
 
 The `userId+createdAt` indexes on `reposts` and `bookmarks` serve the
 newest-first reads those collections are queried by: Saved Articles and the

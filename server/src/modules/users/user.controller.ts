@@ -1,9 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { ERROR_CODES } from '../../types/api.types.js';
 import { getAuthenticatedUser } from '../../middleware/authenticate.js';
 import * as userService from './user.service.js';
 import { usernameLookupSchema } from './username.validation.js';
+import { searchUsersSchema } from './user.validation.js';
 import type { UpdateProfileInput, UpdateUsernameInput } from './user.validation.js';
 
 /**
@@ -25,6 +27,32 @@ export function getPublicProfile(req: Request, res: Response, next: NextFunction
     // `req.user` is present only behind `optionalAuth`; a signed-in visitor
     // gets their own interaction state on the profile's articles.
     .getPublicProfile(parsed.data, req.user)
+    .then((result) => {
+      sendSuccess(res, result);
+    })
+    .catch(next);
+}
+
+/** GET /api/users/search — public (docs/API.md §8, Phase 9). */
+export function searchUsers(req: Request, res: Response, next: NextFunction): void {
+  const parsed = searchUsersSchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    const isSearchIssue = parsed.error.issues.some((issue) => issue.path.join('.') === 'q');
+    next(
+      isSearchIssue
+        ? new ApiError(
+            400,
+            ERROR_CODES.SEARCH_QUERY_INVALID,
+            'Search text must be between 2 and 100 characters.',
+          )
+        : ApiError.validation('Invalid query parameters.'),
+    );
+    return;
+  }
+
+  userService
+    .searchUsers(parsed.data)
     .then((result) => {
       sendSuccess(res, result);
     })

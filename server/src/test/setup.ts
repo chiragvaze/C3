@@ -53,6 +53,14 @@ beforeAll(async () => {
   await CommentLikeModel.init();
   await RepostModel.init();
   await BookmarkModel.init();
+
+  // `category_follows`' unique (userId, categoryId) pair is what makes
+  // following idempotent under concurrency (docs/DATABASE.md §10, Phase 9
+  // decision BD-1) — the same precaution as the Phase 8 interaction models.
+  const { CategoryModel } = await import('../modules/categories/category.model.js');
+  const { CategoryFollowModel } = await import('../modules/categories/categoryFollow.model.js');
+  await CategoryModel.init();
+  await CategoryFollowModel.init();
 });
 
 afterEach(async () => {

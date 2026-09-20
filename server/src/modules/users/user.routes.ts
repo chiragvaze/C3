@@ -2,17 +2,25 @@ import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../../middleware/authenticate.js';
 import { profileUpdateRateLimiter, usernameChangeRateLimiter } from '../../middleware/rateLimit.js';
+import { publicReadRateLimiter, searchRateLimiter } from '../../middleware/rateLimit.js';
 import * as userController from './user.controller.js';
 import * as articleController from '../articles/article.controller.js';
 import * as interactionController from '../interactions/interaction.controller.js';
+import * as discoveryController from '../discovery/discovery.controller.js';
+import * as categoryFollowController from '../categories/categoryFollow.controller.js';
 import { updateProfileSchema, updateUsernameSchema } from './user.validation.js';
 
 /**
  * Public user routes, mounted at `/api/users` (docs/API.md §8).
- *
- * `GET /api/users/search` is part of Discovery and is not implemented here.
  */
 export const usersRouter: Router = Router();
+
+/**
+ * `GET /api/users/search` (docs/API.md §8, docs/PRD.md §11, Phase 9 decision
+ * BD-8). Declared before `/:username` so the literal path is not captured by
+ * it.
+ */
+usersRouter.get('/search', publicReadRateLimiter, searchRateLimiter, userController.searchUsers);
 
 // `optionalAuth`: the profile is public, but a signed-in visitor also receives
 // their own interaction state on the articles shown here.
@@ -56,3 +64,9 @@ meRouter.get('/articles', requireAuth, articleController.listMyArticles);
  * asks for another user's saved list.
  */
 meRouter.get('/saved', requireAuth, interactionController.listSaved);
+
+/** Category following (docs/API.md §10, Phase 9 decision BD-1). */
+meRouter.get('/followed-categories', requireAuth, categoryFollowController.listFollowedCategories);
+
+/** The personalized feed (docs/API.md §15, Phase 9 decision BD-7). */
+meRouter.get('/feed', requireAuth, discoveryController.feed);

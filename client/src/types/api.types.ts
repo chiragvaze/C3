@@ -35,6 +35,9 @@ export type ErrorCode =
   | 'ARTICLE_NOT_INTERACTABLE'
   | 'COMMENT_NOT_FOUND'
   | 'COMMENT_DELETED'
+  // Discovery (docs/API.md §15).
+  | 'SEARCH_QUERY_INVALID'
+  | 'CATEGORY_NOT_FOUND'
   // Returned by the client itself when the API could not be reached at all.
   | 'NETWORK_ERROR';
 

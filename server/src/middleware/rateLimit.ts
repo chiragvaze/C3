@@ -120,3 +120,11 @@ export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
 // §11 does not name them, they are idempotent toggles guarded by unique
 // indexes, and inventing a ceiling for them would be an undocumented
 // restriction on ordinary reading behaviour (Phase 8 decision A8).
+
+/**
+ * Search — `docs/SECURITY.md` §11 names "expensive search" explicitly.
+ *
+ * Applied in addition to `publicReadRateLimiter`, only on requests that carry
+ * a `q` parameter, so ordinary browsing of Explore is never throttled by it.
+ */
+export const searchRateLimiter = createLimiter({ windowMs: MINUTE, limit: 30 });

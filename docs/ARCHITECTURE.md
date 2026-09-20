@@ -180,7 +180,24 @@ Use Cloudinary or equivalent. Do not store binary image data in MongoDB.
 Record meaningful article views with reasonable deduplication. Public view counts remain hidden.
 
 ## 13. Trending
-Calculate from recent views, likes, comments, reposts, shares, and recency. Start with a deterministic formula.
+Implemented in Phase 9 (decisions BD-2/BD-4) as a deterministic formula,
+computed on every read — there is no stored `trendingScore` field, no job and
+no persisted aggregate:
+
+```text
+score = (likes + 2 × comments + 3 × reposts) / (1 + ageInDays)
+```
+
+- **Candidate window:** published within the last 14 days.
+- **Tiebreaker:** `_id` descending, so ordering never depends on document
+  insertion order or floating-point equality.
+- **Weights and the window are configuration** (`discovery/discovery.constants.ts`),
+  never database fields.
+- **Known limitation:** views and shares are excluded. View tracking belongs
+  to Phase 10, and `engagement.shareCount` is never incremented (Phase 8
+  decision A7) — a number the server does not maintain cannot be ranked on.
+
+`GET /api/trending` (`API.md` §14) is its own endpoint, not an Explore sort.
 
 ## 14. Frontend State
 Separate server state, authentication state, UI state, and editor state. TanStack Query is recommended for server state.

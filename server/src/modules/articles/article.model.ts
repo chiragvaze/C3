@@ -108,6 +108,18 @@ articleSchema.index({ 'review.reviewerId': 1, status: 1 });
 // published (docs/DATABASE.md §16).
 articleSchema.index({ status: 1, 'publication.publishedAt': -1 });
 
+// --- Phase 9: discovery ------------------------------------------------
+// `sort=popular` and `sort=discussed` on Explore (docs/DATABASE.md §16,
+// Phase 9 decision BD-9/§5).
+articleSchema.index({ status: 1, 'engagement.likeCount': -1 });
+articleSchema.index({ status: 1, 'engagement.commentCount': -1 });
+// The `?tag=` filter on Explore.
+articleSchema.index({ tagIds: 1, status: 1, 'publication.publishedAt': -1 });
+// Title search (Phase 9 decision BD-3). Author/username/category/tag matches
+// resolve to ids first and are matched explicitly — see
+// `discovery/discovery.repository.ts` — so no further text index is needed.
+articleSchema.index({ title: 'text' });
+
 export type ArticleSchemaType = InferSchemaType<typeof articleSchema>;
 export type ArticleDocument = HydratedDocument<ArticleSchemaType>;
 

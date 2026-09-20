@@ -102,3 +102,26 @@ export interface ProfileLookupDto {
   reposts: PublicArticleSummaryDto[];
   repostTotal: number;
 }
+
+/**
+ * A row in `GET /api/users/search` (docs/API.md §8, Phase 9 decision BD-8).
+ *
+ * Deliberately narrower than `PublicUserDto`: no department, year, bio or
+ * social links — a search result is an identity to click through, not a
+ * profile. Email is never a field here and never a search target
+ * (docs/PRD.md §11, docs/SECURITY.md §19).
+ */
+export interface UserSearchResultDto {
+  id: string;
+  fullName: string;
+  username: string;
+  profilePhoto: string | null;
+  isFormerMember: boolean;
+}
+
+export interface UserSearchResult {
+  users: UserSearchResultDto[];
+  total: number;
+  page: number;
+  limit: number;
+}

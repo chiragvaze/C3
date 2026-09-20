@@ -28,6 +28,17 @@ export function findVersionById(versionId: Types.ObjectId): Promise<ArticleVersi
   return ArticleVersionModel.findById(versionId).exec();
 }
 
+/**
+ * Load a batch of versions by id, for building a page of public summaries.
+ *
+ * Used instead of one `findVersionById` per article (docs/PRD.md §43,
+ * Phase 9 decision BD-9).
+ */
+export function findVersionsByIds(versionIds: Types.ObjectId[]): Promise<ArticleVersionDocument[]> {
+  if (versionIds.length === 0) return Promise.resolve([]);
+  return ArticleVersionModel.find({ _id: { $in: versionIds } }).exec();
+}
+
 export function findVersionsForArticle(
   articleId: Types.ObjectId,
 ): Promise<ArticleVersionDocument[]> {

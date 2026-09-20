@@ -189,6 +189,12 @@ though the bookmark itself survives.
 the articles that user has reposted, each keeping its original author's
 attribution.
 
+`GET /api/users/search` (Phase 9) matches by full name or username only.
+`q` is required, 2–100 characters (`SEARCH_QUERY_INVALID` outside that range).
+Archived accounts are included, marked `isFormerMember: true`. Email is never
+a search target and never appears in a result — a result carries only `id`,
+`fullName`, `username`, `profilePhoto`, `isFormerMember`.
+
 ## 9. Categories/Tags
 ```text
 GET    /api/categories
@@ -207,6 +213,16 @@ POST   /api/categories/:id/follow
 DELETE /api/categories/:id/follow
 GET    /api/me/followed-categories
 ```
+
+Implemented in Phase 9. `category_follows` (`DATABASE.md` §10) is the single
+source of truth — `users.followedCategories[]` is never written and is kept
+only for document-shape stability. `POST` and `DELETE` are each idempotent:
+following twice, or unfollowing something never followed, both settle on the
+same end state without error, and a concurrent double-follow leaves exactly
+one record (the unique `(userId, categoryId)` index is the actual guarantee).
+An unknown category returns `CATEGORY_NOT_FOUND`; both routes require a
+session. Follow state is private — it never appears on a public profile
+payload.
 
 ## 11. Reports
 ```text
@@ -250,7 +266,51 @@ GET   /api/admin/analytics/overview
 GET   /api/admin/analytics/articles
 ```
 
-## 14. API Rules
+## 14. Discovery (Phase 9)
+```text
+GET /api/explore   ?q&category&tag&sort&page&limit   — public
+GET /api/trending  ?page&limit                       — public
+GET /api/featured  ?page&limit                       — public
+GET /api/me/feed   ?page&limit                        — session
+```
+
+`GET /api/articles` is unchanged — it still accepts pagination and nothing
+else (§3). Every discovery endpoint returns the same envelope as `GET
+/api/articles`: `{ articles, total, page, limit }`, with `PublicArticleSummary`
+objects carrying the same `engagement`/`viewer` fields and no `shareCount`,
+bookmark count, `viewStats`, `review` or `removal` data. `optionalAuth` on the
+first three: public, with a signed-in caller's own `viewer` state attached.
+
+**Explore** — `q` (search), `category`/`tag` (slugs, combined with AND),
+`sort` (`latest` default, `popular`, `discussed`). `sort=trending` is rejected
+— Trending is its own endpoint, not an Explore sort. `q` is optional; when
+present it must be 2–100 characters (`SEARCH_QUERY_INVALID` outside that
+range); empty/whitespace is treated as no search. Search targets: article
+title (via a text index), author full name, username, category name, tag
+name — never email. All regex-based matching escapes its input. An unknown
+`category` slug returns `CATEGORY_NOT_FOUND`; an unknown `tag` slug returns an
+empty result set. Browsing a single category's articles reuses this endpoint
+(`GET /api/explore?category=<slug>`) — there is no separate per-category
+listing endpoint.
+
+**Trending** — deterministic, computed on read from `articles.engagement.*`
+and `publication.publishedAt`; no stored score (`ARCHITECTURE.md` §13). No
+query parameters beyond pagination.
+
+**Featured** — published articles with `featured.isFeatured: true`, newest
+featured first.
+
+**`GET /api/me/feed`** — the caller's followed categories, newest first;
+falls back to Latest when they follow nothing. Requires a session. `HomePage`
+(`/`) is unaffected by this phase.
+
+Every query object is `strictObject` — an unknown parameter is rejected with
+400. `publicReadRateLimiter` applies to all three public endpoints;
+`searchRateLimiter` additionally applies to a request that carries `q`.
+
+New error codes: `SEARCH_QUERY_INVALID`, `CATEGORY_NOT_FOUND`.
+
+## 15. API Rules
 - Authenticate private endpoints.
 - Authorize every sensitive operation.
 - Validate body/params/query.

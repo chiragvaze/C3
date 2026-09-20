@@ -109,5 +109,26 @@ export const updateUsernameSchema = z.strictObject({
   username: usernameSchema,
 });
 
+/**
+ * `GET /api/users/search` (docs/API.md §8, docs/PRD.md §11, Phase 9).
+ *
+ * Same `q` bounds as Explore (2–100 characters, trimmed first) — a resolved
+ * Phase 9 item, kept in sync with `discovery/discovery.validation.ts`.
+ */
+export const searchUsersSchema = z.strictObject({
+  q: z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(
+      z
+        .string()
+        .min(2, 'Search text must be at least 2 characters.')
+        .max(100, 'Search text is too long.'),
+    ),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type UpdateUsernameInput = z.infer<typeof updateUsernameSchema>;
+export type SearchUsersInput = z.infer<typeof searchUsersSchema>;

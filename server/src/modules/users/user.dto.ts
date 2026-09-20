@@ -5,6 +5,7 @@ import type {
   SelfUserDto,
   TeacherApprovalStatus,
   UserRole,
+  UserSearchResultDto,
 } from './user.types.js';
 
 /**
@@ -65,5 +66,16 @@ export function toPublicUser(user: UserDocument): PublicUserDto {
       bio: user.profile.bio ?? null,
       socialLinks: socialLinksToObject(user.profile.socialLinks),
     },
+  };
+}
+
+/** A row in `GET /api/users/search` (docs/API.md §8, Phase 9 decision BD-8). */
+export function toUserSearchResult(user: UserDocument): UserSearchResultDto {
+  return {
+    id: user.id as string,
+    fullName: user.profile.fullName,
+    username: user.profile.username,
+    profilePhoto: user.profile.profilePhoto ?? null,
+    isFormerMember: user.accountStatus === 'ARCHIVED',
   };
 }

@@ -53,6 +53,10 @@ export const ERROR_CODES = {
   COMMENT_NOT_FOUND: 'COMMENT_NOT_FOUND',
   /** The comment is a tombstone: it cannot be edited, liked or replied to. */
   COMMENT_DELETED: 'COMMENT_DELETED',
+
+  // --- Phase 9: discovery --------------------------------------------------
+  SEARCH_QUERY_INVALID: 'SEARCH_QUERY_INVALID',
+  CATEGORY_NOT_FOUND: 'CATEGORY_NOT_FOUND',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

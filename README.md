@@ -263,6 +263,15 @@ POST  /api/articles/:id/unpublish         unpublish (admin)
 PATCH /api/articles/:id/featured          nominate (reviewer) or feature (admin)
 GET   /api/admin/articles                 publishing queue (admin)
 GET   /api/reviews/nominations            pending featured nominations
+
+GET    /api/explore                ?q&category&tag&sort&page&limit — search, filter, sort
+GET    /api/trending               ?page&limit                     — deterministic ranking
+GET    /api/featured               ?page&limit                     — public Featured browsing
+GET    /api/me/feed                ?page&limit                     — personalized feed (session)
+GET    /api/users/search           ?q&page&limit                   — name/username only, no email
+POST   /api/categories/:id/follow                                  — follow a category (session)
+DELETE /api/categories/:id/follow                                  — unfollow a category (session)
+GET    /api/me/followed-categories                                 — the caller's followed categories
 ```
 
 ### Publication scheduling

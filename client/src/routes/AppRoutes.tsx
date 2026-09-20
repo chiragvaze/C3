@@ -12,6 +12,12 @@ import { ArticleListPage } from '../pages/articles/ArticleListPage';
 import { ArticlePage } from '../pages/articles/ArticlePage';
 import { PublishingPage } from '../pages/admin/PublishingPage';
 import { SavedArticlesPage } from '../pages/SavedArticlesPage';
+import { ExplorePage } from '../pages/discovery/ExplorePage';
+import { TrendingPage } from '../pages/discovery/TrendingPage';
+import { FeaturedPage } from '../pages/discovery/FeaturedPage';
+import { CategoriesPage } from '../pages/discovery/CategoriesPage';
+import { CategoryPage } from '../pages/discovery/CategoryPage';
+import { FeedPage } from '../pages/discovery/FeedPage';
 import { ReviewQueuePage } from '../pages/reviews/ReviewQueuePage';
 import { ReviewArticlePage } from '../pages/reviews/ReviewArticlePage';
 import { LoginPage } from '../pages/auth/LoginPage';
@@ -48,6 +54,13 @@ export function AppRoutes() {
         <Route path="articles" element={<ArticleListPage />} />
         <Route path="articles/:slug" element={<ArticlePage />} />
 
+        {/* Discovery (docs/UI-UX.md §2, docs/API.md §15) — all public */}
+        <Route path="explore" element={<ExplorePage />} />
+        <Route path="trending" element={<TrendingPage />} />
+        <Route path="featured" element={<FeaturedPage />} />
+        <Route path="categories" element={<CategoriesPage />} />
+        <Route path="categories/:slug" element={<CategoryPage />} />
+
         {/* Requires a valid session */}
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<AccountPage />} />
@@ -60,6 +73,10 @@ export function AppRoutes() {
           <Route path="saved" element={<SavedArticlesPage />} />
           <Route path="write" element={<WriteArticlePage />} />
           <Route path="write/:id" element={<WriteArticlePage />} />
+
+          {/* The personalized feed (docs/PRD.md §14, Phase 9 decision BD-7).
+              `HomePage` at `/` is untouched. */}
+          <Route path="feed" element={<FeedPage />} />
         </Route>
 
         {/* Reviewer workflow (docs/UI-UX.md §8, §9) */}

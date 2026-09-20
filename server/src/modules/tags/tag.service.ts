@@ -31,6 +31,11 @@ export function findTagsByIds(ids: Types.ObjectId[]): Promise<TagDocument[]> {
   return TagModel.find({ _id: { $in: ids } }).exec();
 }
 
+/** Resolve a tag slug to its document (docs/API.md §15). */
+export function findTagBySlug(slug: string): Promise<TagDocument | null> {
+  return TagModel.findOne({ slug: slug.trim().toLowerCase() }).exec();
+}
+
 /**
  * Create a tag, or return the existing one with the same normalised name.
  *

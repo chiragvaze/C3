@@ -48,8 +48,8 @@ import {
 } from './article.types.js';
 import { existsReviewForVersion } from '../reviews/review.repository.js';
 import { findById as findUserById } from '../users/user.repository.js';
+import * as userRepository from '../users/user.repository.js';
 import { buildViewerState, buildViewerStateMap } from '../interactions/interaction.service.js';
-import type { ViewerInteractionDto } from '../interactions/interaction.types.js';
 import type { ArticleDocument } from './article.model.js';
 import type { ArticleVersionDocument } from './articleVersion.model.js';
 import type {
@@ -361,43 +361,68 @@ async function buildPublicDetail(
   return toPublicArticleDetail(article, version, category, tags, author, viewerState);
 }
 
-async function buildPublicSummary(
-  article: ArticleDocument,
-  viewerState: ViewerInteractionDto | null,
-): Promise<PublicArticleSummaryDto> {
-  const [version, category, tags, author] = await Promise.all([
-    article.currentVersionId
-      ? articleRepository.findVersionById(article.currentVersionId)
-      : Promise.resolve(null),
-    article.categoryId ? findCategoryById(article.categoryId) : Promise.resolve(null),
-    findTagsByIds(article.tagIds),
-    findUserById(article.authorId.toString()),
-  ]);
-
-  return toPublicArticleSummary(article, version, category, tags, author, viewerState);
-}
-
 /**
  * Build public summaries for a page of articles.
  *
- * The viewer's interaction state is resolved once for the whole page — three
- * queries in total — rather than per article, so adding personal state to a
- * list does not multiply its query count (docs/PRD.md §43).
+ * Every lookup a summary needs — version, category, tags, author, viewer
+ * state — is batched into one `$in` query for the whole page rather than
+ * issued once per article, so listing a page of 20 articles costs a fixed
+ * handful of queries instead of ~80 (docs/PRD.md §43, Phase 9 decision BD-9).
+ * The per-article mapping in `toPublicArticleSummary` is unchanged, so the
+ * output is identical to the previous per-article implementation.
  */
 export async function buildPublicSummaries(
   articles: ArticleDocument[],
   viewer: UserDocument | undefined,
 ): Promise<PublicArticleSummaryDto[]> {
-  const viewerMap = await buildViewerStateMap(
-    viewer,
-    articles.map((article) => article._id),
-  );
+  const versionIds = articles
+    .map((article) => article.currentVersionId)
+    .filter((id): id is Types.ObjectId => id !== null && id !== undefined);
 
-  return Promise.all(
-    articles.map((article) =>
-      buildPublicSummary(article, viewerMap?.get(article.id as string) ?? null),
+  const categoryIds = articles
+    .map((article) => article.categoryId)
+    .filter((id): id is Types.ObjectId => id !== null && id !== undefined);
+
+  const tagIdStrings = new Set<string>();
+  for (const article of articles) {
+    for (const tagId of article.tagIds) tagIdStrings.add(tagId.toString());
+  }
+  const tagIds = [...tagIdStrings].map((id) => new Types.ObjectId(id));
+
+  const authorIdStrings = new Set(articles.map((article) => article.authorId.toString()));
+  const authorIds = [...authorIdStrings].map((id) => new Types.ObjectId(id));
+
+  const [viewerMap, versions, categories, tags, authors] = await Promise.all([
+    buildViewerStateMap(
+      viewer,
+      articles.map((article) => article._id),
     ),
-  );
+    articleRepository.findVersionsByIds(versionIds),
+    categoryService.findCategoriesByIds(categoryIds),
+    findTagsByIds(tagIds),
+    userRepository.findByIds(authorIds),
+  ]);
+
+  const versionById = new Map(versions.map((version) => [version.id as string, version]));
+  const categoryById = new Map(categories.map((category) => [category.id as string, category]));
+  const tagById = new Map(tags.map((tag) => [tag.id as string, tag]));
+  const authorById = new Map(authors.map((author) => [author.id as string, author]));
+
+  return articles.map((article) => {
+    const version = article.currentVersionId
+      ? (versionById.get(article.currentVersionId.toString()) ?? null)
+      : null;
+    const category = article.categoryId
+      ? (categoryById.get(article.categoryId.toString()) ?? null)
+      : null;
+    const articleTags = article.tagIds
+      .map((tagId) => tagById.get(tagId.toString()))
+      .filter((tag): tag is NonNullable<typeof tag> => tag !== undefined);
+    const author = authorById.get(article.authorId.toString()) ?? null;
+    const viewerState = viewerMap?.get(article.id as string) ?? null;
+
+    return toPublicArticleSummary(article, version, category, articleTags, author, viewerState);
+  });
 }
 
 export interface PublicArticleListResult {

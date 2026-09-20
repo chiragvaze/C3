@@ -3,12 +3,17 @@ import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
 import { logger } from '../../utils/logger.js';
 import * as userRepository from './user.repository.js';
-import { toPublicUser, toSelfUser } from './user.dto.js';
+import { toPublicUser, toSelfUser, toUserSearchResult } from './user.dto.js';
 import type { UserDocument } from './user.model.js';
-import type { ProfileLookupDto, SelfUserDto } from './user.types.js';
+import type { ProfileLookupDto, SelfUserDto, UserSearchResult } from './user.types.js';
 import { listPublishedByAuthor } from '../articles/article.service.js';
 import { listRepostedArticles } from '../interactions/saved.service.js';
-import type { UpdateProfileInput, UpdateUsernameInput } from './user.validation.js';
+import { containsPattern } from '../../utils/searchQuery.js';
+import type {
+  SearchUsersInput,
+  UpdateProfileInput,
+  UpdateUsernameInput,
+} from './user.validation.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
 
@@ -141,6 +146,21 @@ export async function changeOwnUsername(
 
   logger.info(`Username changed for user ${updated.id as string}.`);
   return toSelfUser(updated);
+}
+
+/** Search public users by name or username (docs/API.md §8, Phase 9). */
+export async function searchUsers(query: SearchUsersInput): Promise<UserSearchResult> {
+  const { users, total } = await userRepository.searchUsers(containsPattern(query.q), {
+    page: query.page,
+    limit: query.limit,
+  });
+
+  return {
+    users: users.map(toUserSearchResult),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
 }
 
 function usernameTaken(): ApiError {

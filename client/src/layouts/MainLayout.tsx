@@ -36,10 +36,22 @@ export function MainLayout() {
           </Link>
 
           <nav aria-label="Account" className="flex items-center gap-4 text-sm">
-            {/* Published articles are public, so this is shown to everyone
-                (docs/PRD.md §8). */}
+            {/* Published articles and Discovery are public, so these are
+                shown to everyone (docs/PRD.md §8, docs/UI-UX.md §2). */}
             <Link to="/articles" className="text-slate-700 hover:text-slate-900">
               Articles
+            </Link>
+            <Link to="/explore" className="text-slate-700 hover:text-slate-900">
+              Explore
+            </Link>
+            <Link to="/categories" className="text-slate-700 hover:text-slate-900">
+              Categories
+            </Link>
+            <Link to="/trending" className="text-slate-700 hover:text-slate-900">
+              Trending
+            </Link>
+            <Link to="/featured" className="text-slate-700 hover:text-slate-900">
+              Featured
             </Link>
 
             {status === 'loading' && <span className="text-slate-400">…</span>}
@@ -60,6 +72,9 @@ export function MainLayout() {
 
             {status === 'authenticated' && user && (
               <>
+                <Link to="/feed" className="text-slate-700 hover:text-slate-900">
+                  Feed
+                </Link>
                 <Link to="/write" className="text-slate-700 hover:text-slate-900">
                   Write
                 </Link>

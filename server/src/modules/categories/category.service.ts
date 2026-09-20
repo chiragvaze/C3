@@ -12,6 +12,22 @@ export function findCategoryById(id: Types.ObjectId): Promise<CategoryDocument |
 }
 
 /**
+ * Load a batch of categories by id, for building a page of public summaries.
+ *
+ * Used instead of one `findCategoryById` per article (docs/PRD.md §43,
+ * Phase 9 decision BD-9).
+ */
+export function findCategoriesByIds(ids: Types.ObjectId[]): Promise<CategoryDocument[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return CategoryModel.find({ _id: { $in: ids } }).exec();
+}
+
+/** Resolve a category slug to its document (docs/API.md §15). */
+export function findCategoryBySlug(slug: string): Promise<CategoryDocument | null> {
+  return CategoryModel.findOne({ slug: slug.trim().toLowerCase() }).exec();
+}
+
+/**
  * Resolve a caller-supplied category id.
  *
  * An unknown or inactive category is a validation failure rather than a

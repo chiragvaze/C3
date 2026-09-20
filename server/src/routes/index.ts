@@ -8,6 +8,7 @@ import { tagsRouter } from '../modules/tags/tag.routes.js';
 import { adminReviewsRouter, reviewsRouter } from '../modules/reviews/review.routes.js';
 import { adminArticlesRouter } from '../modules/publishing/publishing.routes.js';
 import { commentsRouter } from '../modules/comments/comment.routes.js';
+import { discoveryRouter } from '../modules/discovery/discovery.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -27,3 +28,6 @@ apiRouter.use('/tags', tagsRouter);
 apiRouter.use('/reviews', reviewsRouter);
 apiRouter.use('/admin/reviews', adminReviewsRouter);
 apiRouter.use('/admin/articles', adminArticlesRouter);
+// Discovery (docs/API.md §15): /explore, /trending, /featured. `/me/feed` is
+// mounted with the rest of `/api/me` below.
+apiRouter.use('/', discoveryRouter);

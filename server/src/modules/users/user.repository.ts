@@ -22,6 +22,17 @@ export function findById(userId: string): Promise<UserDocument | null> {
   return UserModel.findById(userId).exec();
 }
 
+/**
+ * Load a batch of users by id, for building a page of public summaries.
+ *
+ * Used instead of one `findById` per article author (docs/PRD.md §43,
+ * Phase 9 decision BD-9).
+ */
+export function findByIds(userIds: Types.ObjectId[]): Promise<UserDocument[]> {
+  if (userIds.length === 0) return Promise.resolve([]);
+  return UserModel.find({ _id: { $in: userIds } }).exec();
+}
+
 export function findByEmail(email: string): Promise<UserDocument | null> {
   return UserModel.findOne({ email: normalizeEmail(email) }).exec();
 }
@@ -35,6 +46,43 @@ export function findByEmailWithPassword(email: string): Promise<UserDocument | n
 
 export function findByUsername(username: string): Promise<UserDocument | null> {
   return UserModel.findOne({ 'profile.username': normalizeUsername(username) }).exec();
+}
+
+export interface UserSearchOptions {
+  page: number;
+  limit: number;
+}
+
+/**
+ * Search users by name or username (docs/API.md §8, docs/PRD.md §11, Phase 9
+ * decision BD-8).
+ *
+ * `pattern` must already be an escaped, case-insensitive `RegExp` built by the
+ * caller (`discovery/searchQuery.ts`) — never a raw string passed straight
+ * into a query (docs/SECURITY.md §16). Email is never part of the filter, so
+ * it can never be a match target (docs/SECURITY.md §19).
+ *
+ * Archived accounts are included by design (Phase 9 decision BD-8); the
+ * caller marks them `isFormerMember` rather than excluding them.
+ */
+export async function searchUsers(
+  pattern: RegExp,
+  options: UserSearchOptions,
+): Promise<{ users: UserDocument[]; total: number }> {
+  const filter = {
+    $or: [{ 'profile.fullName': pattern }, { 'profile.username': pattern }],
+  };
+
+  const [users, total] = await Promise.all([
+    UserModel.find(filter)
+      .sort({ 'profile.fullName': 1, _id: 1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    UserModel.countDocuments(filter).exec(),
+  ]);
+
+  return { users, total };
 }
 
 export async function emailExists(email: string): Promise<boolean> {
