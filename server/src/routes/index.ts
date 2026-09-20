@@ -10,6 +10,9 @@ import { adminArticlesRouter } from '../modules/publishing/publishing.routes.js'
 import { commentsRouter } from '../modules/comments/comment.routes.js';
 import { discoveryRouter } from '../modules/discovery/discovery.routes.js';
 import { adminAnalyticsRouter } from '../modules/analytics/analytics.routes.js';
+import { adminReportsRouter } from '../modules/reports/report.routes.js';
+import { adminRemovalRequestsRouter } from '../modules/removals/removalRequest.routes.js';
+import { adminAuditRouter } from '../modules/audit/audit.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -31,6 +34,10 @@ apiRouter.use('/admin/reviews', adminReviewsRouter);
 apiRouter.use('/admin/articles', adminArticlesRouter);
 // Platform analytics (docs/API.md §13, Phase 10). Admin only.
 apiRouter.use('/admin/analytics', adminAnalyticsRouter);
+// Moderation (docs/API.md §11, §12, Phase 11). Admin only.
+apiRouter.use('/admin/reports', adminReportsRouter);
+apiRouter.use('/admin/removal-requests', adminRemovalRequestsRouter);
+apiRouter.use('/admin/audit-logs', adminAuditRouter);
 // Discovery (docs/API.md §15): /explore, /trending, /featured. `/me/feed` is
 // mounted with the rest of `/api/me` below.
 apiRouter.use('/', discoveryRouter);

@@ -57,6 +57,14 @@ export const ERROR_CODES = {
   // --- Phase 9: discovery --------------------------------------------------
   SEARCH_QUERY_INVALID: 'SEARCH_QUERY_INVALID',
   CATEGORY_NOT_FOUND: 'CATEGORY_NOT_FOUND',
+
+  // --- Phase 11: moderation/admin -----------------------------------------
+  REPORT_NOT_FOUND: 'REPORT_NOT_FOUND',
+  REPORT_ALREADY_RESOLVED: 'REPORT_ALREADY_RESOLVED',
+  /** `DELETE_CONTENT`/`WARN` requested against an ARTICLE report. */
+  REPORT_ACTION_UNSUPPORTED: 'REPORT_ACTION_UNSUPPORTED',
+  REMOVAL_REQUEST_NOT_FOUND: 'REMOVAL_REQUEST_NOT_FOUND',
+  REMOVAL_REQUEST_ALREADY_RESOLVED: 'REMOVAL_REQUEST_ALREADY_RESOLVED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

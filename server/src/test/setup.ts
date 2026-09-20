@@ -69,6 +69,14 @@ beforeAll(async () => {
   // every deduplication test would pass for the wrong reason.
   const { ArticleViewEventModel } = await import('../modules/analytics/articleViewEvent.model.js');
   await ArticleViewEventModel.init();
+
+  // `removal_requests`' unique partial index — `{ articleId: 1 }` where
+  // `status: 'PENDING'` — is what makes "at most one pending request per
+  // article" correct under concurrency (docs/DATABASE.md §12, Phase 11).
+  // Without `init()` the index would not exist and the duplicate-request test
+  // would pass for the wrong reason.
+  const { RemovalRequestModel } = await import('../modules/removals/removalRequest.model.js');
+  await RemovalRequestModel.init();
 });
 
 afterEach(async () => {

@@ -815,3 +815,39 @@ export async function listArticlesByAuthor(
 
   return { articles, total };
 }
+
+/**
+ * A batch of articles by id, any status (docs/PRD.md §43, Phase 11).
+ *
+ * Unlike `findPublishedByIds`, this is for admin-facing moderation surfaces —
+ * the reports queue and the removal-requests queue — which must show an
+ * article regardless of its current status.
+ */
+export async function findArticlesByIds(articleIds: Types.ObjectId[]): Promise<ArticleDocument[]> {
+  if (articleIds.length === 0) return [];
+  return ArticleModel.find({ _id: { $in: articleIds } }).exec();
+}
+
+/**
+ * Flag/clear an article's pending removal request (docs/DATABASE.md §3, §12).
+ *
+ * Plain sets, not conditional updates: the unique partial index on
+ * `removal_requests` is what actually prevents two pending requests for the
+ * same article, so nothing here needs to race-guard the flag itself.
+ */
+export function setRemovalRequested(
+  articleId: Types.ObjectId,
+  removalRequestId: Types.ObjectId,
+): Promise<unknown> {
+  return ArticleModel.updateOne(
+    { _id: articleId },
+    { $set: { 'removal.removalRequested': true, 'removal.removalRequestId': removalRequestId } },
+  ).exec();
+}
+
+export function clearRemovalRequested(articleId: Types.ObjectId): Promise<unknown> {
+  return ArticleModel.updateOne(
+    { _id: articleId },
+    { $set: { 'removal.removalRequested': false } },
+  ).exec();
+}

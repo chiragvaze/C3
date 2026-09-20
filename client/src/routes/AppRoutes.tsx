@@ -12,6 +12,7 @@ import { ArticleListPage } from '../pages/articles/ArticleListPage';
 import { ArticlePage } from '../pages/articles/ArticlePage';
 import { PublishingPage } from '../pages/admin/PublishingPage';
 import { AdminAnalyticsPage } from '../pages/admin/AnalyticsPage';
+import { ModerationPage } from '../pages/admin/ModerationPage';
 import { MyAnalyticsPage } from '../pages/analytics/MyAnalyticsPage';
 import { SavedArticlesPage } from '../pages/SavedArticlesPage';
 import { ExplorePage } from '../pages/discovery/ExplorePage';
@@ -96,8 +97,11 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="admin/publishing" element={<PublishingPage />} />
           {/* Platform analytics only (docs/PRD.md §32.3, Phase 10 decision
-              BD-11). The moderation dashboard is a later phase. */}
+              BD-11). */}
           <Route path="admin/analytics" element={<AdminAnalyticsPage />} />
+          {/* Reports, removal requests and the audit-log viewer
+              (docs/DEVELOPMENT-PLAN.md Phase 11). */}
+          <Route path="admin/moderation" element={<ModerationPage />} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

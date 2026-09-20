@@ -263,8 +263,6 @@ payload.
 ```text
 POST  /api/articles/:id/report    body: { reason }
 POST  /api/comments/:id/report    body: { reason }
-GET   /api/admin/reports
-PATCH /api/admin/reports/:id
 ```
 
 `reason` is one of `SPAM`, `INAPPROPRIATE`, `COPYRIGHT`, `FALSE_INFORMATION`,
@@ -281,14 +279,59 @@ concurrent duplicate down to the single oldest `OPEN` report, so two
 simultaneous submissions from the same reporter against the same target always
 settle at exactly one record.
 
-The admin queue and resolution endpoints belong to the moderation phase.
+### Admin queue and resolution (Phase 11)
+
+```text
+GET   /api/admin/reports    ?status&targetType&page&limit
+PATCH /api/admin/reports/:id   body: { action }
+```
+
+Both are **ADMIN only**. `GET` lists reports newest-first, with optional
+`status` (`OPEN`/`DISMISSED`/`ACTION_TAKEN`) and `targetType`
+(`ARTICLE`/`COMMENT`) filters; each row carries the reporter's public identity
+(never their email) and a summary of the reported content — an article's
+`title`/`slug`/`status`, or a comment's `content`/`deleted`/`articleId`.
+
+`action` is one of `DISMISS`, `DELETE_CONTENT`, `WARN` (`PRD.md` §25 — "Dismiss
+a report. Delete a reported comment. Warn the user."). `DISMISS` is valid for
+either target type. `DELETE_CONTENT` and `WARN` are valid **only** for a
+`COMMENT` report — an `ARTICLE` report is instead handled through the existing
+`POST /api/articles/:id/unpublish` or a removal request, and resolving one
+with either action returns `REPORT_ACTION_UNSUPPORTED` (400).
+`DELETE_CONTENT` soft-deletes the comment (the same tombstone Phase 8 uses)
+and decrements `articles.engagement.commentCount`; `WARN` writes an audit
+record naming the comment's author and changes nothing else. `DISMISS` sets
+`status: DISMISSED`; the other two set `status: ACTION_TAKEN`. Resolving an
+already-resolved report returns `REPORT_ALREADY_RESOLVED` (409); an unknown
+id returns `REPORT_NOT_FOUND` (404).
 
 ## 12. Removal Requests
 ```text
-POST  /api/articles/:id/removal-request
-GET   /api/admin/removal-requests
-PATCH /api/admin/removal-requests/:id
+POST  /api/articles/:id/removal-request   body: { reason }
+GET   /api/admin/removal-requests         ?status&page&limit
+PATCH /api/admin/removal-requests/:id     body: { status, adminComment? }
 ```
+
+`POST` is the author-only half (`PRD.md` §27: a published article cannot be
+deleted directly). It requires a session, requires the caller to be the
+article's author (403 `FORBIDDEN` otherwise), and requires the article to be
+`PUBLISHED` (`ARTICLE_NOT_INTERACTABLE` otherwise, the same precondition every
+other interaction carries). `reason` is free text, 1–500 characters. Filing a
+second request while one is already `PENDING` is idempotent — it returns the
+existing request (`200`) rather than creating a second one; a genuinely new
+request after the previous one is resolved returns `201`. A unique partial
+index (`DATABASE.md` §12) is what actually enforces "at most one `PENDING`
+request per article" under concurrency.
+
+`GET`/`PATCH` are **ADMIN only**. `GET` lists requests newest-first with an
+optional `status` filter (`PENDING`/`APPROVED`/`REJECTED`), each row carrying
+the article's `id`/`title`/`slug`/`status` and the requester's public identity
+(never their email). `PATCH` accepts `status: APPROVED` or `REJECTED` plus an
+optional `adminComment`. `APPROVED` unpublishes the article (a no-op if it was
+already moved off `PUBLISHED` by some other action); `REJECTED` leaves it
+published either way. Both clear the article's pending-removal flag. Resolving
+an already-resolved request returns `REMOVAL_REQUEST_ALREADY_RESOLVED` (409);
+an unknown id returns `REMOVAL_REQUEST_NOT_FOUND` (404).
 
 ## 13. Admin
 ```text
@@ -299,7 +342,24 @@ PATCH /api/admin/users/:id/status
 POST  /api/admin/reviews/:articleId/reassign
 GET   /api/admin/analytics/overview
 GET   /api/admin/analytics/articles
+GET   /api/admin/audit-logs   ?action&targetType&actorId&page&limit
 ```
+
+`GET /api/admin/users` and the three `PATCH /api/admin/users/:id/...`
+endpoints above are not implemented — see the Phase 11 report for why this
+was scoped out. `POST /api/admin/reviews/:articleId/reassign` (lock override
+and reassignment) and the two analytics endpoints were implemented in their
+respective earlier phases and are unchanged here.
+
+`GET /api/admin/audit-logs` (Phase 11) is **ADMIN only** and **read-only** —
+there is no corresponding write endpoint anywhere, matching
+`audit.service.ts`'s append-only design. Not named in this document until now;
+`PRD.md` §45 requires audit logs to be "restricted to authorized
+administrative users," which has no meaning without a way to read them.
+Returns `{ logs, total, page, limit }` newest-first; each row carries the
+actor's public identity (never their email), `action`, `targetType`,
+`targetId`, `metadata`, and `createdAt`. Optional filters: `action`,
+`targetType`, `actorId`.
 
 Both analytics endpoints are implemented in Phase 10 and are **ADMIN only** —
 `PRD.md` §6.4 grants platform analytics to Admin, and §6.3 grants a Reviewer

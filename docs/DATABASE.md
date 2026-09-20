@@ -277,8 +277,12 @@ Reasons: `SPAM`, `INAPPROPRIATE`, `COPYRIGHT`, `FALSE_INFORMATION`, `OTHER`
 Statuses: `OPEN`, `DISMISSED`, `ACTION_TAKEN`
 
 A report carries a reason and no free text. `adminAction`, `resolvedBy` and
-`resolvedAt` are written only when a report is resolved, which is a moderation
-action and not part of the engagement phase.
+`resolvedAt` are written only when a report is resolved (Phase 11,
+`GET`/`PATCH /api/admin/reports`, `API.md` §11). `adminAction` stores the
+resolution action taken (`DISMISS`, `DELETE_CONTENT`, `WARN`) — `WARN` and
+`DELETE_CONTENT` are refused for an `ARTICLE` report, so an article's report
+is only ever dismissed or acted on outside this collection (unpublish, a
+removal request).
 
 There is deliberately **no unique index**: once a report has been resolved the
 same reporter must be able to report the same target again. "At most one `OPEN`
@@ -311,6 +315,26 @@ updatedAt
 resolvedAt
 ```
 Statuses: `PENDING`, `APPROVED`, `REJECTED`
+
+Implemented in Phase 11 (`API.md` §12). An author cannot delete a published
+article directly; this is the request an Admin decides on. `reason` is free
+text, 1–500 characters — unlike `reports` (§11), there is no fixed enum here,
+because the author is explaining their own request rather than picking from a
+list of complaints about someone else's content.
+
+**Concurrency.** A unique **partial** index on `articleId` — scoped to
+`status: 'PENDING'` — is what makes "at most one pending request per article"
+correct: two concurrent submissions for the same article can only ever insert
+one document between them, the same pattern as the view-dedup and
+category-follow uniqueness guarantees elsewhere in this schema. A second
+submission while one is already pending is idempotent: it returns the
+existing request rather than erroring. Once a request is resolved
+(`APPROVED`/`REJECTED`), a new one may be filed and gets its own row.
+
+**Resolution.** Approving unpublishes the article (reusing the existing
+`PUBLISHED → UNPUBLISHED` transition, `ARCHITECTURE.md` §8); rejecting leaves
+it published. Both clear `articles.removal.removalRequested`. Resolution is
+audited under `REMOVAL_REQUEST_APPROVED`/`REMOVAL_REQUEST_REJECTED` (§14).
 
 ## 13. article_view_events
 ```text
@@ -364,6 +388,15 @@ createdAt
 ```
 Never store secrets.
 
+Append-only: the repository exposes only a create, and `GET /api/admin/audit-logs`
+(Phase 11, `API.md` §13) is the sole read path — there is no update or delete
+endpoint anywhere. `targetType` is one of `ARTICLE`, `USER`, `REVIEW`
+(Phases 5–7), plus `REPORT`, `COMMENT`, `REMOVAL_REQUEST` (Phase 11).
+Phase 11 adds these actions: `REPORT_DISMISSED`, `REPORT_ACTION_TAKEN`
+(targeting the `REPORT`, with the reported content's type/id in `metadata`),
+`REMOVAL_REQUEST_APPROVED`, `REMOVAL_REQUEST_REJECTED` (targeting the
+`REMOVAL_REQUEST`), and `USER_WARNED` (targeting the warned comment author).
+
 ## 15. auth_tokens
 Optional persistent-token collection:
 ```text
@@ -398,6 +431,8 @@ category_follows: unique userId+categoryId, userId+createdAt desc
 article_view_events: unique articleId+identityKey+bucketStart,
           articleId+timestamp desc, TTL on timestamp (90 days)
 articles (analytics): viewStats.totalViews desc
+removal_requests: unique articleId (partial: status='PENDING'), status+createdAt desc
+audit_logs: targetType+targetId+createdAt desc, actorId+createdAt desc
 ```
 
 The Phase 10 additions serve view tracking (`API.md` §7): the unique triple is
@@ -417,6 +452,13 @@ reposts shown on a profile.
 
 The `reporterId+targetType+targetId+status` index supports the "one open report
 per reporter per target" check; it is not unique, for the reason given in §11.
+
+The Phase 11 additions serve moderation (`API.md` §11–§13): the unique
+partial index on `removal_requests` is the "at most one pending request per
+article" guarantee (§12), `removal_requests.status+createdAt` and
+`audit_logs.targetType+targetId+createdAt` back their respective admin
+queues, and `audit_logs.actorId+createdAt` supports filtering the audit log
+by actor.
 
 ## 17. Data Rules
 - Public articles remain attributable to their author.

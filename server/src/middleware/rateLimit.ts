@@ -139,3 +139,10 @@ export const viewRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
  * a `q` parameter, so ordinary browsing of Explore is never throttled by it.
  */
 export const searchRateLimiter = createLimiter({ windowMs: MINUTE, limit: 30 });
+
+/**
+ * Admin moderation and audit endpoints (Phase 11) — the reports queue and
+ * resolution, the removal-requests queue and resolution, and the audit-log
+ * viewer. `docs/SECURITY.md` §11 names "sensitive Admin APIs" explicitly.
+ */
+export const moderationActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 60 });

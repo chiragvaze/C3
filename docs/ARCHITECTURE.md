@@ -238,6 +238,37 @@ views behind it (`PRD.md` §4).
 
 `GET /api/trending` (`API.md` §14) is its own endpoint, not an Explore sort.
 
+## 13a. Moderation
+
+Implemented in Phase 11 across two modules — `reports` (extended from
+Phase 8) and a new `removals` module — plus a read-only viewer added to the
+existing `audit` module. No new architectural pattern: `routes → controller →
+service → repository → model`, the same as every other phase.
+
+- **Report resolution** (`API.md` §11) closes the loop Phase 8 left open:
+  filing was implemented then, resolution now. `DISMISS` applies to any
+  report; `DELETE_CONTENT` (soft-delete, reusing the Phase 8 tombstone) and
+  `WARN` apply only to a `COMMENT` report — an `ARTICLE` report is instead
+  handled through the existing `unpublish` endpoint or a removal request, so
+  resolving a report is never the thing that silently takes down an article.
+- **Removal requests** are a new, small module. An author cannot delete a
+  published article directly (`PRD.md` §27); they file a request, and an
+  Admin's approval reuses the existing `PUBLISHED → UNPUBLISHED` repository
+  transition rather than inventing a second one. Concurrency is a unique
+  partial index, not application code — the same idiom Phase 9's category
+  follows and Phase 10's view dedup already established.
+- **The audit-log viewer** adds one read-only endpoint over the append-only
+  `audit_logs` collection every earlier phase already writes to. It performs
+  no writes and introduces no new logging path.
+
+Deliberately out of this phase: admin user management (teacher approval,
+reviewer grant/revoke, account status) and category/tag admin CRUD. Both are
+listed in `DEVELOPMENT-PLAN.md`'s Phase 11 bullet list, but neither is
+detailed anywhere in the moderation requirements this phase actually
+implements, and reviewer assignment/lock override (Phase 5–6) and the
+featured decision (Phase 7) already cover the rest of that list. See the
+Phase 11 report for this scoping decision.
+
 ## 14. Frontend State
 Separate server state, authentication state, UI state, and editor state. TanStack Query is recommended for server state.
 

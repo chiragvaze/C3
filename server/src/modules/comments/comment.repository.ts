@@ -137,3 +137,30 @@ export function listRepliesFor(parentIds: Types.ObjectId[]): Promise<CommentDocu
 export function countLiveComments(articleId: Types.ObjectId): Promise<number> {
   return CommentModel.countDocuments({ articleId, deleted: false }).exec();
 }
+
+/**
+ * Soft-delete a comment on an admin's authority, not its author's
+ * (docs/PRD.md §25, Phase 11).
+ *
+ * Reached only from report resolution (`DELETE_CONTENT`), never from a
+ * standalone admin delete route — moderation is tied to a specific report,
+ * not a general "delete any comment" power. `deleted: false` in the filter
+ * keeps this idempotent: resolving a report against an already-tombstoned
+ * comment matches nothing and decrements nothing a second time.
+ */
+export function moderatorSoftDeleteComment(
+  commentId: Types.ObjectId,
+  now: Date,
+): Promise<CommentDocument | null> {
+  return CommentModel.findOneAndUpdate(
+    { _id: commentId, deleted: false },
+    { $set: { deleted: true, deletedAt: now, content: '' } },
+    { new: true },
+  ).exec();
+}
+
+/** A batch of comments by id, for the admin reports queue. */
+export function findCommentsByIds(ids: Types.ObjectId[]): Promise<CommentDocument[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return CommentModel.find({ _id: { $in: ids } }).exec();
+}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as articleApi from '../../features/articles/article.api';
+import * as moderationApi from '../../features/moderation/moderation.api';
+import { RemovalRequestDialog } from '../../features/moderation/RemovalRequestDialog';
 import type { ArticleStatus, ArticleSummary } from '../../features/articles/article.types';
 import {
   STATUS_FILTERS,
@@ -37,6 +39,8 @@ export function MyArticlesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [requestingRemovalFor, setRequestingRemovalFor] = useState<ArticleSummary | null>(null);
+  const [removalError, setRemovalError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +93,29 @@ export function MyArticlesPage() {
       await runAction(article, () => articleApi.deleteArticle(article.id), 'Draft deleted.');
     },
     [runAction],
+  );
+
+  const handleRequestRemoval = useCallback(
+    async (reason: string) => {
+      const article = requestingRemovalFor;
+      if (!article) return;
+
+      setBusyId(article.id);
+      setRemovalError(null);
+
+      try {
+        await moderationApi.createRemovalRequest(article.id, reason);
+        setRequestingRemovalFor(null);
+        setNotice(`Removal requested for “${article.title}”. An administrator will review it.`);
+      } catch (error) {
+        setRemovalError(
+          error instanceof ApiRequestError ? error.message : 'Could not submit that request.',
+        );
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [requestingRemovalFor],
   );
 
   return (
@@ -233,11 +260,40 @@ export function MyArticlesPage() {
                       {busy ? 'Deleting…' : 'Delete'}
                     </button>
                   )}
+
+                  {/* A published article cannot be deleted directly — the
+                      author instead requests removal (docs/PRD.md §27). */}
+                  {article.status === 'PUBLISHED' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setRemovalError(null);
+                        setRequestingRemovalFor(article);
+                      }}
+                      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                    >
+                      Request removal
+                    </button>
+                  )}
                 </div>
               </li>
             );
           })}
         </ul>
+      )}
+
+      {requestingRemovalFor && (
+        <RemovalRequestDialog
+          title={requestingRemovalFor.title}
+          submitting={busyId === requestingRemovalFor.id}
+          error={removalError}
+          onSubmit={(reason) => void handleRequestRemoval(reason)}
+          onCancel={() => {
+            setRequestingRemovalFor(null);
+            setRemovalError(null);
+          }}
+        />
       )}
     </div>
   );

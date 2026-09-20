@@ -71,6 +71,14 @@ Private: email, password, tokens, internal audit data. Public: approved profile 
 ## 20. Audit
 Audit teacher approvals, reviewer permission changes, lock overrides, article approval/rejection/publication, moderation, account archival, and removal decisions.
 
+Implemented in Phase 11: report resolution (`REPORT_DISMISSED`,
+`REPORT_ACTION_TAKEN`), a warning issued against a comment's author
+(`USER_WARNED`), and removal-request decisions (`REMOVAL_REQUEST_APPROVED`,
+`REMOVAL_REQUEST_REJECTED`) — alongside the lock-override, reassignment and
+publication actions Phases 5–7 already record. `GET /api/admin/audit-logs` is
+the read-only viewer this requirement implies: ADMIN only, and there is no
+corresponding write endpoint anywhere.
+
 ## 21. Production Checklist
 - [ ] HTTPS
 - [ ] Secure cookies

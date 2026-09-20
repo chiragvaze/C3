@@ -4,7 +4,11 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { getAuthenticatedUser } from '../../middleware/authenticate.js';
 import * as reportService from './report.service.js';
-import type { CreateReportInput } from './report.validation.js';
+import {
+  listReportsQuerySchema,
+  type CreateReportInput,
+  type ResolveReportInput,
+} from './report.validation.js';
 import type { UserDocument } from '../users/user.model.js';
 
 /** HTTP layer for reporting (docs/API.md §6, §11). */
@@ -55,3 +59,38 @@ export const reportArticle = handleReport(reportService.reportArticle, 'Article 
 
 /** POST /api/comments/:id/report */
 export const reportComment = handleReport(reportService.reportComment, 'Comment not found.');
+
+/** GET /api/admin/reports */
+export function listReports(req: Request, res: Response, next: NextFunction): void {
+  const parsed = listReportsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    next(ApiError.validation('Invalid query parameters.'));
+    return;
+  }
+
+  reportService
+    .listReportsForAdmin(parsed.data)
+    .then((result) => {
+      sendSuccess(res, result);
+    })
+    .catch(next);
+}
+
+/** PATCH /api/admin/reports/:id */
+export function resolveReport(req: Request, res: Response, next: NextFunction): void {
+  const user = requireUser(req, next);
+  if (!user) return;
+
+  const id = idParam(req);
+  if (!id) {
+    next(ApiError.notFound('Report not found.'));
+    return;
+  }
+
+  reportService
+    .resolveReport(user, id, req.body as ResolveReportInput)
+    .then((report) => {
+      sendSuccess(res, { report });
+    })
+    .catch(next);
+}

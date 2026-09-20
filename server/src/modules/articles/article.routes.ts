@@ -16,10 +16,12 @@ import * as publishingController from '../publishing/publishing.controller.js';
 import * as commentController from '../comments/comment.controller.js';
 import * as interactionController from '../interactions/interaction.controller.js';
 import * as reportController from '../reports/report.controller.js';
+import * as removalRequestController from '../removals/removalRequest.controller.js';
 import { createArticleSchema, updateArticleSchema } from './article.validation.js';
 import { scheduleArticleSchema, setFeaturedSchema } from '../publishing/publishing.validation.js';
 import { createCommentSchema } from '../comments/comment.validation.js';
 import { createReportSchema } from '../reports/report.validation.js';
+import { createRemovalRequestSchema } from '../removals/removalRequest.validation.js';
 
 /**
  * Article routes mounted at `/api/articles` (docs/API.md §3, §5).
@@ -187,6 +189,21 @@ articlesRouter.post(
   reportRateLimiter,
   validateBody(createReportSchema),
   reportController.reportArticle,
+);
+
+/**
+ * Removal requests (docs/API.md §12, docs/PRD.md §27, Phase 11).
+ *
+ * Author-only, enforced in the service. Shares `reportRateLimiter`: like
+ * reporting, this is a user-initiated submission into a moderation queue, and
+ * `docs/SECURITY.md` §11 names no separate ceiling for it.
+ */
+articlesRouter.post(
+  '/:id/removal-request',
+  requireAuth,
+  reportRateLimiter,
+  validateBody(createRemovalRequestSchema),
+  removalRequestController.createRemovalRequest,
 );
 
 articlesRouter.patch(

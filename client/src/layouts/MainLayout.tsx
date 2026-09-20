@@ -100,6 +100,9 @@ export function MainLayout() {
                     <Link to="/admin/analytics" className="text-slate-700 hover:text-slate-900">
                       Platform
                     </Link>
+                    <Link to="/admin/moderation" className="text-slate-700 hover:text-slate-900">
+                      Moderation
+                    </Link>
                   </>
                 )}
                 <Link

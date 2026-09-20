@@ -17,8 +17,9 @@ import { ReportModel, REPORT_REASONS } from './report.model.js';
 /**
  * Phase 8 — reporting (docs/PRD.md §26, docs/USER-FLOWS.md §20).
  *
- * This phase only files reports. Resolution and the moderation queue belong to
- * a later phase, and these tests assert that nothing here starts on them.
+ * This file covers filing only. The admin queue and resolution
+ * (`GET`/`PATCH /api/admin/reports`) arrived in Phase 11 — see
+ * `reportModeration.test.ts`.
  */
 
 const mailbox = new CapturingEmailTransport();
@@ -335,23 +336,5 @@ describe('POST /api/comments/:id/report', () => {
   });
 });
 
-describe('report management is out of scope for this phase', () => {
-  it('exposes no queue or resolution endpoint', async () => {
-    const { id } = await publishedArticle(app, people);
-    await request(app)
-      .post(`/api/articles/${id}/report`)
-      .set('Cookie', people.reader)
-      .send({ reason: 'SPAM' })
-      .expect(201);
-
-    const report = await ReportModel.findOne({}).exec();
-
-    // Moderation arrives in a later phase; nothing here may read or resolve.
-    await request(app).get('/api/admin/reports').set('Cookie', people.admin).expect(404);
-    await request(app)
-      .patch(`/api/admin/reports/${report?.id as string}`)
-      .set('Cookie', people.admin)
-      .send({ status: 'DISMISSED' })
-      .expect(404);
-  });
-});
+// The admin queue and resolution endpoints (`GET`/`PATCH /api/admin/reports`)
+// arrived in Phase 11 — see `reportModeration.test.ts` for that coverage.

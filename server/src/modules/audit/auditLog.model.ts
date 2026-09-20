@@ -13,8 +13,9 @@ import { Schema, model, type HydratedDocument, type InferSchemaType, type Model 
  * is audited too: neither document names it, but a scheduled publication is a
  * publication decision and is what an operator would need to reconstruct.
  *
- * The broader moderation audit surface is a later phase, as is the admin-facing
- * viewer for these records.
+ * Phase 11 adds the moderation audit surface — report resolution, removal
+ * request decisions and warnings — plus the admin-facing read-only viewer for
+ * every record here (`GET /api/admin/audit-logs`).
  */
 export const AUDIT_ACTIONS = [
   'REVIEW_CLAIM_REASSIGNED',
@@ -31,11 +32,25 @@ export const AUDIT_ACTIONS = [
   'ARTICLE_FEATURE_NOMINATED',
   'ARTICLE_FEATURED',
   'ARTICLE_UNFEATURED',
+
+  // --- Phase 11: moderation -----------------------------------------------
+  'REPORT_DISMISSED',
+  'REPORT_ACTION_TAKEN',
+  'REMOVAL_REQUEST_APPROVED',
+  'REMOVAL_REQUEST_REJECTED',
+  'USER_WARNED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_TARGET_TYPES = ['ARTICLE', 'USER', 'REVIEW'] as const;
+export const AUDIT_TARGET_TYPES = [
+  'ARTICLE',
+  'USER',
+  'REVIEW',
+  'REPORT',
+  'COMMENT',
+  'REMOVAL_REQUEST',
+] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
 const auditLogSchema = new Schema(

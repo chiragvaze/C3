@@ -914,13 +914,8 @@ describe('POST /api/admin/reviews/:articleId/reassign', () => {
 // ---------------------------------------------------------------------------
 
 describe('audit log', () => {
-  it('exposes no HTTP surface at all', async () => {
-    const adminCookie = await signInAs('ADMIN', ADMIN);
-
-    for (const path of ['/api/audit-logs', '/api/admin/audit-logs', '/api/audit']) {
-      await request(app).get(path).set('Cookie', adminCookie).expect(404);
-    }
-  });
+  // The read-only viewer (`GET /api/admin/audit-logs`) arrived in Phase 11 —
+  // see `audit/auditLog.test.ts` for access-control and content coverage.
 
   it('stores no secrets and records the actor', async () => {
     const author = await signIn(AUTHOR);

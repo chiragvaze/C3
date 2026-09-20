@@ -277,6 +277,13 @@ POST   /api/articles/:id/view                                      — record a 
 GET    /api/me/analytics           ?page&limit                     — the author's own readership
 GET    /api/admin/analytics/overview                               — platform totals (admin)
 GET    /api/admin/analytics/articles ?page&limit                   — per-article analytics (admin)
+
+GET    /api/admin/reports          ?status&targetType&page&limit   — report queue (admin)
+PATCH  /api/admin/reports/:id                                      — resolve: DISMISS/DELETE_CONTENT/WARN (admin)
+POST   /api/articles/:id/removal-request                           — request removal of your own published article
+GET    /api/admin/removal-requests ?status&page&limit              — removal-request queue (admin)
+PATCH  /api/admin/removal-requests/:id                             — APPROVED (unpublishes) or REJECTED (admin)
+GET    /api/admin/audit-logs       ?action&targetType&actorId&page&limit — read-only audit log (admin)
 ```
 
 ### View tracking
@@ -298,6 +305,17 @@ restarting the server never loses one — an article that fell due while the
 process was down publishes on the next tick.
 
 A scheduled article is not public until it is published.
+
+### Moderation
+
+Admins review filed reports and either dismiss them, delete the reported
+comment, or warn its author — `WARN` and `DELETE_CONTENT` only apply to a
+comment report; an article report is instead handled through unpublishing or
+a removal request. An author cannot delete a published article directly:
+they file a removal request, and an Admin's approval unpublishes it (a
+rejection leaves it published). Every one of these decisions, plus the
+lock-override, reassignment and publication actions from earlier phases, is
+recorded in an append-only audit log with a read-only admin viewer.
 
 ---
 
