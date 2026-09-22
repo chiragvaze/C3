@@ -127,10 +127,55 @@ const envSchema = z.object({
   PUBLISH_MAX_SCHEDULE_DAYS: z.coerce.number().int().positive().max(3650).default(365),
 });
 
+/**
+ * Placeholder secrets that must never reach production (docs/SECURITY.md §17).
+ *
+ * These are the exact values shipped in `server/.env.example` and used by the
+ * test bootstrap. They are public by construction, so a deployment still
+ * carrying one has no session integrity at all: anyone reading the repository
+ * can mint a valid cookie for any user id.
+ */
+const PLACEHOLDER_SECRETS = new Set([
+  'replace-with-a-long-random-secret-at-least-32-chars',
+  'test-only-secret-value-at-least-32-characters-long',
+]);
+
+/**
+ * Production-only configuration guards.
+ *
+ * Refusing to boot is the only enforcement that works here: a warning in a log
+ * nobody reads is not a control, and both of these mistakes are silent —
+ * the application behaves perfectly while being wide open.
+ */
+const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx): void => {
+  if (value.NODE_ENV !== 'production') return;
+
+  if (PLACEHOLDER_SECRETS.has(value.JWT_SECRET)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JWT_SECRET'],
+      message: 'JWT_SECRET is still the example placeholder. Generate a real secret.',
+    });
+  }
+
+  // Session and analytics cookies are sent with `Secure` in production, so a
+  // plain-http client origin could never receive one — the deployment would
+  // appear to lose every session rather than report a misconfiguration.
+  if (!value.CLIENT_URL.startsWith('https://')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CLIENT_URL'],
+      message: 'CLIENT_URL must use https in production (docs/SECURITY.md §21).',
+    });
+  }
+};
+
+const guardedEnvSchema = envSchema.superRefine(productionGuards);
+
 export type Env = z.infer<typeof envSchema>;
 
 function loadEnv(): Env {
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = guardedEnvSchema.safeParse(process.env);
 
   if (!parsed.success) {
     // Report every problem at once, without echoing the offending values —

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/authenticate.js';
 import {
+  loginAccountRateLimiter,
   loginRateLimiter,
   passwordResetRateLimiter,
   registerRateLimiter,
@@ -36,7 +37,18 @@ authRouter.post(
   authController.verifyEmail,
 );
 
-authRouter.post('/login', loginRateLimiter, validateBody(loginSchema), authController.login);
+/**
+ * Two limiters, because the two attacks have different shapes: one caller
+ * trying many accounts is bounded by IP, one account tried from many callers
+ * is bounded by address (docs/SECURITY.md §11).
+ */
+authRouter.post(
+  '/login',
+  loginRateLimiter,
+  loginAccountRateLimiter,
+  validateBody(loginSchema),
+  authController.login,
+);
 
 authRouter.post('/logout', authController.logout);
 

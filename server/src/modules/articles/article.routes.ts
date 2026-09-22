@@ -5,6 +5,7 @@ import { requireRole } from '../../middleware/authorize.js';
 import {
   articleWriteRateLimiter,
   commentRateLimiter,
+  engagementRateLimiter,
   publicReadRateLimiter,
   publishingActionRateLimiter,
   reportRateLimiter,
@@ -150,9 +151,9 @@ articlesRouter.patch(
  * toggle takes no body: whether the call creates or removes the interaction is
  * derived from what is stored, never from the request.
  *
- * Likes, reposts and bookmarks carry no rate limiter — `docs/SECURITY.md` §11
- * names comments, reports and views, and these are idempotent toggles guarded
- * by unique indexes.
+ * Likes, reposts and bookmarks share `engagementRateLimiter`: idempotent
+ * toggles cannot corrupt state, but each is still a write, so Phase 13 puts a
+ * ceiling far above human clicking speed under them.
  */
 articlesRouter.get(
   '/:id/comments',
@@ -169,9 +170,24 @@ articlesRouter.post(
   commentController.createComment,
 );
 
-articlesRouter.post('/:id/like', requireAuth, interactionController.toggleArticleLike);
-articlesRouter.post('/:id/repost', requireAuth, interactionController.toggleRepost);
-articlesRouter.post('/:id/bookmark', requireAuth, interactionController.toggleBookmark);
+articlesRouter.post(
+  '/:id/like',
+  requireAuth,
+  engagementRateLimiter,
+  interactionController.toggleArticleLike,
+);
+articlesRouter.post(
+  '/:id/repost',
+  requireAuth,
+  engagementRateLimiter,
+  interactionController.toggleRepost,
+);
+articlesRouter.post(
+  '/:id/bookmark',
+  requireAuth,
+  engagementRateLimiter,
+  interactionController.toggleBookmark,
+);
 
 /**
  * View tracking (docs/API.md §7, Phase 10).
@@ -214,7 +230,14 @@ articlesRouter.patch(
   articleController.updateArticle,
 );
 
-articlesRouter.delete('/:id', requireAuth, articleController.deleteArticle);
+// Shares the article-write ceiling: deletion is a write, and leaving the one
+// destructive article endpoint as the only unlimited one made no sense.
+articlesRouter.delete(
+  '/:id',
+  requireAuth,
+  articleWriteRateLimiter,
+  articleController.deleteArticle,
+);
 
 // Published articles are public; unpublished ones resolve only for their
 // author or an administrator, hence optional rather than required

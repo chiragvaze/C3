@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/authenticate.js';
-import { commentRateLimiter, reportRateLimiter } from '../../middleware/rateLimit.js';
+import {
+  commentRateLimiter,
+  engagementRateLimiter,
+  reportRateLimiter,
+} from '../../middleware/rateLimit.js';
 import * as commentController from './comment.controller.js';
 import * as interactionController from '../interactions/interaction.controller.js';
 import * as reportController from '../reports/report.controller.js';
@@ -30,10 +34,10 @@ commentsRouter.patch(
   commentController.updateComment,
 );
 
-commentsRouter.delete('/:id', commentController.deleteComment);
+commentsRouter.delete('/:id', commentRateLimiter, commentController.deleteComment);
 
 // No body: the toggle's direction is derived from stored state, never sent.
-commentsRouter.post('/:id/like', interactionController.toggleCommentLike);
+commentsRouter.post('/:id/like', engagementRateLimiter, interactionController.toggleCommentLike);
 
 commentsRouter.post(
   '/:id/report',

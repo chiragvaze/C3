@@ -80,17 +80,128 @@ the read-only viewer this requirement implies: ADMIN only, and there is no
 corresponding write endpoint anywhere.
 
 ## 21. Production Checklist
-- [ ] HTTPS
-- [ ] Secure cookies
-- [ ] CORS
-- [ ] CSRF/origin protection
-- [ ] Rate limiting
-- [ ] Validation
-- [ ] XSS sanitization
-- [ ] Upload validation
-- [ ] NoSQL injection protection
-- [ ] Security headers
-- [ ] Secrets management
-- [ ] Database backups
-- [ ] Audit logs
-- [ ] Auth/RBAC tests
+- [ ] HTTPS *(deployment — Phase 16)*
+- [x] Secure cookies
+- [x] CORS
+- [x] CSRF/origin protection
+- [x] Rate limiting
+- [x] Validation
+- [x] XSS sanitization
+- [ ] Upload validation *(no upload surface exists yet — §22.7)*
+- [x] NoSQL injection protection
+- [x] Security headers
+- [x] Secrets management
+- [ ] Database backups *(deployment — Phase 16)*
+- [x] Audit logs
+- [x] Auth/RBAC tests
+
+## 22. Implemented Security Configuration (Phase 13)
+
+What the running system actually does, so an operator can verify it without
+reading the code. No values are recorded here — only behaviour.
+
+### 22.1 Cookies
+Two cookies exist. Neither is readable by page scripts.
+
+| Cookie | Purpose | Attributes |
+| --- | --- | --- |
+| `ccc_session` | The session JWT | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production. No `Max-Age` for a normal sign-in (it dies with the browser); `Max-Age` = `REMEMBER_ME_TTL_DAYS` when "Remember Me" is chosen. |
+| `ccc_view` | Anonymous analytics identity | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, fixed `Max-Age`. Opaque random bytes; means nothing outside this system and is never returned by any endpoint. |
+
+Password reset and email verification use no cookie at all — the token travels
+in the emailed link, is stored only as a SHA-256 digest, and is single-use.
+
+`Secure` follows `NODE_ENV` and is never relaxed for convenience; local
+development works because it runs over http with `NODE_ENV=development`.
+
+### 22.2 CORS
+One origin, `CLIENT_URL`, with `credentials: true`. A wildcard is impossible by
+construction. An origin that is not on the list receives no
+`Access-Control-Allow-Origin` header at all rather than a mismatched one.
+Allowed methods are `GET, POST, PATCH, PUT, DELETE, OPTIONS`; allowed request
+headers are `Content-Type` and `Accept` only.
+
+### 22.3 CSRF / origin policy
+Origin validation, not a synchroniser token. `SameSite=Lax` already blocks
+cross-*site* state-changing requests; what it cannot see is a same-site
+sibling origin, and that is exactly the case an `Origin` header reveals. Every
+non-`GET`/`HEAD`/`OPTIONS` request is checked against three signals:
+`Sec-Fetch-Site` (must be `same-origin` or `none` when present), then `Origin`,
+falling back to `Referer` only when `Origin` is absent entirely. A present but
+unparseable `Origin` — the literal `null` a sandboxed iframe sends — is
+rejected. A request with none of these headers is a non-browser client carrying
+no ambient cookie authority and is allowed.
+
+A token scheme would protect the same requests at the cost of a second
+credential to mint and rotate, so it is deliberately not added.
+
+The API accepts `application/json` only; no form parser is mounted, so the one
+request shape a cross-site page can send without a preflight carries nothing
+the application can read.
+
+### 22.4 Rate limits
+Per-endpoint, never one global ceiling. Registration 5/hour; login 10 per
+15 min per IP **and** 10 per 15 min per submitted address (a distributed
+attack on one account is bounded even when no single IP is); password reset
+5/hour; token submission 10/hour; profile 20 per 15 min; username 5/hour;
+article writes 120 per 5 min; reviewer actions 60 per 5 min; publishing and
+moderation 60 per 15 min; comments 30 per 5 min; reports 20/hour; engagement
+toggles 600 per 5 min; public reads 120/min; search 30/min; views 120/min.
+
+Exceeding a limit returns `429` with the standard `RATE_LIMITED` envelope and a
+draft-7 `RateLimit` header. Limits are relaxed under `NODE_ENV=test`.
+
+### 22.5 Validation
+Every body, query and path parameter is validated at the boundary. Bodies use
+Zod `strictObject`, which is the mass-assignment defence: `role`, `status`,
+`authorId` and every other privileged field is absent from the schema, so no
+request can reach it. Path identifiers are checked against the ObjectId shape
+before any query is built. Query strings are parsed flatly, so `?x[$ne]=1` is a
+literal key that a strict schema rejects rather than an object that becomes a
+filter.
+
+### 22.6 XSS
+Article bodies are stored as TipTap JSON and rebuilt from an allow-list of
+nodes, marks and attributes — nothing is copied across unless it is explicitly
+permitted, so an unknown node is refused and an unknown attribute is dropped.
+Links and images accept absolute `http(s)` URLs only. Stored links are rewritten
+with `rel="noopener noreferrer nofollow"`. No HTML string is ever accepted or
+stored, and the client contains no `dangerouslySetInnerHTML`: content renders
+through TipTap from JSON, and every other user field renders as a React text
+node. Profile links are re-checked against the `http(s)` rule at render time.
+
+### 22.7 Uploads
+Not applicable yet. Image upload was deferred out of Phase 3; no route accepts
+a file, no multipart parser is mounted and no storage credentials are read. The
+rules in §10 apply when that phase lands and are not weakened by this note.
+
+### 22.8 Security headers
+`Content-Security-Policy: default-src 'none'; frame-ancestors 'none';
+base-uri 'none'; form-action 'none'` — written for a JSON API, which loads
+nothing. Plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-site`, a
+`Permissions-Policy` denying every powerful feature, and `Cache-Control:
+no-store` on all `/api` responses so a shared cache cannot serve one reader's
+private response to another. HSTS is sent in production only.
+
+The React application is served by a different host, so its CSP belongs to that
+host's configuration rather than to this API and is part of Phase 16.
+
+### 22.9 Secrets
+Everything sensitive comes from the environment. `.env` is git-ignored;
+`.env.example` carries placeholders only. Only `VITE_`-prefixed variables reach
+the browser bundle, and none of them is a secret. In production the server
+**refuses to start** if `JWT_SECRET` is still a known placeholder or if
+`CLIENT_URL` is not https — both are mistakes that leave the system working
+perfectly while wide open.
+
+### 22.10 Audit
+One append-only log (§20), one read-only admin viewer, no write endpoint.
+Records carry an actor id, an action, a target and small id-shaped metadata —
+never an address, a reason in free text, or a credential.
+
+Failed sign-ins are deliberately **not** audited: the log is a record of
+administrative actions by an identified actor, and filling it with unverified
+addresses would both weaken that meaning and put addresses in front of an
+audience that §19 keeps them from. Credential attacks are bounded by §22.4 and
+recorded in the server log instead.

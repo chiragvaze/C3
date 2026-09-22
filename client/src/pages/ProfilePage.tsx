@@ -14,6 +14,7 @@ import { ArticleFeedSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { Tabs } from '../components/ui/Tabs';
 import { ArticleCard } from '../features/articles/ArticleCard';
 import { useAuth } from '../features/auth/useAuth';
+import { safeExternalUrl } from '../utils/safeUrl';
 
 type LoadState =
   | { status: 'loading' }
@@ -129,7 +130,11 @@ export function ProfilePage() {
   const { profile, isFormerMember, role } = lookup.user;
   const { articles, articleTotal, reposts, repostTotal } = lookup;
   const isOwnProfile = currentUser?.profile.username === profile.username;
-  const socialEntries = Object.entries(profile.socialLinks);
+  // Re-checked at the point of rendering rather than trusted from the API:
+  // an entry whose URL is not http(s) is dropped, not rendered as a link.
+  const socialEntries = Object.entries(profile.socialLinks)
+    .map(([label, url]) => [label, safeExternalUrl(url)] as const)
+    .filter((entry): entry is readonly [string, string] => entry[1] !== undefined);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">

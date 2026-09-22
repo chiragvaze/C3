@@ -1,4 +1,4 @@
-import rateLimit, { type Options } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
 import type { Request, Response } from 'express';
 import { isTest } from '../config/env.js';
 import { ERROR_CODES } from '../types/api.types.js';
@@ -6,14 +6,17 @@ import { sendError } from '../utils/apiResponse.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * Rate limiting for authentication endpoints (docs/SECURITY.md §11).
+ * Rate limiting (docs/SECURITY.md §11).
  *
- * `docs/DEVELOPMENT-PLAN.md` schedules a comprehensive rate-limiting pass for
- * Phase 13, but the endpoints this phase introduces — login, registration,
- * verification and password reset — are exactly the ones §11 names, so they
- * ship protected rather than being left open until then.
+ * Every limiter here is endpoint-specific rather than one global ceiling: the
+ * cost of an abusive request and the shape of normal use differ enormously
+ * between signing in, autosaving a draft and scrolling a feed, and a single
+ * number would have to be wrong for most of them.
  *
  * Limits are relaxed under NODE_ENV=test so the suite is not throttled.
+ * `enforceInTest` opts an individual limiter back in, which is how the
+ * behaviour itself — the 429 status, the error envelope, the headers — is
+ * covered rather than assumed (see `middleware/httpSecurity.test.ts`).
  */
 
 function handler(req: Request, res: Response): void {
@@ -26,14 +29,15 @@ function handler(req: Request, res: Response): void {
   );
 }
 
-function createLimiter(options: {
+export function createLimiter(options: {
   windowMs: number;
   limit: number;
   keyFn?: Options['keyGenerator'];
+  enforceInTest?: boolean;
 }) {
   return rateLimit({
     windowMs: options.windowMs,
-    limit: isTest ? 10_000 : options.limit,
+    limit: isTest && options.enforceInTest !== true ? 10_000 : options.limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler,
@@ -47,8 +51,44 @@ const HOUR = 60 * MINUTE;
 /** Registration: slow down bulk account creation. */
 export const registerRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
 
-/** Login: throttles credential stuffing against a single address and IP. */
+/** Login: throttles credential stuffing from a single client address. */
 export const loginRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 10 });
+
+/**
+ * Login, keyed by the account being tried rather than by the caller.
+ *
+ * The IP-keyed limiter above is the wrong shape for the attack that matters
+ * most: guessing one known person's password from a botnet costs the attacker
+ * one request per address, so a per-IP ceiling never fires. Keying on the
+ * submitted email bounds attempts against an *account* no matter how many
+ * addresses they arrive from.
+ *
+ * Deliberately not an account lockout — that would hand any stranger a way to
+ * lock a colleague out of their account by failing a few sign-ins. It is a
+ * short rolling window, and it never reveals whether the address exists: an
+ * unknown address is throttled exactly like a known one.
+ */
+export const loginAccountRateLimiter = createLimiter({
+  windowMs: 15 * MINUTE,
+  limit: 10,
+  keyFn: loginAccountKey,
+});
+
+/**
+ * The bucket a login attempt counts against.
+ *
+ * Exported so the keying — the whole point of this limiter — is testable: the
+ * ceiling itself is relaxed under NODE_ENV=test, but which bucket an attempt
+ * lands in is not something a live request can demonstrate from one address.
+ */
+export function loginAccountKey(req: Request): string {
+  const body = req.body as { email?: unknown } | undefined;
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+
+  // No readable address (malformed body): fall back to the caller's address,
+  // normalised for IPv6 as express-rate-limit requires.
+  return email === '' ? ipKeyGenerator(req.ip ?? '') : `account:${email}`;
+}
 
 /** Password reset requests: also limits using the endpoint as a mail cannon. */
 export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
@@ -116,10 +156,21 @@ export const commentRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 3
  */
 export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
 
-// No limiter is defined for likes, reposts or bookmarks. `docs/SECURITY.md`
-// §11 does not name them, they are idempotent toggles guarded by unique
-// indexes, and inventing a ceiling for them would be an undocumented
-// restriction on ordinary reading behaviour (Phase 8 decision A8).
+/**
+ * Engagement toggles — article likes, reposts, bookmarks, comment likes.
+ *
+ * Phase 8 (decision A8) deliberately left these unlimited: `docs/SECURITY.md`
+ * §11 does not name them, and they are idempotent toggles guarded by unique
+ * indexes, so no amount of repetition corrupts the data.
+ *
+ * Phase 13 revisits that, because "idempotent" bounds the *result*, not the
+ * *cost*: each toggle is still an authenticated database write plus a counter
+ * update, and a signed-in script flipping one bookmark in a loop is a cheap
+ * way to load the database. The ceiling is therefore set far above what a
+ * person can produce by clicking — roughly two actions a second, sustained —
+ * so the documented behaviour is unchanged for every real user.
+ */
+export const engagementRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 600 });
 
 /**
  * Article views — `docs/SECURITY.md` §11 names "views" explicitly.

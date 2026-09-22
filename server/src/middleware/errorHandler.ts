@@ -6,6 +6,32 @@ import { isProduction } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 
 /**
+ * Errors thrown by `express.json` before any route runs.
+ *
+ * These are the caller's fault, not the server's, and reporting them as 500
+ * was both wrong and noisy: an oversized body is a 413 and unparseable JSON is
+ * a 400. The check is deliberately narrow — it reads the two properties
+ * body-parser sets and nothing else, and the message it sends is our own, so
+ * no parser internals reach the client (docs/SECURITY.md §1).
+ */
+function bodyParserFailure(error: unknown): { status: number; message: string } | null {
+  if (typeof error !== 'object' || error === null) return null;
+
+  const candidate = error as { type?: unknown; status?: unknown };
+  if (typeof candidate.type !== 'string' || typeof candidate.status !== 'number') return null;
+
+  if (candidate.type === 'entity.too.large') {
+    return { status: 413, message: 'The request body is too large.' };
+  }
+
+  if (candidate.type.startsWith('entity.parse') || candidate.type === 'entity.verify.failed') {
+    return { status: 400, message: 'The request body could not be read as JSON.' };
+  }
+
+  return null;
+}
+
+/**
  * Central error handler.
  *
  * Known `ApiError`s are returned as-is. Anything else is logged with full
@@ -26,6 +52,13 @@ export function errorHandler(
     }
 
     sendError(res, error.statusCode, error.code, error.message, error.fields);
+    return;
+  }
+
+  const malformedBody = bodyParserFailure(error);
+  if (malformedBody) {
+    logger.debug(`${req.method} ${req.originalUrl} -> rejected body: ${malformedBody.status}`);
+    sendError(res, malformedBody.status, ERROR_CODES.VALIDATION_ERROR, malformedBody.message);
     return;
   }
 
