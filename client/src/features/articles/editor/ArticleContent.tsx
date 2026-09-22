@@ -15,7 +15,7 @@ export function ArticleContent({ content }: { content: JSONContent | null }) {
       content: content ?? undefined,
       editable: false,
       editorProps: {
-        attributes: { class: 'prose-editor text-slate-800 leading-relaxed' },
+        attributes: { class: 'prose-editor text-ink leading-relaxed' },
       },
     },
     [content],

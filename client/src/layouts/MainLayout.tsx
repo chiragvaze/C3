@@ -1,142 +1,68 @@
-import { useState } from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
-import { useAuth } from '../features/auth/useAuth';
+import { Outlet } from 'react-router-dom';
+import { AppHeader } from './AppHeader';
+import { AppFooter } from './AppFooter';
+import { useApiHealth } from '../hooks/useApiHealth';
+import { Icon } from '../components/ui/Icon';
 
 /**
- * Application shell: header, main content region, footer.
+ * Application shell: skip link, header, content region, footer.
  *
- * Navigation shows only what the current phase provides. The documented items
- * (Explore, Trending, Saved, Dashboard, ...) are added by the phases that
- * build those pages.
+ * The content column is capped at one width for the whole product; pages that
+ * need a narrower measure (an article, a sign-in form) constrain themselves
+ * inside it, which is what keeps page-to-page rhythm consistent.
  */
 export function MainLayout() {
-  const { status, user, signOut } = useAuth();
-  const navigate = useNavigate();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function handleSignOut() {
-    setSigningOut(true);
-    try {
-      await signOut();
-      void navigate('/', { replace: true });
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900">
-      <header className="border-b border-slate-200">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link
-            to="/"
-            className="text-lg font-semibold tracking-tight text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900"
-          >
-            CCC
-          </Link>
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      {/* First tab stop on every page (docs/UI-UX.md §15). */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-brand"
+      >
+        Skip to content
+      </a>
 
-          <nav aria-label="Account" className="flex items-center gap-4 text-sm">
-            {/* Published articles and Discovery are public, so these are
-                shown to everyone (docs/PRD.md §8, docs/UI-UX.md §2). */}
-            <Link to="/articles" className="text-slate-700 hover:text-slate-900">
-              Articles
-            </Link>
-            <Link to="/explore" className="text-slate-700 hover:text-slate-900">
-              Explore
-            </Link>
-            <Link to="/categories" className="text-slate-700 hover:text-slate-900">
-              Categories
-            </Link>
-            <Link to="/trending" className="text-slate-700 hover:text-slate-900">
-              Trending
-            </Link>
-            <Link to="/featured" className="text-slate-700 hover:text-slate-900">
-              Featured
-            </Link>
+      <AppHeader />
+      <ApiOfflineBanner />
 
-            {status === 'loading' && <span className="text-slate-400">…</span>}
-
-            {status === 'anonymous' && (
-              <>
-                <Link to="/login" className="text-slate-700 hover:text-slate-900">
-                  Sign in
-                </Link>
-                <Link
-                  to="/register"
-                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800"
-                >
-                  Register
-                </Link>
-              </>
-            )}
-
-            {status === 'authenticated' && user && (
-              <>
-                <Link to="/feed" className="text-slate-700 hover:text-slate-900">
-                  Feed
-                </Link>
-                <Link to="/write" className="text-slate-700 hover:text-slate-900">
-                  Write
-                </Link>
-                <Link to="/dashboard/articles" className="text-slate-700 hover:text-slate-900">
-                  My articles
-                </Link>
-                <Link to="/dashboard/analytics" className="text-slate-700 hover:text-slate-900">
-                  Analytics
-                </Link>
-                <Link to="/saved" className="text-slate-700 hover:text-slate-900">
-                  Saved
-                </Link>
-                {(user.role === 'REVIEWER' || user.role === 'ADMIN') && (
-                  <Link to="/reviews" className="text-slate-700 hover:text-slate-900">
-                    Review
-                  </Link>
-                )}
-                {user.role === 'ADMIN' && (
-                  <>
-                    <Link to="/admin/publishing" className="text-slate-700 hover:text-slate-900">
-                      Publishing
-                    </Link>
-                    <Link to="/admin/analytics" className="text-slate-700 hover:text-slate-900">
-                      Platform
-                    </Link>
-                    <Link to="/admin/moderation" className="text-slate-700 hover:text-slate-900">
-                      Moderation
-                    </Link>
-                  </>
-                )}
-                <Link
-                  to={`/u/${encodeURIComponent(user.profile.username)}`}
-                  className="text-slate-700 hover:text-slate-900"
-                >
-                  {user.profile.username}
-                </Link>
-                <Link to="/settings/profile" className="text-slate-700 hover:text-slate-900">
-                  Settings
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  disabled={signingOut}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                >
-                  {signingOut ? 'Signing out…' : 'Sign out'}
-                </button>
-              </>
-            )}
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
+      >
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200">
-        <div className="mx-auto max-w-5xl px-6 py-6 text-sm text-slate-500">
-          CCC — college publication platform.
-        </div>
-      </footer>
+      <AppFooter />
+    </div>
+  );
+}
+
+/**
+ * Shown only when the API cannot be reached.
+ *
+ * The Phase 0 home page carried a health panel; the check is more useful as a
+ * quiet banner that appears exactly when something is wrong, on every page
+ * rather than one.
+ */
+function ApiOfflineBanner() {
+  const { state, refresh } = useApiHealth();
+
+  if (state.status !== 'error') return null;
+
+  return (
+    <div role="alert" className="border-b border-danger/30 bg-danger-soft/70">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:px-6">
+        <Icon name="alert" className="h-4 w-4 shrink-0 text-danger" />
+        <span className="font-medium text-ink">CCC is having trouble reaching its server.</span>
+        <span className="text-muted">{state.message}</span>
+        <button
+          type="button"
+          onClick={refresh}
+          className="ml-auto shrink-0 font-medium text-accent underline-offset-2 hover:underline"
+        >
+          Retry
+        </button>
+      </div>
     </div>
   );
 }

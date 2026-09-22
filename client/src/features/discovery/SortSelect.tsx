@@ -1,4 +1,5 @@
 import { EXPLORE_SORTS, SORT_LABELS, type ExploreSort } from './discovery.types';
+import { selectClass } from '../../components/ui/buttonStyles';
 
 /** `?sort=latest|popular|discussed` (docs/API.md §15). Trending is its own page. */
 interface SortSelectProps {
@@ -18,7 +19,7 @@ export function SortSelect({ value, onChange }: SortSelectProps) {
         onChange={(event) => {
           onChange(event.target.value as ExploreSort);
         }}
-        className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        className={selectClass()}
       >
         {EXPLORE_SORTS.map((sort) => (
           <option key={sort} value={sort}>

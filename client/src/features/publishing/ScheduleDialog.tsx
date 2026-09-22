@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { Dialog } from '../../components/ui/Dialog';
 
 /**
  * Pick a publication date and time (docs/PRD.md §22).
@@ -43,28 +45,12 @@ export function ScheduleDialog({
   onCancel,
 }: ScheduleDialogProps) {
   const fieldId = useId();
-  const headingId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const hintId = useId();
 
   const [value, setValue] = useState(() =>
     toLocalInputValue(initialValue ? new Date(initialValue) : new Date(Date.now() + 60 * MINUTE)),
   );
   const [localError, setLocalError] = useState<string | null>(null);
-
-  // Move focus into the dialog on open, and close it on Escape.
-  useEffect(() => {
-    inputRef.current?.focus();
-
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onCancel();
-    }
-
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [onCancel]);
 
   const parsed = value ? new Date(value) : null;
   const isValidDate = parsed !== null && !Number.isNaN(parsed.getTime());
@@ -96,67 +82,59 @@ export function ScheduleDialog({
   const message = localError ?? error;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={headingId}
-        className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl"
-      >
-        <h2 id={headingId} className="text-lg font-semibold text-slate-900">
-          Schedule publication
-        </h2>
-        <p className="mt-1 truncate text-sm text-slate-600">{title}</p>
+    <Dialog
+      title="Schedule publication"
+      description={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="schedule-form"
+            variant="primary"
+            icon="calendar"
+            pending={submitting}
+          >
+            Schedule
+          </Button>
+        </>
+      }
+    >
+      <form id="schedule-form" onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor={fieldId} className="block text-sm font-medium text-ink">
+            Publish at
+          </label>
+          <input
+            id={fieldId}
+            type="datetime-local"
+            required
+            autoFocus
+            value={value}
+            min={toLocalInputValue(new Date(Date.now() + MINUTE))}
+            max={toLocalInputValue(new Date(Date.now() + maxDays * DAY))}
+            aria-describedby={isValidDate ? hintId : undefined}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setLocalError(null);
+            }}
+            className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink transition-colors hover:border-line-strong"
+          />
+          {isValidDate && (
+            <p id={hintId} className="text-xs text-muted">
+              Goes live {parsed.toLocaleString()} (
+              {Intl.DateTimeFormat().resolvedOptions().timeZone}).
+            </p>
+          )}
+        </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="space-y-1">
-            <label htmlFor={fieldId} className="block text-sm font-medium text-slate-700">
-              Publish at
-            </label>
-            <input
-              ref={inputRef}
-              id={fieldId}
-              type="datetime-local"
-              required
-              value={value}
-              min={toLocalInputValue(new Date(Date.now() + MINUTE))}
-              max={toLocalInputValue(new Date(Date.now() + maxDays * DAY))}
-              onChange={(event) => {
-                setValue(event.target.value);
-                setLocalError(null);
-              }}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-            />
-            {isValidDate && (
-              <p className="text-xs text-slate-500">
-                Goes live {parsed.toLocaleString()} (
-                {Intl.DateTimeFormat().resolvedOptions().timeZone}).
-              </p>
-            )}
-          </div>
+        <Alert tone="info">A scheduled article stays private until its time arrives.</Alert>
 
-          {message && <Alert tone="error">{message}</Alert>}
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={submitting}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {submitting ? 'Scheduling…' : 'Schedule'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {message && <Alert tone="error">{message}</Alert>}
+      </form>
+    </Dialog>
   );
 }

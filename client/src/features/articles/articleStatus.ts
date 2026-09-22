@@ -1,5 +1,5 @@
 import type { ArticleStatus } from './article.types';
-import type { StatusTone } from '../../components/ui/StatusPill';
+import type { BadgeTone } from '../../components/ui/Badge';
 
 /**
  * Presentation for the documented article statuses (docs/UI-UX.md §9).
@@ -21,15 +21,15 @@ const STATUS_LABELS: Record<ArticleStatus, string> = {
   UNPUBLISHED: 'Unpublished',
 };
 
-const STATUS_TONES: Record<ArticleStatus, StatusTone> = {
+const STATUS_TONES: Record<ArticleStatus, BadgeTone> = {
   DRAFT: 'neutral',
-  SUBMITTED: 'neutral',
-  UNDER_REVIEW: 'neutral',
-  CHANGES_REQUESTED: 'negative',
-  RESUBMITTED: 'neutral',
+  SUBMITTED: 'accent',
+  UNDER_REVIEW: 'accent',
+  CHANGES_REQUESTED: 'warning',
+  RESUBMITTED: 'accent',
   REJECTED: 'negative',
   APPROVED: 'positive',
-  SCHEDULED: 'positive',
+  SCHEDULED: 'highlight',
   PUBLISHED: 'positive',
   UNPUBLISHED: 'neutral',
 };
@@ -50,7 +50,7 @@ export function statusLabel(status: ArticleStatus): string {
   return STATUS_LABELS[status];
 }
 
-export function statusTone(status: ArticleStatus): StatusTone {
+export function statusTone(status: ArticleStatus): BadgeTone {
   return STATUS_TONES[status];
 }
 

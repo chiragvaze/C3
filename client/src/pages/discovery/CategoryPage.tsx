@@ -1,30 +1,50 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import * as articleApi from '../../features/articles/article.api';
 import * as discoveryApi from '../../features/discovery/discovery.api';
-import { ArticleCard } from '../../features/articles/ArticleCard';
-import type { PublicArticleSummary } from '../../features/articles/article.types';
+import { ArticleFeed, type FeedState } from '../../features/articles/ArticleFeed';
+import type { Category } from '../../features/articles/article.types';
 import { ApiRequestError } from '../../services/apiClient';
-import { Alert } from '../../components/ui/Alert';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { buttonClass } from '../../components/ui/buttonStyles';
 
 /**
  * One category's articles (docs/UI-UX.md §2).
  *
  * Reuses `GET /api/explore?category=` rather than a dedicated endpoint —
- * there is no separate category-listing API (Phase 9 resolved item).
+ * there is no separate category-listing API (Phase 9 resolved item). The
+ * heading uses the category's real name, looked up from the categories list,
+ * rather than a slug with its hyphens removed.
  */
 
 const PAGE_SIZE = 10;
 
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready'; articles: PublicArticleSummary[]; total: number }
-  | { status: 'missing' }
-  | { status: 'error'; message: string };
-
 export function CategoryPage() {
   const { slug } = useParams<{ slug: string }>();
   const [page, setPage] = useState(1);
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [state, setState] = useState<FeedState | { status: 'missing' }>({ status: 'loading' });
+  const [category, setCategory] = useState<Category | null>(null);
+
+  useEffect(() => {
+    if (!slug) return;
+
+    const controller = new AbortController();
+
+    articleApi
+      .fetchCategories(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setCategory(result.categories.find((item) => item.slug === slug) ?? null);
+      })
+      .catch(() => {
+        // The name is a nicety; the slug still identifies the page.
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [slug]);
 
   useEffect(() => {
     if (!slug) return;
@@ -57,73 +77,63 @@ export function CategoryPage() {
 
   if (!slug) return null;
 
+  const title = category?.name ?? slug.replace(/-/g, ' ');
+
   if (state.status === 'missing') {
-    return <Alert tone="error">That category does not exist.</Alert>;
+    return (
+      <div className="mx-auto max-w-3xl space-y-8">
+        <PageHeader title="Category not found" />
+        <EmptyState
+          icon="layers"
+          title="That category does not exist"
+          description="It may have been renamed or removed. Browse the full list to find what you are after."
+          action={
+            <Link to="/categories" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              All categories
+            </Link>
+          }
+        />
+      </div>
+    );
   }
 
-  const totalPages = state.status === 'ready' ? Math.ceil(state.total / PAGE_SIZE) : 0;
-
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight capitalize">
-          {slug.replace(/-/g, ' ')}
-        </h1>
-      </header>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <PageHeader
+        eyebrow={
+          <Link to="/categories" className="hover:text-ink">
+            Categories
+          </Link>
+        }
+        title={title}
+        {...(category?.description ? { description: category.description } : {})}
+      />
 
-      {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading…
-        </p>
-      )}
-
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-
-      {state.status === 'ready' && state.articles.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-          No published articles in this category yet.
-        </div>
-      )}
-
-      {state.status === 'ready' && state.articles.length > 0 && (
-        <>
-          <div>
-            {state.articles.map((article) => (
-              <ArticleCard key={article.id} article={article} />
-            ))}
-          </div>
-
-          {totalPages > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                disabled={page === 1}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current - 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <span className="text-slate-600">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current + 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </nav>
-          )}
-        </>
-      )}
+      <ArticleFeed
+        state={state}
+        label={`Articles in ${title}`}
+        pagination={{
+          page,
+          pageSize: PAGE_SIZE,
+          onChange: (next) => {
+            setState({ status: 'loading' });
+            setPage(next);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          },
+        }}
+        empty={
+          <EmptyState
+            icon="bookOpen"
+            title={`Nothing published in ${title} yet`}
+            description="Articles appear here once the committee publishes them in this category."
+            action={
+              <Link to="/explore" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+                Explore other categories
+              </Link>
+            }
+          />
+        }
+      />
     </div>
   );
 }

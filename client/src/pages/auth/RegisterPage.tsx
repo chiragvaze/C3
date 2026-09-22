@@ -7,6 +7,7 @@ import { suggestUsername } from '../../features/profile/suggestUsername';
 import { FormField } from '../../components/ui/FormField';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
+import { AuthShell } from './AuthShell';
 
 type Role = 'STUDENT' | 'TEACHER';
 
@@ -57,39 +58,58 @@ export function RegisterPage() {
 
   if (done) {
     return (
-      <div className="mx-auto max-w-md space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+      <AuthShell
+        title="Check your email"
+        description="One more step before you can sign in."
+        footer={
+          <p>
+            Already verified?{' '}
+            <Link to="/login" className="font-medium text-accent hover:underline">
+              Sign in
+            </Link>
+          </p>
+        }
+      >
         <Alert tone="success">{done.message}</Alert>
-        <p className="text-sm text-slate-600">
-          Already verified?{' '}
-          <Link to="/login" className="underline hover:text-slate-900">
-            Sign in
-          </Link>
-        </p>
-      </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Create your CCC account</h1>
-        <p className="text-sm text-slate-600">An official college email address is required.</p>
-      </header>
-
-      {errors.message && <Alert tone="error">{errors.message}</Alert>}
-
+    <AuthShell
+      title="Create your CCC account"
+      description="An official college email address is required."
+      width="wide"
+      footer={
+        <p>
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-accent hover:underline">
+            Sign in
+          </Link>
+        </p>
+      }
+    >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors.message && <Alert tone="error">{errors.message}</Alert>}
+
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-slate-800">I am a</legend>
-          <div className="flex gap-4">
+          <legend className="mb-1 text-sm font-medium text-ink">I am a</legend>
+          <div className="grid grid-cols-2 gap-2">
             {(['STUDENT', 'TEACHER'] as const).map((option) => (
-              <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+              <label
+                key={option}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                  role === option
+                    ? 'border-accent/40 bg-accent-soft text-ink'
+                    : 'border-line text-muted hover:border-line-strong hover:text-ink'
+                }`}
+              >
                 <input
                   type="radio"
                   name="role"
                   value={option}
                   checked={role === option}
+                  className="h-4 w-4 accent-[var(--ccc-accent)]"
                   onChange={() => {
                     setRole(option);
                   }}
@@ -106,69 +126,71 @@ export function RegisterPage() {
           </Alert>
         )}
 
-        <FormField
-          id="fullName"
-          label="Full name"
-          autoComplete="name"
-          required
-          value={fullName}
-          error={errors.fields['fullName']}
-          onChange={(event) => {
-            const nextName = event.target.value;
-            setFullName(nextName);
-            // Offer a username derived from the name until the user edits it.
-            if (!usernameEdited) setUsername(suggestUsername(nextName));
-          }}
-        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            id="fullName"
+            label="Full name"
+            autoComplete="name"
+            required
+            value={fullName}
+            error={errors.fields['fullName']}
+            onChange={(event) => {
+              const nextName = event.target.value;
+              setFullName(nextName);
+              // Offer a username derived from the name until the user edits it.
+              if (!usernameEdited) setUsername(suggestUsername(nextName));
+            }}
+          />
 
-        <FormField
-          id="email"
-          label="College email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          error={errors.fields['email']}
-          onChange={(event) => {
-            setEmail(event.target.value);
-          }}
-        />
+          <FormField
+            id="email"
+            label="College email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            error={errors.fields['email']}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+          />
 
-        <FormField
-          id="username"
-          label="Username"
-          autoComplete="username"
-          required
-          value={username}
-          hint="Suggested from your name. Lowercase letters, numbers, dots, hyphens and underscores."
-          error={errors.fields['username']}
-          onChange={(event) => {
-            setUsernameEdited(true);
-            setUsername(event.target.value);
-          }}
-        />
+          <FormField
+            id="username"
+            label="Username"
+            autoComplete="username"
+            required
+            value={username}
+            hint="Suggested from your name. Lowercase letters, numbers, dots, hyphens and underscores."
+            error={errors.fields['username']}
+            onChange={(event) => {
+              setUsernameEdited(true);
+              setUsername(event.target.value);
+            }}
+          />
 
-        <FormField
-          id="collegeId"
-          label={role === 'STUDENT' ? 'Student ID' : 'Employee ID'}
-          required
-          value={collegeId}
-          error={errors.fields['collegeId']}
-          onChange={(event) => {
-            setCollegeId(event.target.value);
-          }}
-        />
+          <FormField
+            id="collegeId"
+            label={role === 'STUDENT' ? 'Student ID' : 'Employee ID'}
+            required
+            value={collegeId}
+            error={errors.fields['collegeId']}
+            onChange={(event) => {
+              setCollegeId(event.target.value);
+            }}
+          />
 
-        <FormField
-          id="department"
-          label="Department"
-          required
-          value={department}
-          error={errors.fields['department']}
-          onChange={(event) => {
-            setDepartment(event.target.value);
-          }}
-        />
+          <FormField
+            id="department"
+            label="Department"
+            required
+            value={department}
+            error={errors.fields['department']}
+            onChange={(event) => {
+              setDepartment(event.target.value);
+            }}
+          />
+        </div>
 
         {role === 'STUDENT' && (
           <FormField
@@ -204,13 +226,6 @@ export function RegisterPage() {
           Create account
         </SubmitButton>
       </form>
-
-      <p className="text-sm text-slate-600">
-        Already have an account?{' '}
-        <Link to="/login" className="underline hover:text-slate-900">
-          Sign in
-        </Link>
-      </p>
-    </div>
+    </AuthShell>
   );
 }

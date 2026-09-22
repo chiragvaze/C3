@@ -5,6 +5,8 @@ import { useFormErrors } from '../../features/auth/useFormErrors';
 import { FormField } from '../../components/ui/FormField';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
+import { AuthShell } from './AuthShell';
+import { buttonClass } from '../../components/ui/buttonStyles';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -41,45 +43,44 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div className="mx-auto max-w-md space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
+      <AuthShell
+        title="Reset your password"
+        footer={
+          <p>
+            <Link to="/forgot-password" className="text-accent hover:underline">
+              Request a new link
+            </Link>
+          </p>
+        }
+      >
         <Alert tone="error">
           This page needs a reset link. Open the link from your college email.
         </Alert>
-        <p className="text-sm text-slate-600">
-          <Link to="/forgot-password" className="underline hover:text-slate-900">
-            Request a new link
-          </Link>
-        </p>
-      </div>
+      </AuthShell>
     );
   }
 
   if (doneMessage) {
     return (
-      <div className="mx-auto max-w-md space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Password updated</h1>
-        <Alert tone="success">{doneMessage}</Alert>
-        <Link
-          to="/login"
-          className="inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Continue to sign in
-        </Link>
-      </div>
+      <AuthShell title="Password updated">
+        <div className="space-y-4">
+          <Alert tone="success">{doneMessage}</Alert>
+          <Link to="/login" className={buttonClass({ variant: 'primary', size: 'md' })}>
+            Continue to sign in
+          </Link>
+        </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
-        <p className="text-sm text-slate-600">Reset links expire and can be used only once.</p>
-      </header>
-
-      {errors.message && <Alert tone="error">{errors.message}</Alert>}
-
+    <AuthShell
+      title="Choose a new password"
+      description="Reset links expire and can be used only once."
+    >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors.message && <Alert tone="error">{errors.message}</Alert>}
+
         <FormField
           id="password"
           label="New password"
@@ -111,6 +112,6 @@ export function ResetPasswordPage() {
           Update password
         </SubmitButton>
       </form>
-    </div>
+    </AuthShell>
   );
 }

@@ -7,7 +7,16 @@ import type { ArticleStatus } from '../../features/articles/article.types';
 import { statusLabel, statusTone } from '../../features/articles/articleStatus';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Tabs } from '../../components/ui/Tabs';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { ListSkeleton } from '../../components/ui/Skeleton';
+import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import type { IconName } from '../../components/ui/Icon';
+import { Badge } from '../../components/ui/Badge';
 
 /**
  * Admin publishing dashboard (docs/DEVELOPMENT-PLAN.md Phase 7,
@@ -44,6 +53,8 @@ export function PublishingPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState<AdminArticle | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [unpublishing, setUnpublishing] = useState<AdminArticle | null>(null);
+  const [unpublishError, setUnpublishError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,6 +109,31 @@ export function PublishingPage() {
     [],
   );
 
+  /**
+   * Unpublishing takes an article off every public surface at once, so it
+   * confirms first and reports failure inside the dialog.
+   */
+  const handleUnpublish = useCallback(async () => {
+    const article = unpublishing;
+    if (!article) return;
+
+    setBusyId(article.id);
+    setUnpublishError(null);
+
+    try {
+      await publishingApi.unpublishArticle(article.id);
+      setUnpublishing(null);
+      setNotice(`“${article.title}” has been unpublished.`);
+      setReloadToken((token) => token + 1);
+    } catch (error) {
+      setUnpublishError(
+        error instanceof ApiRequestError ? error.message : 'Could not unpublish that article.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }, [unpublishing]);
+
   const handleSchedule = useCallback(
     async (isoInstant: string) => {
       if (!scheduling) return;
@@ -123,62 +159,59 @@ export function PublishingPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Publishing</h1>
-        <p className="text-sm text-slate-600">
-          Publish approved articles now or schedule them. Scheduled articles stay private until
-          their time arrives.
-        </p>
-      </header>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Administration"
+        title="Publishing"
+        description="Publish approved articles now or schedule them. Scheduled articles stay private until their time arrives."
+      />
 
-      <nav aria-label="Publishing sections" className="flex flex-wrap gap-2">
-        {TABS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={tab === option.id}
-            onClick={() => {
-              setTab(option.id);
-              setNotice(null);
-              setActionError(null);
-            }}
-            className={`rounded-full px-3 py-1 text-sm font-medium ring-1 ring-inset ${
-              tab === option.id
-                ? 'bg-slate-900 text-white ring-slate-900'
-                : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs
+        label="Publishing sections"
+        value={tab}
+        onChange={(value) => {
+          setTab(value);
+          setNotice(null);
+          setActionError(null);
+        }}
+        items={TABS.map((option) => ({ value: option.id, label: option.label }))}
+      />
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading articles…
-        </p>
-      )}
-
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-
-      {state.status === 'ready' && state.articles.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-          {emptyMessage(tab)}
+        <div aria-busy="true">
+          <span className="sr-only" role="status">
+            Loading articles…
+          </span>
+          <ListSkeleton rows={3} />
         </div>
       )}
 
+      {state.status === 'error' && (
+        <ErrorState
+          title="Could not load the queue"
+          message={state.message}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setReloadToken((token) => token + 1);
+          }}
+        />
+      )}
+
+      {state.status === 'ready' && state.articles.length === 0 && (
+        <EmptyState icon={emptyIcon(tab)} title={emptyTitle(tab)} description={emptyMessage(tab)} />
+      )}
+
       {state.status === 'ready' && state.articles.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {state.articles.map((article) => (
             <li key={article.id} className="space-y-3 px-4 py-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="truncate font-medium text-slate-900">{article.title}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="truncate font-medium text-ink">{article.title}</p>
+                  <p className="text-xs text-muted">
                     {article.author
                       ? `${article.author.fullName} (@${article.author.username})`
                       : 'Unknown author'}
@@ -189,21 +222,21 @@ export function PublishingPage() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <StatusPill tone={statusTone(article.status)}>
-                    {statusLabel(article.status)}
-                  </StatusPill>
-                  {article.featured.isFeatured && <StatusPill tone="positive">Featured</StatusPill>}
+                  <Badge tone={statusTone(article.status)}>{statusLabel(article.status)}</Badge>
+                  {article.featured.isFeatured && <Badge tone="positive">Featured</Badge>}
                   {article.featured.nominationStatus === 'PENDING' && (
-                    <StatusPill tone="neutral">Nominated</StatusPill>
+                    <Badge tone="neutral">Nominated</Badge>
                   )}
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 {(article.status === 'APPROVED' || article.status === 'SCHEDULED') && (
-                  <button
-                    type="button"
-                    disabled={busyId === article.id}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="send"
+                    pending={busyId === article.id}
                     onClick={() =>
                       void runAction(
                         article.id,
@@ -211,30 +244,31 @@ export function PublishingPage() {
                         `“${article.title}” is now published.`,
                       )
                     }
-                    className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
                   >
-                    {busyId === article.id ? 'Working…' : 'Publish now'}
-                  </button>
+                    Publish now
+                  </Button>
                 )}
 
                 {(article.status === 'APPROVED' || article.status === 'SCHEDULED') && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="calendar"
                     disabled={busyId === article.id}
                     onClick={() => {
                       setScheduleError(null);
                       setScheduling(article);
                     }}
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     {article.status === 'SCHEDULED' ? 'Reschedule' : 'Schedule'}
-                  </button>
+                  </Button>
                 )}
 
                 {article.status === 'SCHEDULED' && (
-                  <button
-                    type="button"
-                    disabled={busyId === article.id}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    pending={busyId === article.id}
                     onClick={() =>
                       void runAction(
                         article.id,
@@ -242,43 +276,40 @@ export function PublishingPage() {
                         `Scheduled publication cancelled for “${article.title}”.`,
                       )
                     }
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     Cancel schedule
-                  </button>
+                  </Button>
                 )}
 
                 {article.status === 'PUBLISHED' && (
                   <>
                     <Link
                       to={`/articles/${encodeURIComponent(article.slug)}`}
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                      className={buttonClass({ variant: 'ghost', size: 'sm' })}
                     >
                       View
                     </Link>
-                    <button
-                      type="button"
-                      disabled={busyId === article.id}
-                      onClick={() =>
-                        void runAction(
-                          article.id,
-                          () => publishingApi.unpublishArticle(article.id),
-                          `“${article.title}” has been unpublished.`,
-                        )
-                      }
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon="eyeOff"
+                      onClick={() => {
+                        setUnpublishError(null);
+                        setUnpublishing(article);
+                      }}
                     >
                       Unpublish
-                    </button>
+                    </Button>
                   </>
                 )}
 
                 {/* The administrator's half of the featured workflow
                     (docs/PRD.md §21). */}
                 {article.featured.isFeatured ? (
-                  <button
-                    type="button"
-                    disabled={busyId === article.id}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    pending={busyId === article.id}
                     onClick={() =>
                       void runAction(
                         article.id,
@@ -286,14 +317,15 @@ export function PublishingPage() {
                         `“${article.title}” is no longer featured.`,
                       )
                     }
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     Unfeature
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={busyId === article.id}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="star"
+                    pending={busyId === article.id}
                     onClick={() =>
                       void runAction(
                         article.id,
@@ -301,12 +333,11 @@ export function PublishingPage() {
                         `“${article.title}” is now featured.`,
                       )
                     }
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     {article.featured.nominationStatus === 'PENDING'
                       ? 'Approve feature'
                       : 'Feature'}
-                  </button>
+                  </Button>
                 )}
               </div>
             </li>
@@ -328,6 +359,29 @@ export function PublishingPage() {
           }}
         />
       )}
+
+      {unpublishing && (
+        <ConfirmDialog
+          title="Unpublish this article?"
+          description={unpublishing.title}
+          detail={
+            <p>
+              It leaves Explore, Trending, Featured and every feed immediately. Its record, slug and
+              original publication date stay in the archive, and republishing is not part of the
+              workflow.
+            </p>
+          }
+          confirmLabel="Unpublish"
+          tone="danger"
+          pending={busyId === unpublishing.id}
+          error={unpublishError}
+          onConfirm={() => void handleUnpublish()}
+          onCancel={() => {
+            setUnpublishing(null);
+            setUnpublishError(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -337,7 +391,7 @@ function PublicationMeta({ article }: { article: AdminArticle }) {
 
   if (article.status === 'SCHEDULED' && scheduledAt) {
     return (
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted">
         Goes live <time dateTime={scheduledAt}>{new Date(scheduledAt).toLocaleString()}</time>
       </p>
     );
@@ -345,7 +399,7 @@ function PublicationMeta({ article }: { article: AdminArticle }) {
 
   if (article.status === 'PUBLISHED' && publishedAt) {
     return (
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted">
         Published <time dateTime={publishedAt}>{new Date(publishedAt).toLocaleString()}</time>
       </p>
     );
@@ -353,7 +407,7 @@ function PublicationMeta({ article }: { article: AdminArticle }) {
 
   if (article.status === 'UNPUBLISHED' && unpublishedAt) {
     return (
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted">
         Unpublished <time dateTime={unpublishedAt}>{new Date(unpublishedAt).toLocaleString()}</time>
       </p>
     );
@@ -362,15 +416,41 @@ function PublicationMeta({ article }: { article: AdminArticle }) {
   return null;
 }
 
+function emptyTitle(tab: Tab): string {
+  switch (tab) {
+    case 'approved':
+      return 'Nothing waiting to publish';
+    case 'scheduled':
+      return 'Nothing scheduled';
+    case 'published':
+      return 'Nothing published yet';
+    case 'nominations':
+      return 'No featured nominations';
+  }
+}
+
 function emptyMessage(tab: Tab): string {
   switch (tab) {
     case 'approved':
-      return 'No approved articles are waiting to be published.';
+      return 'Approved articles land here for an administrator to publish now or schedule.';
     case 'scheduled':
-      return 'Nothing is scheduled for publication.';
+      return 'Scheduled articles stay private until their time arrives, then publish automatically.';
     case 'published':
-      return 'No articles have been published yet.';
+      return 'Once an article is published it appears here, and on every public surface.';
     case 'nominations':
-      return 'No reviewer has nominated an article for Featured.';
+      return 'Reviewers nominate articles for Featured; an administrator makes the final call.';
+  }
+}
+
+function emptyIcon(tab: Tab): IconName {
+  switch (tab) {
+    case 'approved':
+      return 'send';
+    case 'scheduled':
+      return 'calendar';
+    case 'published':
+      return 'bookOpen';
+    case 'nominations':
+      return 'star';
   }
 }

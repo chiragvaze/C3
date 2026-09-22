@@ -1,49 +1,169 @@
-import type { InputHTMLAttributes } from 'react';
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
+import { controlClass } from './buttonStyles';
 
-interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+/**
+ * Form controls (docs/UI-UX.md §13).
+ *
+ * Every control here is labelled, describes its own error through
+ * `aria-describedby`, and marks invalidity with `aria-invalid` — a placeholder
+ * is never used as a label. Input, textarea and select share one shell so
+ * heights, borders and focus rings match across every form in the product.
+ */
+
+interface FieldShellProps {
   id: string;
   label: string;
   error?: string | undefined;
-  hint?: string | undefined;
+  hint?: ReactNode;
+  /** Shown beside the label for genuinely optional inputs. */
+  optional?: boolean;
+  children: (describedBy: string | undefined, hasError: boolean) => ReactNode;
 }
 
-/**
- * Labelled input with inline validation messaging (docs/UI-UX.md §13).
- *
- * The label is always visible and tied to the control, and the error is linked
- * via `aria-describedby` so assistive tech announces it.
- */
-export function FormField({ id, label, error, hint, ...inputProps }: FormFieldProps) {
+function FieldShell({ id, label, error, hint, optional = false, children }: FieldShellProps) {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ');
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-800">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
+          {label}
+        </label>
+        {optional && <span className="text-xs text-faint">Optional</span>}
+      </div>
 
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        className={`w-full rounded-md border px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:bg-slate-50 ${
-          error ? 'border-rose-400' : 'border-slate-300'
-        }`}
-        {...inputProps}
-      />
+      {children(describedBy || undefined, Boolean(error))}
 
       {hint && (
-        <p id={hintId} className="text-xs text-slate-500">
+        <p id={hintId} className="text-xs text-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} className="text-xs text-rose-700">
+        <p id={errorId} className="flex items-start gap-1 text-xs font-medium text-danger">
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  id: string;
+  label: string;
+  error?: string | undefined;
+  hint?: ReactNode;
+  optional?: boolean;
+}
+
+export function FormField({ id, label, error, hint, optional, ...inputProps }: FormFieldProps) {
+  return (
+    <FieldShell id={id} label={label} error={error} hint={hint} optional={optional ?? false}>
+      {(describedBy, hasError) => (
+        <input
+          id={id}
+          aria-invalid={hasError || undefined}
+          aria-describedby={describedBy}
+          className={controlClass(hasError, 'h-10')}
+          {...inputProps}
+        />
+      )}
+    </FieldShell>
+  );
+}
+
+interface TextareaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  id: string;
+  label: string;
+  error?: string | undefined;
+  hint?: ReactNode;
+  optional?: boolean;
+}
+
+export function TextareaField({
+  id,
+  label,
+  error,
+  hint,
+  optional,
+  rows = 4,
+  ...textareaProps
+}: TextareaFieldProps) {
+  return (
+    <FieldShell id={id} label={label} error={error} hint={hint} optional={optional ?? false}>
+      {(describedBy, hasError) => (
+        <textarea
+          id={id}
+          rows={rows}
+          aria-invalid={hasError || undefined}
+          aria-describedby={describedBy}
+          className={controlClass(hasError, 'py-2 leading-relaxed')}
+          {...textareaProps}
+        />
+      )}
+    </FieldShell>
+  );
+}
+
+interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  id: string;
+  label: string;
+  error?: string | undefined;
+  hint?: ReactNode;
+  optional?: boolean;
+  children: ReactNode;
+}
+
+export function SelectField({
+  id,
+  label,
+  error,
+  hint,
+  optional,
+  children,
+  ...selectProps
+}: SelectFieldProps) {
+  return (
+    <FieldShell id={id} label={label} error={error} hint={hint} optional={optional ?? false}>
+      {(describedBy, hasError) => (
+        <select
+          id={id}
+          aria-invalid={hasError || undefined}
+          aria-describedby={describedBy}
+          className={controlClass(hasError, 'h-10 pr-8')}
+          {...selectProps}
+        >
+          {children}
+        </select>
+      )}
+    </FieldShell>
+  );
+}
+
+interface CheckboxFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  id: string;
+  label: ReactNode;
+}
+
+export function CheckboxField({ id, label, className = '', ...inputProps }: CheckboxFieldProps) {
+  return (
+    <div className={`flex items-center gap-2.5 ${className}`}>
+      <input
+        id={id}
+        type="checkbox"
+        className="h-4 w-4 rounded border-line-strong accent-[var(--ccc-brand)]"
+        {...inputProps}
+      />
+      <label htmlFor={id} className="text-sm text-ink">
+        {label}
+      </label>
     </div>
   );
 }

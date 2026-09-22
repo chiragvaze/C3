@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as engagementApi from './engagement.api';
 import { ApiRequestError } from '../../services/apiClient';
+import { EngagementToggle } from './EngagementToggle';
 
 /**
  * Repost / un-repost an article (docs/PRD.md §23.2).
@@ -54,21 +55,15 @@ export function RepostButton({
   }
 
   return (
-    <button
-      type="button"
-      aria-pressed={reposted === null ? undefined : active}
-      aria-label={active ? 'Remove your repost' : 'Repost this article'}
-      disabled={pending}
+    <EngagementToggle
+      active={active}
+      pressed={reposted}
+      pending={pending}
+      icon="repost"
+      label={active ? 'Reposted' : 'Repost'}
+      ariaLabel={active ? 'Remove your repost' : 'Repost this article'}
+      count={count}
       onClick={() => void handleClick()}
-      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${
-        active
-          ? 'border-slate-900 bg-slate-900 text-white'
-          : 'border-slate-300 text-slate-700 hover:bg-slate-50'
-      }`}
-    >
-      <span aria-hidden="true">⇄</span>
-      <span>{active ? 'Reposted' : 'Repost'}</span>
-      <span className="tabular-nums">{count}</span>
-    </button>
+    />
   );
 }

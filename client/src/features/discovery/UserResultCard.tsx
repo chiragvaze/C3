@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { Avatar } from '../../components/ui/Avatar';
+import { Badge } from '../../components/ui/Badge';
 import type { UserSearchResult } from './discovery.types';
 
 /** A person found by `GET /api/users/search` — never shows an email. */
@@ -7,21 +8,16 @@ export function UserResultCard({ user }: { user: UserSearchResult }) {
   return (
     <Link
       to={`/u/${encodeURIComponent(user.username)}`}
-      className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2 hover:bg-slate-50"
+      className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 transition-colors hover:border-line-strong hover:bg-subtle/60"
     >
-      {user.profilePhoto ? (
-        <img src={user.profilePhoto} alt="" className="h-9 w-9 rounded-full object-cover" />
-      ) : (
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-sm font-medium text-slate-600">
-          {user.fullName.charAt(0).toUpperCase()}
-        </span>
-      )}
+      <Avatar name={user.fullName} src={user.profilePhoto} size="md" />
+
       <span className="min-w-0">
         <span className="flex items-center gap-2">
-          <span className="truncate font-medium text-slate-900">{user.fullName}</span>
-          {user.isFormerMember && <StatusPill tone="neutral">Former member</StatusPill>}
+          <span className="truncate text-sm font-medium text-ink">{user.fullName}</span>
+          {user.isFormerMember && <Badge tone="neutral">Former member</Badge>}
         </span>
-        <span className="block truncate text-sm text-slate-500">@{user.username}</span>
+        <span className="block truncate text-xs text-muted">@{user.username}</span>
       </span>
     </Link>
   );

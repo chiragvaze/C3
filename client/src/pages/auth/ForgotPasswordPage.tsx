@@ -5,6 +5,7 @@ import { useFormErrors } from '../../features/auth/useFormErrors';
 import { FormField } from '../../components/ui/FormField';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
+import { AuthShell } from './AuthShell';
 
 export function ForgotPasswordPage() {
   const { errors, capture, clear } = useFormErrors();
@@ -29,30 +30,36 @@ export function ForgotPasswordPage() {
 
   if (sentMessage) {
     return (
-      <div className="mx-auto max-w-md space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+      <AuthShell
+        title="Check your email"
+        description="If that address belongs to an account, a reset link is on its way."
+        footer={
+          <p>
+            <Link to="/login" className="text-accent hover:underline">
+              Back to sign in
+            </Link>
+          </p>
+        }
+      >
         <Alert tone="success">{sentMessage}</Alert>
-        <p className="text-sm text-slate-600">
-          <Link to="/login" className="underline hover:text-slate-900">
-            Back to sign in
-          </Link>
-        </p>
-      </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
-        <p className="text-sm text-slate-600">
-          Enter your college email and we will send you a reset link.
+    <AuthShell
+      title="Reset your password"
+      description="Enter your college email and we will send you a reset link."
+      footer={
+        <p>
+          <Link to="/login" className="text-accent hover:underline">
+            Back to sign in
+          </Link>
         </p>
-      </header>
-
-      {errors.message && <Alert tone="error">{errors.message}</Alert>}
-
+      }
+    >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors.message && <Alert tone="error">{errors.message}</Alert>}
         <FormField
           id="email"
           label="College email"
@@ -70,12 +77,6 @@ export function ForgotPasswordPage() {
           Send reset link
         </SubmitButton>
       </form>
-
-      <p className="text-sm text-slate-600">
-        <Link to="/login" className="underline hover:text-slate-900">
-          Back to sign in
-        </Link>
-      </p>
-    </div>
+    </AuthShell>
   );
 }

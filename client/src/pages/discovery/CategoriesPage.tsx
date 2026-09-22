@@ -6,7 +6,12 @@ import { FollowCategoryButton } from '../../features/categories/FollowCategoryBu
 import { useAuth } from '../../features/auth/useAuth';
 import type { Category } from '../../features/articles/article.types';
 import { ApiRequestError } from '../../services/apiClient';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { Alert } from '../../components/ui/Alert';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { Icon } from '../../components/ui/Icon';
 
 /** Categories grid, with follow buttons (docs/UI-UX.md §2, docs/API.md §10). */
 
@@ -21,6 +26,7 @@ export function CategoriesPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [followed, setFollowed] = useState<Set<string> | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,7 +48,7 @@ export function CategoriesPage() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [reloadToken]);
 
   useEffect(() => {
     // Nothing to fetch until a session is confirmed; the render below treats
@@ -66,38 +72,77 @@ export function CategoriesPage() {
     };
   }, [authStatus]);
 
+  const followedCount = followed?.size ?? 0;
+
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Categories</h1>
-        <p className="text-sm text-slate-600">
-          Follow the categories you care about to personalize your feed.
-        </p>
-      </header>
+    <div className="space-y-8">
+      <PageHeader
+        title="Categories"
+        description="Follow the categories you care about and their newest articles collect in your feed."
+        {...(authStatus === 'authenticated' && followedCount > 0
+          ? {
+              actions: (
+                <Link
+                  to="/feed"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+                >
+                  Following {followedCount}
+                  <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                </Link>
+              ),
+            }
+          : {})}
+      />
 
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading categories…
-        </p>
+        <div aria-busy="true" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <span className="sr-only">Loading categories…</span>
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-[4.5rem] rounded-xl" />
+          ))}
+        </div>
       )}
 
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
+      {state.status === 'error' && (
+        <ErrorState
+          title="Could not load categories"
+          message={state.message}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setReloadToken((token) => token + 1);
+          }}
+        />
+      )}
 
-      {state.status === 'ready' && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {state.status === 'ready' && state.categories.length === 0 && (
+        <EmptyState
+          icon="layers"
+          title="No categories yet"
+          description="Categories are set up by the committee. Once they exist, they appear here to follow and browse."
+        />
+      )}
+
+      {state.status === 'ready' && state.categories.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {state.categories.map((category) => (
-            <div
+            <li
               key={category.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-4"
+              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong"
             >
-              <Link
-                to={`/categories/${encodeURIComponent(category.slug)}`}
-                className="min-w-0 flex-1 font-medium text-slate-900 hover:underline"
-              >
-                {category.name}
-              </Link>
+              <div className="min-w-0">
+                <Link
+                  to={`/categories/${encodeURIComponent(category.slug)}`}
+                  className="block truncate font-medium text-ink transition-colors hover:text-accent"
+                >
+                  {category.name}
+                </Link>
+                {category.description && (
+                  <p className="mt-0.5 line-clamp-1 text-xs text-muted">{category.description}</p>
+                )}
+              </div>
+
               <FollowCategoryButton
                 categoryId={category.id}
                 following={
@@ -116,9 +161,9 @@ export function CategoriesPage() {
                   });
                 }}
               />
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

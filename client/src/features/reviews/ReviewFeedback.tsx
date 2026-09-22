@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as reviewApi from './review.api';
 import type { Review } from './review.types';
 import { ApiRequestError } from '../../services/apiClient';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { Badge } from '../../components/ui/Badge';
 
 type LoadState =
   { status: 'loading' } | { status: 'ready'; reviews: Review[] } | { status: 'hidden' };
@@ -62,36 +62,39 @@ export function ReviewFeedback({
       </h2>
 
       {state.reviews.map((review) => (
-        <article key={review.id} className="space-y-3 rounded-lg border border-slate-200 p-4">
+        <article
+          key={review.id}
+          className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card"
+        >
           <div className="flex flex-wrap items-center gap-3">
-            <StatusPill tone={review.decision === 'APPROVE' ? 'positive' : 'negative'}>
+            <Badge tone={review.decision === 'APPROVE' ? 'positive' : 'negative'}>
               {review.decision.replace(/_/g, ' ').toLowerCase()}
-            </StatusPill>
-            <StatusPill tone="neutral">Version {review.articleVersionNumber}</StatusPill>
-            <span className="text-xs text-slate-500">
+            </Badge>
+            <Badge tone="neutral">Version {review.articleVersionNumber}</Badge>
+            <span className="text-xs text-muted">
               {review.reviewer ? review.reviewer.fullName : 'A reviewer'} ·{' '}
               {new Date(review.createdAt).toLocaleString()}
             </span>
           </div>
 
           {review.overallFeedback && (
-            <p className="whitespace-pre-line text-sm text-slate-800">{review.overallFeedback}</p>
+            <p className="whitespace-pre-line text-sm text-ink">{review.overallFeedback}</p>
           )}
 
           {review.inlineComments.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-slate-700">
+              <h3 className="text-xs font-semibold text-ink">
                 Inline comments on version {review.articleVersionNumber}
               </h3>
               <ul className="space-y-2">
                 {review.inlineComments.map((comment, index) => (
                   <li
                     key={`${review.id}-${String(index)}`}
-                    className="rounded-md bg-slate-50 p-2 text-xs"
+                    className="rounded-lg bg-subtle p-2 text-xs"
                   >
-                    <p className="font-medium text-slate-700">{comment.errorType.toLowerCase()}</p>
-                    <p className="text-slate-500">“{comment.selectedText}”</p>
-                    <p className="mt-1 text-slate-800">{comment.comment}</p>
+                    <p className="font-medium text-ink">{comment.errorType.toLowerCase()}</p>
+                    <p className="text-muted">“{comment.selectedText}”</p>
+                    <p className="mt-1 text-ink">{comment.comment}</p>
                   </li>
                 ))}
               </ul>

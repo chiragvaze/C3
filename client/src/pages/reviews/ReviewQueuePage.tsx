@@ -5,7 +5,15 @@ import * as publishingApi from '../../features/publishing/publishing.api';
 import type { ClaimedArticle, Review, ReviewQueueItem } from '../../features/reviews/review.types';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Tabs } from '../../components/ui/Tabs';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { ListSkeleton } from '../../components/ui/Skeleton';
+import type { IconName } from '../../components/ui/Icon';
+import { Badge } from '../../components/ui/Badge';
 import { minutesRemaining, useNow } from '../../features/reviews/useNow';
 import { FeaturedNominations } from '../../features/reviews/FeaturedNominations';
 
@@ -134,58 +142,51 @@ export function ReviewQueuePage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Review dashboard</h1>
-        <p className="text-sm text-slate-600">
-          Claim an article to review it. Claims expire, returning the article to the queue.
-        </p>
-      </header>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Reviewing"
+        title="Review dashboard"
+        description="Claim an article to review it. Claims expire, returning the article to the queue."
+      />
 
-      <nav aria-label="Review sections" className="flex flex-wrap gap-2">
-        {tabs.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={tab === option.id}
-            onClick={() => {
-              setTab(option.id);
-            }}
-            className={`rounded-full px-3 py-1 text-sm font-medium ring-1 ring-inset ${
-              tab === option.id
-                ? 'bg-slate-900 text-white ring-slate-900'
-                : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs
+        label="Review sections"
+        value={tab}
+        onChange={setTab}
+        items={tabs.map((option) => ({ value: option.id, label: option.label }))}
+      />
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading the review queue…
-        </p>
+        <div aria-busy="true">
+          <span className="sr-only" role="status">
+            Loading the review queue…
+          </span>
+          <ListSkeleton rows={3} />
+        </div>
       )}
 
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
+      {state.status === 'error' && (
+        <ErrorState title="Could not load the review queue" message={state.message} />
+      )}
 
       {state.status === 'ready' && tab === 'available' && (
         <QueueList
           items={state.data.available}
-          emptyMessage="No articles are waiting for review."
+          emptyIcon="inbox"
+          emptyTitle="Nothing waiting for review"
+          emptyMessage="Submitted articles arrive here. Claiming one locks it to you until you decide or the lock expires."
           renderAction={(item) => (
-            <button
-              type="button"
-              disabled={busyId === item.articleId}
+            <Button
+              variant="primary"
+              size="sm"
+              pending={busyId === item.articleId}
               onClick={() => void handleClaim(item.articleId)}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
             >
-              {busyId === item.articleId ? 'Claiming…' : 'Claim'}
-            </button>
+              Claim
+            </Button>
           )}
         />
       )}
@@ -193,24 +194,26 @@ export function ReviewQueuePage() {
       {state.status === 'ready' && tab === 'current' && (
         <QueueList
           items={state.data.current}
-          emptyMessage="You are not reviewing anything right now."
+          emptyIcon="clock"
+          emptyTitle="Nothing claimed"
+          emptyMessage="Claim an article from Available and it appears here with its deadline."
           renderMeta={(item) => <Deadline expiresAt={(item as ClaimedArticle).lockExpiresAt} />}
           renderAction={(item) => (
             <div className="flex gap-2">
               <Link
                 to={`/reviews/${item.articleId}`}
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
+                className={buttonClass({ variant: 'primary', size: 'sm' })}
               >
                 Review
               </Link>
-              <button
-                type="button"
-                disabled={busyId === item.articleId}
+              <Button
+                variant="secondary"
+                size="sm"
+                pending={busyId === item.articleId}
                 onClick={() => void handleRelease(item.articleId)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
               >
-                {busyId === item.articleId ? 'Releasing…' : 'Release'}
-              </button>
+                Release
+              </Button>
             </div>
           )}
         />
@@ -231,30 +234,38 @@ export function ReviewQueuePage() {
 
 function QueueList({
   items,
+  emptyIcon,
+  emptyTitle,
   emptyMessage,
   renderAction,
   renderMeta,
 }: {
   items: ReviewQueueItem[];
+  emptyIcon: IconName;
+  emptyTitle: string;
   emptyMessage: string;
   renderAction: (item: ReviewQueueItem) => React.ReactNode;
   renderMeta?: (item: ReviewQueueItem) => React.ReactNode;
 }) {
   if (items.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-        {emptyMessage}
-      </div>
-    );
+    return <EmptyState icon={emptyIcon} title={emptyTitle} description={emptyMessage} />;
   }
 
   return (
-    <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
       {items.map((item) => (
-        <li key={item.articleId} className="flex flex-wrap items-center gap-4 px-4 py-3">
+        <li
+          key={item.articleId}
+          className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4"
+        >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium text-slate-900">{item.title}</p>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate font-medium text-ink">{item.title}</p>
+              <Badge tone="neutral">{item.status.replace(/_/g, ' ').toLowerCase()}</Badge>
+              {item.lockExpiredAt && <Badge tone="negative">Lock expired</Badge>}
+            </div>
+
+            <p className="mt-1 text-xs text-muted">
               {item.author
                 ? `${item.author.fullName} (@${item.author.username})`
                 : 'Unknown author'}
@@ -266,10 +277,7 @@ function QueueList({
             {renderMeta?.(item)}
           </div>
 
-          <StatusPill tone="neutral">{item.status.replace(/_/g, ' ').toLowerCase()}</StatusPill>
-          {item.lockExpiredAt && <StatusPill tone="negative">Lock expired</StatusPill>}
-
-          {renderAction(item)}
+          <div className="shrink-0">{renderAction(item)}</div>
         </li>
       ))}
     </ul>
@@ -281,7 +289,7 @@ function Deadline({ expiresAt }: { expiresAt: string }) {
   const minutes = minutesRemaining(expiresAt, now);
 
   return (
-    <p className="mt-0.5 text-xs text-slate-600">
+    <p className="mt-0.5 text-xs text-muted">
       {minutes > 0 ? `Lock expires in ${String(minutes)} min` : 'Lock has expired'}
     </p>
   );
@@ -298,21 +306,23 @@ function CompletedList({
 }) {
   if (reviews.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-        You have not completed any reviews yet.
-      </div>
+      <EmptyState
+        icon="check"
+        title="No completed reviews yet"
+        description="Decisions you submit — approve, request changes or reject — are listed here with the feedback you left."
+      />
     );
   }
 
   return (
-    <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
       {reviews.map((review) => (
-        <li key={review.id} className="space-y-1 px-4 py-3">
+        <li key={review.id} className="space-y-1.5 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <StatusPill tone={review.decision === 'APPROVE' ? 'positive' : 'negative'}>
+            <Badge tone={review.decision === 'APPROVE' ? 'positive' : 'negative'}>
               {review.decision.replace(/_/g, ' ').toLowerCase()}
-            </StatusPill>
-            <span className="text-xs text-slate-500">
+            </Badge>
+            <span className="text-xs text-muted">
               {new Date(review.createdAt).toLocaleString()} · {review.inlineComments.length} inline
               comment
               {review.inlineComments.length === 1 ? '' : 's'}
@@ -321,21 +331,22 @@ function CompletedList({
             {/* Only an approved article can be put forward
                 (docs/PRD.md §21). The server checks this again. */}
             {review.decision === 'APPROVE' && (
-              <button
-                type="button"
-                disabled={busyId === review.articleId}
-                onClick={() => {
-                  onNominate(review.articleId);
-                }}
-                className="ml-auto rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-              >
-                {busyId === review.articleId ? 'Nominating…' : 'Nominate for Featured'}
-              </button>
+              <span className="ml-auto">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="star"
+                  pending={busyId === review.articleId}
+                  onClick={() => {
+                    onNominate(review.articleId);
+                  }}
+                >
+                  Nominate for Featured
+                </Button>
+              </span>
             )}
           </div>
-          {review.overallFeedback && (
-            <p className="text-sm text-slate-700">{review.overallFeedback}</p>
-          )}
+          {review.overallFeedback && <p className="text-sm text-ink">{review.overallFeedback}</p>}
         </li>
       ))}
     </ul>

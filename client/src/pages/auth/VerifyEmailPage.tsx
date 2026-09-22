@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import * as authApi from '../../features/auth/auth.api';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
+import { AuthShell } from './AuthShell';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { Spinner } from '../../components/ui/Spinner';
 
 type VerifyState =
   | { status: 'idle' }
@@ -56,47 +59,45 @@ export function VerifyEmailPage() {
   }, [token]);
 
   return (
-    <div className="mx-auto max-w-md space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Email verification</h1>
+    <AuthShell title="Email verification">
+      <div className="space-y-4">
+        {state.status === 'idle' && (
+          <Alert tone="error">
+            This page needs a verification link. Open the link from your college email.
+          </Alert>
+        )}
 
-      {state.status === 'idle' && (
-        <Alert tone="error">
-          This page needs a verification link. Open the link from your college email.
-        </Alert>
-      )}
-
-      {state.status === 'verifying' && (
-        <p className="text-sm text-slate-600" role="status">
-          Verifying your email address…
-        </p>
-      )}
-
-      {state.status === 'verified' && (
-        <>
-          <Alert tone="success">{state.message}</Alert>
-          {state.canLogIn && (
-            <Link
-              to="/login"
-              className="inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Continue to sign in
-            </Link>
-          )}
-        </>
-      )}
-
-      {state.status === 'failed' && (
-        <>
-          <Alert tone="error">{state.message}</Alert>
-          <p className="text-sm text-slate-600">
-            Verification links expire and can only be used once.{' '}
-            <Link to="/register" className="underline hover:text-slate-900">
-              Register again
-            </Link>{' '}
-            if you need a new one.
+        {state.status === 'verifying' && (
+          <p className="flex items-center gap-2 text-sm text-muted" role="status">
+            <Spinner className="h-4 w-4" />
+            Verifying your email address…
           </p>
-        </>
-      )}
-    </div>
+        )}
+
+        {state.status === 'verified' && (
+          <>
+            <Alert tone="success">{state.message}</Alert>
+            {state.canLogIn && (
+              <Link to="/login" className={buttonClass({ variant: 'primary', size: 'md' })}>
+                Continue to sign in
+              </Link>
+            )}
+          </>
+        )}
+
+        {state.status === 'failed' && (
+          <>
+            <Alert tone="error">{state.message}</Alert>
+            <p className="text-sm text-muted">
+              Verification links expire and can only be used once.{' '}
+              <Link to="/register" className="text-accent hover:underline">
+                Register again
+              </Link>{' '}
+              if you need a new one.
+            </p>
+          </>
+        )}
+      </div>
+    </AuthShell>
   );
 }

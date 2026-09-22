@@ -19,7 +19,7 @@ import {
   submitLabel,
 } from '../../features/articles/articleStatus';
 import * as reviewApi from '../../features/reviews/review.api';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { Badge } from '../../components/ui/Badge';
 import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
 import { VersionComparison } from '../../features/articles/VersionComparison';
 import { ArticleEditor } from '../../features/articles/editor/ArticleEditor';
@@ -28,7 +28,13 @@ import { describeSaveState, useAutosave } from '../../features/articles/useAutos
 import { useFormErrors } from '../../features/auth/useFormErrors';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
-import { FormField } from '../../components/ui/FormField';
+import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { Card } from '../../components/ui/Card';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Icon } from '../../components/ui/Icon';
+import { SelectField } from '../../components/ui/FormField';
+import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
 
 type LoadState =
   | { status: 'loading' }
@@ -339,19 +345,32 @@ export function WriteArticlePage() {
 
   if (load.status === 'loading') {
     return (
-      <p className="text-sm text-slate-500" role="status">
-        Opening the editor…
-      </p>
+      <div className="mx-auto max-w-3xl space-y-6" aria-busy="true">
+        <span className="sr-only" role="status">
+          Opening the editor…
+        </span>
+        <Skeleton className="h-9 w-2/3" />
+        <Skeleton className="h-10 w-full" />
+        <Card padding="lg" className="space-y-4">
+          <SkeletonText lines={4} />
+          <SkeletonText lines={3} />
+        </Card>
+      </div>
     );
   }
 
   if (load.status === 'error') {
     return (
-      <div className="space-y-4">
-        <Alert tone="error">{load.message}</Alert>
-        <Link to="/dashboard/articles" className="text-sm underline hover:text-slate-900">
-          Back to my articles
-        </Link>
+      <div className="mx-auto max-w-2xl space-y-4">
+        <ErrorState title="Could not open the editor" message={load.message} />
+        <div className="text-center">
+          <Link
+            to="/dashboard/articles"
+            className={buttonClass({ variant: 'secondary', size: 'sm' })}
+          >
+            Back to my articles
+          </Link>
+        </div>
       </div>
     );
   }
@@ -360,107 +379,132 @@ export function WriteArticlePage() {
   const isDraft = status === 'DRAFT';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard/articles" className="text-sm text-slate-600 hover:text-slate-900">
-            ← Back
-          </Link>
-          <StatusPill tone={statusTone(status)}>{statusLabel(status)}</StatusPill>
-          {versionNumber > 0 && <StatusPill tone="neutral">Version {versionNumber}</StatusPill>}
-        </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      {/* The action bar follows the author down a long draft, so Save and
+          Submit are never a scroll away (docs/UI-UX.md §7). */}
+      <div className="sticky top-16 z-30 -mx-4 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              to="/dashboard/articles"
+              aria-label="Back to my articles"
+              className={buttonClass({ variant: 'ghost', size: 'sm', iconOnly: true })}
+            >
+              <Icon name="chevronLeft" className="h-4 w-4" />
+            </Link>
+            <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>
+            {versionNumber > 0 && <Badge tone="neutral">Version {versionNumber}</Badge>}
+            <span
+              role="status"
+              aria-live="polite"
+              className={`hidden text-xs sm:inline ${
+                saveState.status === 'error' ? 'text-danger' : 'text-faint'
+              }`}
+            >
+              {editable ? saveLabel : ''}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-3">
-          <span
-            role="status"
-            aria-live="polite"
-            className={`text-sm ${saveState.status === 'error' ? 'text-rose-700' : 'text-slate-500'}`}
-          >
-            {editable ? saveLabel : ''}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => {
-              setPreviewing((value) => {
-                if (!value) setPreviewContent(contentRef.current);
-                return !value;
-              });
-            }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            {previewing ? 'Back to editing' : 'Preview'}
-          </button>
-
-          {!isDraft && articleIdRef.current !== null && (
-            <button
-              type="button"
-              aria-pressed={comparing}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={previewing ? 'edit' : 'eye'}
               onClick={() => {
-                setComparing((value) => !value);
+                setPreviewing((value) => {
+                  if (!value) setPreviewContent(contentRef.current);
+                  return !value;
+                });
               }}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              {comparing ? 'Hide comparison' : 'Compare versions'}
-            </button>
-          )}
+              {previewing ? 'Back to editing' : 'Preview'}
+            </Button>
 
-          {editable && (
-            <button
-              type="button"
-              onClick={() => void handleManualSave()}
-              disabled={saveState.status === 'saving'}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              Save Draft
-            </button>
-          )}
+            {!isDraft && articleIdRef.current !== null && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={comparing}
+                onClick={() => {
+                  setComparing((value) => !value);
+                }}
+              >
+                {comparing ? 'Hide comparison' : 'Compare versions'}
+              </Button>
+            )}
 
-          {canStartRevision(status, hasOpenRevision) && (
-            <button
-              type="button"
-              onClick={() => void handleStartRevision()}
-              disabled={workflowPending || articleIdRef.current === null}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {workflowPending ? 'Starting…' : 'Start a revision'}
-            </button>
-          )}
+            {editable && (
+              <Button
+                variant="secondary"
+                size="sm"
+                pending={saveState.status === 'saving'}
+                onClick={() => void handleManualSave()}
+              >
+                Save draft
+              </Button>
+            )}
 
-          {canSubmit(status, hasOpenRevision) && (
-            <button
-              type="button"
-              onClick={() =>
-                void runTransition(
-                  articleApi.submitArticle,
-                  status === 'CHANGES_REQUESTED'
-                    ? 'Resubmitted for review.'
-                    : 'Submitted for review.',
-                )
-              }
-              disabled={workflowPending || articleIdRef.current === null}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {workflowPending ? 'Sending…' : submitLabel(status)}
-            </button>
-          )}
+            {canStartRevision(status, hasOpenRevision) && (
+              <Button
+                variant="primary"
+                size="sm"
+                pending={workflowPending}
+                disabled={articleIdRef.current === null}
+                onClick={() => void handleStartRevision()}
+              >
+                Start a revision
+              </Button>
+            )}
 
-          {canWithdraw(status) && (
-            <button
-              type="button"
-              onClick={() =>
-                void runTransition(
-                  articleApi.withdrawArticle,
-                  'Withdrawn. This article is a draft again.',
-                )
-              }
-              disabled={workflowPending}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              {workflowPending ? 'Withdrawing…' : 'Withdraw'}
-            </button>
-          )}
+            {canSubmit(status, hasOpenRevision) && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon="send"
+                pending={workflowPending}
+                disabled={articleIdRef.current === null}
+                onClick={() =>
+                  void runTransition(
+                    articleApi.submitArticle,
+                    status === 'CHANGES_REQUESTED'
+                      ? 'Resubmitted for review.'
+                      : 'Submitted for review.',
+                  )
+                }
+              >
+                {submitLabel(status)}
+              </Button>
+            )}
+
+            {canWithdraw(status) && (
+              <Button
+                variant="secondary"
+                size="sm"
+                pending={workflowPending}
+                onClick={() =>
+                  void runTransition(
+                    articleApi.withdrawArticle,
+                    'Withdrawn. This article is a draft again.',
+                  )
+                }
+              >
+                Withdraw
+              </Button>
+            )}
+          </div>
         </div>
+
+        {/* On a phone the save state moves under the buttons rather than
+            competing with them for the same row. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={`mt-1 text-xs sm:hidden ${
+            saveState.status === 'error' ? 'text-danger' : 'text-faint'
+          }`}
+        >
+          {editable ? saveLabel : ''}
+        </p>
       </div>
 
       {errors.message && <Alert tone="error">{errors.message}</Alert>}
@@ -485,8 +529,8 @@ export function WriteArticlePage() {
       )}
 
       {previewing || !editable ? (
-        <article className="max-w-2xl space-y-4">
-          <h1 className="text-3xl font-semibold tracking-tight">
+        <article className="prose-editor max-w-2xl">
+          <h1 className="mt-0 font-serif text-3xl leading-tight font-semibold tracking-tight text-balance text-ink">
             {title.trim() === '' ? 'Untitled draft' : title}
           </h1>
           {/* Once the article leaves DRAFT the body is frozen, so it is shown
@@ -495,52 +539,61 @@ export function WriteArticlePage() {
         </article>
       ) : (
         <div className="space-y-6">
-          <FormField
-            id="title"
-            label="Title"
-            value={title}
-            error={errors.fields['title']}
-            placeholder="Article title"
-            onChange={(event) => {
-              setTitle(event.target.value);
-              schedule();
-            }}
-          />
+          <div className="space-y-1.5">
+            <label htmlFor="title" className="sr-only">
+              Title
+            </label>
+            <input
+              id="title"
+              value={title}
+              placeholder="Article title"
+              aria-invalid={errors.fields['title'] ? true : undefined}
+              aria-describedby={errors.fields['title'] ? 'title-error' : undefined}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                schedule();
+              }}
+              className={`w-full border-0 bg-transparent px-0 font-serif text-3xl leading-tight font-semibold tracking-tight text-ink placeholder:text-faint focus:outline-none ${
+                errors.fields['title'] ? 'underline decoration-danger decoration-2' : ''
+              }`}
+            />
+            {errors.fields['title'] && (
+              <p id="title-error" className="text-xs font-medium text-danger">
+                {errors.fields['title']}
+              </p>
+            )}
+          </div>
 
           <ArticleEditor initialContent={initialContent} onChange={handleContentChange} />
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="category" className="block text-sm font-medium text-slate-800">
-                Category
-              </label>
-              <select
-                id="category"
-                value={categoryId}
-                onChange={(event) => {
-                  setCategoryId(event.target.value);
-                  schedule();
-                }}
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">No category</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-              {errors.fields['categoryId'] && (
-                <p className="text-xs text-rose-700">{errors.fields['categoryId']}</p>
-              )}
-            </div>
+          <Card padding="md" className="grid gap-6 md:grid-cols-2">
+            <SelectField
+              id="category"
+              label="Category"
+              value={categoryId}
+              error={errors.fields['categoryId']}
+              hint="Categories drive Explore, the category pages and readers' feeds."
+              onChange={(event) => {
+                setCategoryId(event.target.value);
+                schedule();
+              }}
+            >
+              <option value="">No category</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </SelectField>
 
             <div className="space-y-1.5">
-              <span className="block text-sm font-medium text-slate-800">Tags</span>
+              <label htmlFor="new-tag" className="block text-sm font-medium text-ink">
+                Tags
+              </label>
 
               <div className="flex gap-2">
                 <input
-                  aria-label="New tag"
+                  id="new-tag"
                   value={newTag}
                   placeholder="Add a tag"
                   onChange={(event) => {
@@ -552,15 +605,16 @@ export function WriteArticlePage() {
                       void handleAddTag();
                     }
                   }}
-                  className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="h-10 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink transition-colors placeholder:text-faint hover:border-line-strong"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
+                  icon="plus"
                   onClick={() => void handleAddTag()}
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Add
-                </button>
+                </Button>
               </div>
 
               <ul className="flex flex-wrap gap-2 pt-1">
@@ -574,8 +628,8 @@ export function WriteArticlePage() {
                       }}
                       className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
                         tagIds.includes(tag.id)
-                          ? 'bg-slate-900 text-white ring-slate-900'
-                          : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
+                          ? 'bg-brand text-on-brand ring-brand'
+                          : 'bg-surface text-ink ring-line hover:bg-subtle'
                       }`}
                     >
                       {tag.name}
@@ -584,10 +638,10 @@ export function WriteArticlePage() {
                 ))}
               </ul>
               {errors.fields['tagIds'] && (
-                <p className="text-xs text-rose-700">{errors.fields['tagIds']}</p>
+                <p className="text-xs font-medium text-danger">{errors.fields['tagIds']}</p>
               )}
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </div>

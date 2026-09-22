@@ -1,4 +1,5 @@
 import type { Tag } from '../articles/article.types';
+import { selectClass } from '../../components/ui/buttonStyles';
 
 /** `?tag=<slug>` (docs/API.md §15, Phase 9 decision BD-6). */
 interface TagFilterProps {
@@ -19,7 +20,7 @@ export function TagFilter({ tags, value, onChange }: TagFilterProps) {
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        className={selectClass()}
       >
         <option value="">All tags</option>
         {tags.map((tag) => (

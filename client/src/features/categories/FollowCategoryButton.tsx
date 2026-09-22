@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as categoryFollowApi from './categoryFollow.api';
 import { ApiRequestError } from '../../services/apiClient';
+import { Button } from '../../components/ui/Button';
 
 /**
  * Follow / unfollow a category (docs/API.md §10, Phase 9 decision BD-1).
@@ -53,18 +54,15 @@ export function FollowCategoryButton({
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant={active ? 'primary' : 'secondary'}
+      size="sm"
       aria-pressed={following === null ? undefined : active}
-      disabled={pending}
+      pending={pending}
+      icon={active ? 'check' : 'plus'}
       onClick={() => void handleClick()}
-      className={`rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${
-        active
-          ? 'border-slate-900 bg-slate-900 text-white'
-          : 'border-slate-300 text-slate-700 hover:bg-slate-50'
-      }`}
     >
       {active ? 'Following' : 'Follow'}
-    </button>
+    </Button>
   );
 }

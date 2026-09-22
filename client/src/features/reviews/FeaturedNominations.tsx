@@ -5,7 +5,10 @@ import type { AdminArticle } from '../publishing/publishing.types';
 import { statusLabel, statusTone } from '../articles/articleStatus';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ListSkeleton } from '../../components/ui/Skeleton';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { Badge } from '../../components/ui/Badge';
 import { useAuth } from '../auth/useAuth';
 
 /**
@@ -50,9 +53,12 @@ export function FeaturedNominations() {
 
   if (state.status === 'loading') {
     return (
-      <p className="text-sm text-slate-500" role="status">
-        Loading nominations…
-      </p>
+      <div aria-busy="true">
+        <span className="sr-only" role="status">
+          Loading nominations…
+        </span>
+        <ListSkeleton rows={2} />
+      </div>
     );
   }
 
@@ -62,32 +68,31 @@ export function FeaturedNominations() {
 
   if (state.articles.length === 0) {
     return (
-      <div className="space-y-3">
-        <p className="text-sm text-slate-600">
-          Nominate an approved article from its review page. An administrator makes the final
-          decision.
-        </p>
-        <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-          No articles are currently nominated for Featured.
-        </div>
-      </div>
+      <EmptyState
+        icon="star"
+        title="No pending nominations"
+        description="Nominate an approved article from its review page. An administrator makes the final decision."
+      />
     );
   }
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         {user?.role === 'ADMIN'
           ? 'Approve or decline these nominations from the Publishing dashboard.'
           : 'These nominations are waiting for an administrator’s decision.'}
       </p>
 
-      <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
         {state.articles.map((article) => (
-          <li key={article.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
+          <li
+            key={article.id}
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4"
+          >
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-slate-900">{article.title}</p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="truncate font-medium text-ink">{article.title}</p>
+              <p className="mt-0.5 text-xs text-muted">
                 {article.author
                   ? `${article.author.fullName} (@${article.author.username})`
                   : 'Unknown author'}
@@ -102,12 +107,12 @@ export function FeaturedNominations() {
               </p>
             </div>
 
-            <StatusPill tone={statusTone(article.status)}>{statusLabel(article.status)}</StatusPill>
+            <Badge tone={statusTone(article.status)}>{statusLabel(article.status)}</Badge>
 
             {article.status === 'PUBLISHED' && (
               <Link
                 to={`/articles/${encodeURIComponent(article.slug)}`}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className={buttonClass({ variant: 'secondary', size: 'sm' })}
               >
                 View
               </Link>

@@ -1,3 +1,11 @@
+import { Button } from './Button';
+
+/**
+ * The primary submit control on a form.
+ *
+ * A thin wrapper over `Button` so form pages keep their existing call shape
+ * while the button itself stays the one in the design system.
+ */
 interface SubmitButtonProps {
   pending: boolean;
   children: string;
@@ -6,12 +14,8 @@ interface SubmitButtonProps {
 
 export function SubmitButton({ pending, children, pendingLabel }: SubmitButtonProps) {
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-    >
+    <Button type="submit" variant="primary" size="lg" block pending={pending}>
       {pending ? pendingLabel : children}
-    </button>
+    </Button>
   );
 }

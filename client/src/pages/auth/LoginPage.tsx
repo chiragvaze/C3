@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth';
 import { useFormErrors } from '../../features/auth/useFormErrors';
-import { FormField } from '../../components/ui/FormField';
+import { AuthShell } from './AuthShell';
+import { CheckboxField, FormField } from '../../components/ui/FormField';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
 
 export function LoginPage() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { errors, capture, clear } = useFormErrors();
 
   const [email, setEmail] = useState('');
@@ -16,13 +18,16 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [pending, setPending] = useState(false);
 
+  // `ProtectedRoute` records where the reader was heading before the redirect.
+  const from = (location.state as { from?: string } | null)?.from;
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clear();
     setPending(true);
     try {
       await signIn(email, password, rememberMe);
-      void navigate('/', { replace: true });
+      void navigate(from ?? '/', { replace: true });
     } catch (error) {
       capture(error);
     } finally {
@@ -31,20 +36,34 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in to CCC</h1>
-        <p className="text-sm text-slate-600">Use your college email address.</p>
-      </header>
-
-      {errors.message && <Alert tone="error">{errors.message}</Alert>}
-
+    <AuthShell
+      title="Sign in to CCC"
+      description="Use your college email address."
+      footer={
+        <>
+          <p>
+            <Link to="/forgot-password" className="text-accent hover:underline">
+              Forgot your password?
+            </Link>
+          </p>
+          <p>
+            New to CCC?{' '}
+            <Link to="/register" className="font-medium text-accent hover:underline">
+              Create an account
+            </Link>
+          </p>
+        </>
+      }
+    >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors.message && <Alert tone="error">{errors.message}</Alert>}
+
         <FormField
           id="email"
           label="College email"
           type="email"
           autoComplete="email"
+          placeholder="you@vcet.edu.in"
           required
           value={email}
           error={errors.fields['email']}
@@ -66,36 +85,19 @@ export function LoginPage() {
           }}
         />
 
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={rememberMe}
-            onChange={(event) => {
-              setRememberMe(event.target.checked);
-            }}
-            className="rounded border-slate-300"
-          />
-          Remember me on this device
-        </label>
+        <CheckboxField
+          id="remember-me"
+          label="Remember me on this device"
+          checked={rememberMe}
+          onChange={(event) => {
+            setRememberMe(event.target.checked);
+          }}
+        />
 
         <SubmitButton pending={pending} pendingLabel="Signing in…">
           Sign in
         </SubmitButton>
       </form>
-
-      <div className="space-y-2 text-sm text-slate-600">
-        <p>
-          <Link to="/forgot-password" className="underline hover:text-slate-900">
-            Forgot your password?
-          </Link>
-        </p>
-        <p>
-          New to CCC?{' '}
-          <Link to="/register" className="underline hover:text-slate-900">
-            Create an account
-          </Link>
-        </p>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

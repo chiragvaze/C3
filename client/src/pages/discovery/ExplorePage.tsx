@@ -1,18 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as articleApi from '../../features/articles/article.api';
 import * as discoveryApi from '../../features/discovery/discovery.api';
-import { ArticleCard } from '../../features/articles/ArticleCard';
+import { ArticleFeed, type FeedState } from '../../features/articles/ArticleFeed';
 import { SearchBar } from '../../features/discovery/SearchBar';
 import { SortSelect } from '../../features/discovery/SortSelect';
 import { CategoryFilter } from '../../features/discovery/CategoryFilter';
 import { TagFilter } from '../../features/discovery/TagFilter';
 import { UserResultCard } from '../../features/discovery/UserResultCard';
 import { EmptySearchState } from '../../features/discovery/EmptySearchState';
-import type { PublicArticleSummary, Category, Tag } from '../../features/articles/article.types';
-import type { ExploreSort } from '../../features/discovery/discovery.types';
-import type { UserSearchResult } from '../../features/discovery/discovery.types';
+import type { Category, Tag } from '../../features/articles/article.types';
+import type { ExploreSort, UserSearchResult } from '../../features/discovery/discovery.types';
 import { ApiRequestError } from '../../services/apiClient';
-import { Alert } from '../../components/ui/Alert';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Button } from '../../components/ui/Button';
 
 /**
  * Explore (docs/UI-UX.md §2, docs/API.md §15).
@@ -25,11 +25,6 @@ import { Alert } from '../../components/ui/Alert';
 const PAGE_SIZE = 10;
 const MIN_QUERY_LENGTH = 2;
 
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready'; articles: PublicArticleSummary[]; total: number }
-  | { status: 'error'; message: string };
-
 export function ExplorePage() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -39,10 +34,11 @@ export function ExplorePage() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [state, setState] = useState<FeedState>({ status: 'loading' });
   const [users, setUsers] = useState<UserSearchResult[]>([]);
 
   const effectiveQuery = query.trim().length >= MIN_QUERY_LENGTH ? query.trim() : '';
+  const hasFilters = Boolean(category || tag || effectiveQuery);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,7 +99,7 @@ export function ExplorePage() {
 
     const controller = new AbortController();
     discoveryApi
-      .searchUsers(effectiveQuery, { limit: 5 }, controller.signal)
+      .searchUsers(effectiveQuery, { limit: 4 }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setUsers(result.users);
@@ -145,20 +141,27 @@ export function ExplorePage() {
     setState({ status: 'loading' });
   }
 
-  const totalPages = state.status === 'ready' ? Math.ceil(state.total / PAGE_SIZE) : 0;
+  const clearFilters = useCallback(() => {
+    setQuery('');
+    setCategory('');
+    setTag('');
+    setSort('latest');
+    setPage(1);
+    setUsers([]);
+    setState({ status: 'loading' });
+  }, []);
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Explore</h1>
-        <p className="text-sm text-slate-600">
-          Search and filter published articles across the college.
-        </p>
-      </header>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <PageHeader
+        title="Explore"
+        description="Search and filter published articles across the college."
+      />
 
       <div className="space-y-3">
         <SearchBar value={query} onChange={handleQueryChange} />
-        <div className="flex flex-wrap gap-3">
+
+        <div className="flex flex-wrap items-center gap-2">
           <SortSelect value={sort} onChange={handleSortChange} />
           <CategoryFilter
             categories={categories}
@@ -166,12 +169,20 @@ export function ExplorePage() {
             onChange={handleCategoryChange}
           />
           <TagFilter tags={tags} value={tag} onChange={handleTagChange} />
+
+          {hasFilters && (
+            <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>
+              Clear
+            </Button>
+          )}
         </div>
       </div>
 
       {users.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-slate-700">People</h2>
+        <section aria-labelledby="people-heading" className="space-y-3">
+          <h2 id="people-heading" className="text-sm font-semibold text-ink">
+            People
+          </h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {users.map((user) => (
               <UserResultCard key={user.id} user={user} />
@@ -180,57 +191,30 @@ export function ExplorePage() {
         </section>
       )}
 
-      {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading…
-        </p>
-      )}
+      <section aria-labelledby="results-heading" className="space-y-3">
+        <h2 id="results-heading" className="sr-only">
+          Articles
+        </h2>
 
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-
-      {state.status === 'ready' && state.articles.length === 0 && (
-        <EmptySearchState query={effectiveQuery || undefined} />
-      )}
-
-      {state.status === 'ready' && state.articles.length > 0 && (
-        <>
-          <div>
-            {state.articles.map((article) => (
-              <ArticleCard key={article.id} article={article} />
-            ))}
-          </div>
-
-          {totalPages > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                disabled={page === 1}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current - 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <span className="text-slate-600">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current + 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </nav>
-          )}
-        </>
-      )}
+        <ArticleFeed
+          state={state}
+          pagination={{
+            page,
+            pageSize: PAGE_SIZE,
+            onChange: (next) => {
+              setState({ status: 'loading' });
+              setPage(next);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+          }}
+          empty={
+            <EmptySearchState
+              {...(effectiveQuery ? { query: effectiveQuery } : {})}
+              {...(hasFilters ? { onClearFilters: clearFilters } : {})}
+            />
+          }
+        />
+      </section>
     </div>
   );
 }

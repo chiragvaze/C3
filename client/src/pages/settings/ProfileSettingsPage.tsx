@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth';
 import { useFormErrors } from '../../features/auth/useFormErrors';
 import * as profileApi from '../../features/profile/profile.api';
-import { FormField } from '../../components/ui/FormField';
+import { FormField, TextareaField } from '../../components/ui/FormField';
+import { Card } from '../../components/ui/Card';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { SubmitButton } from '../../components/ui/SubmitButton';
 import { Alert } from '../../components/ui/Alert';
 
@@ -19,20 +21,22 @@ export function ProfileSettingsPage() {
   if (!user) return null;
 
   return (
-    <div className="max-w-xl space-y-12">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Profile settings</h1>
-        <p className="text-sm text-slate-600">
-          Your public profile is at{' '}
-          <Link
-            to={`/u/${encodeURIComponent(user.profile.username)}`}
-            className="underline hover:text-slate-900"
-          >
-            /u/{user.profile.username}
-          </Link>
-          . Your email address is never shown there.
-        </p>
-      </header>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <PageHeader
+        title="Profile settings"
+        description={
+          <>
+            Your public profile is at{' '}
+            <Link
+              to={`/u/${encodeURIComponent(user.profile.username)}`}
+              className="font-medium text-accent hover:underline"
+            >
+              /u/{user.profile.username}
+            </Link>
+            . Your email address is never shown there.
+          </>
+        }
+      />
 
       <ProfileDetailsForm onSaved={refresh} />
       <UsernameForm onSaved={refresh} />
@@ -78,8 +82,13 @@ function ProfileDetailsForm({ onSaved }: { onSaved: () => Promise<void> }) {
   }
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-lg font-semibold tracking-tight">Your details</h2>
+    <Card padding="lg" className="space-y-5">
+      <div className="space-y-1">
+        <h2 className="font-serif text-lg font-semibold tracking-tight text-ink">Your details</h2>
+        <p className="text-sm text-muted">
+          Name, department and bio appear on your public profile.
+        </p>
+      </div>
 
       {errors.message && <Alert tone="error">{errors.message}</Alert>}
       {saved && <Alert tone="success">Profile updated.</Alert>}
@@ -122,37 +131,25 @@ function ProfileDetailsForm({ onSaved }: { onSaved: () => Promise<void> }) {
           />
         )}
 
-        <div className="space-y-1.5">
-          <label htmlFor="bio" className="block text-sm font-medium text-slate-800">
-            Bio
-          </label>
-          <textarea
-            id="bio"
-            rows={4}
-            maxLength={500}
-            value={bio}
-            aria-invalid={errors.fields['bio'] ? true : undefined}
-            aria-describedby={errors.fields['bio'] ? 'bio-error' : undefined}
-            onChange={(event) => {
-              setBio(event.target.value);
-            }}
-            className={`w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-              errors.fields['bio'] ? 'border-rose-400' : 'border-slate-300'
-            }`}
-          />
-          <p className="text-xs text-slate-500">{bio.length}/500</p>
-          {errors.fields['bio'] && (
-            <p id="bio-error" className="text-xs text-rose-700">
-              {errors.fields['bio']}
-            </p>
-          )}
-        </div>
+        <TextareaField
+          id="bio"
+          label="Bio"
+          optional
+          rows={4}
+          maxLength={500}
+          value={bio}
+          hint={`${String(bio.length)}/500 characters`}
+          error={errors.fields['bio']}
+          onChange={(event) => {
+            setBio(event.target.value);
+          }}
+        />
 
         <SubmitButton pending={pending} pendingLabel="Saving…">
           Save changes
         </SubmitButton>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -184,10 +181,10 @@ function UsernameForm({ onSaved }: { onSaved: () => Promise<void> }) {
   }
 
   return (
-    <section className="space-y-4 border-t border-slate-200 pt-8">
+    <Card padding="lg" className="space-y-5">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight">Username</h2>
-        <p className="text-sm text-slate-600">
+        <h2 className="font-serif text-lg font-semibold tracking-tight text-ink">Username</h2>
+        <p className="text-sm text-muted">
           Changing this updates your profile URL. Links using your previous username keep working.
         </p>
       </div>
@@ -214,6 +211,6 @@ function UsernameForm({ onSaved }: { onSaved: () => Promise<void> }) {
           Change username
         </SubmitButton>
       </form>
-    </section>
+    </Card>
   );
 }

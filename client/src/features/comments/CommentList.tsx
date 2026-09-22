@@ -7,6 +7,10 @@ import { ReportDialog } from '../engagement/ReportDialog';
 import { useAuth } from '../auth/useAuth';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Pagination } from '../../components/ui/Pagination';
+import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
 import type { Comment, CommentThread as CommentThreadModel } from './comment.types';
 
 /**
@@ -113,19 +117,22 @@ export function CommentList({ articleId, onCountChange }: CommentListProps) {
   const totalPages = state.status === 'ready' ? Math.ceil(state.total / PAGE_SIZE) : 0;
 
   return (
-    <section className="space-y-4" aria-labelledby="discussion-heading">
-      <h2 id="discussion-heading" className="text-lg font-semibold text-slate-900">
+    <section className="space-y-5" aria-labelledby="discussion-heading">
+      <h2
+        id="discussion-heading"
+        className="flex items-baseline gap-2 font-serif text-xl font-semibold tracking-tight text-ink"
+      >
         Discussion
         {state.status === 'ready' && (
-          <span className="ml-2 text-sm font-normal text-slate-500">({state.totalComments})</span>
+          <span className="text-sm font-normal text-muted tabular-nums">{state.totalComments}</span>
         )}
       </h2>
 
       {isAuthenticated ? (
         <CommentForm placeholder="Add a comment" submitLabel="Post comment" onSubmit={handlePost} />
       ) : (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-          <Link to="/login" className="font-medium underline hover:text-slate-900">
+        <div className="rounded-xl border border-line bg-subtle/60 px-4 py-3 text-sm text-muted">
+          <Link to="/login" className="font-medium text-accent hover:underline">
             Sign in
           </Link>{' '}
           to join the discussion.
@@ -134,7 +141,7 @@ export function CommentList({ articleId, onCountChange }: CommentListProps) {
 
       {signInPrompt && (
         <Alert tone="info">
-          <Link to="/login" className="font-medium underline">
+          <Link to="/login" className="font-medium text-accent hover:underline">
             Sign in
           </Link>{' '}
           to like, reply to or report a comment.
@@ -144,21 +151,45 @@ export function CommentList({ articleId, onCountChange }: CommentListProps) {
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading the discussion…
-        </p>
-      )}
-
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-
-      {state.status === 'ready' && state.threads.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
-          No comments yet. Be the first to say something.
+        <div aria-busy="true" className="space-y-4">
+          <span className="sr-only" role="status">
+            Loading the discussion…
+          </span>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="flex gap-3">
+              <Skeleton className="h-8 w-8 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3 w-40" />
+                <SkeletonText lines={2} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
+      {state.status === 'error' && (
+        <ErrorState
+          title="Could not load the discussion"
+          message={state.message}
+          onRetry={reload}
+        />
+      )}
+
+      {state.status === 'ready' && state.threads.length === 0 && (
+        <EmptyState
+          icon="comment"
+          size="compact"
+          title="No comments yet"
+          description={
+            isAuthenticated
+              ? 'Be the first to respond — replies stay one level deep, so threads remain readable.'
+              : 'Sign in to be the first to respond.'
+          }
+        />
+      )}
+
       {state.status === 'ready' && state.threads.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 px-4">
+        <ul className="divide-y divide-line">
           {state.threads.map((thread) => (
             <CommentThread
               key={thread.id}
@@ -173,35 +204,15 @@ export function CommentList({ articleId, onCountChange }: CommentListProps) {
         </ul>
       )}
 
-      {totalPages > 1 && (
-        <nav aria-label="Comment pages" className="flex items-center justify-between text-sm">
-          <button
-            type="button"
-            disabled={page === 1}
-            onClick={() => {
-              setState({ status: 'loading' });
-              setPage((current) => current - 1);
-            }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <span className="text-slate-600">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => {
-              setState({ status: 'loading' });
-              setPage((current) => current + 1);
-            }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Next
-          </button>
-        </nav>
-      )}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        label="Comment pages"
+        onChange={(next) => {
+          setState({ status: 'loading' });
+          setPage(next);
+        }}
+      />
 
       {reporting && (
         <ReportDialog

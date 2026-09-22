@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/ui/Icon';
 
 /**
  * Debounced search input (docs/PRD.md §43).
@@ -52,18 +53,29 @@ export function SearchBar({ value, onChange }: SearchBarProps) {
       <label htmlFor="discovery-search" className="sr-only">
         Search articles, authors, tags and categories
       </label>
-      <input
-        id="discovery-search"
-        type="search"
-        value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-        placeholder="Search articles, authors, tags, categories…"
-        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-      />
+
+      <div className="relative">
+        <Icon
+          name="search"
+          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-faint"
+        />
+        <input
+          id="discovery-search"
+          type="search"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
+          placeholder="Search articles, authors, tags, categories…"
+          aria-describedby={draft.trim().length === 1 ? 'discovery-search-hint' : undefined}
+          className="h-11 w-full rounded-lg border border-line bg-surface pr-3 pl-10 text-sm text-ink transition-colors placeholder:text-faint hover:border-line-strong"
+        />
+      </div>
+
       {draft.trim().length === 1 && (
-        <p className="mt-1 text-xs text-slate-500">Keep typing — at least 2 characters.</p>
+        <p id="discovery-search-hint" className="mt-1.5 text-xs text-muted">
+          Keep typing — at least 2 characters.
+        </p>
       )}
     </div>
   );

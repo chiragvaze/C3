@@ -26,8 +26,8 @@ export function CommentThread({
   onError,
 }: CommentThreadProps) {
   return (
-    <li className="border-b border-slate-200 last:border-b-0">
-      <ul className="divide-y divide-slate-100">
+    <li className="border-b border-line last:border-b-0">
+      <ul className="divide-y divide-line">
         <CommentItem
           comment={thread}
           isReply={false}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/ui/Icon';
 
 /**
  * Share an article (docs/PRD.md §23.3).
@@ -115,9 +116,9 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
         onClick={() => {
           setOpen((current) => !current);
         }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-medium text-muted transition-colors hover:border-line-strong hover:text-ink"
       >
-        <span aria-hidden="true">↗</span>
+        <Icon name="share" className="h-4 w-4" />
         <span>Share</span>
       </button>
 
@@ -125,14 +126,18 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
         <div
           role="menu"
           aria-label="Share this article"
-          className="absolute right-0 z-20 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+          className="animate-rise absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-line bg-elevated p-1.5 shadow-pop"
         >
           <button
             type="button"
             role="menuitem"
             onClick={() => void handleCopy()}
-            className="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink transition-colors hover:bg-subtle"
           >
+            <Icon
+              name={copied ? 'check' : 'externalLink'}
+              className={`h-4 w-4 ${copied ? 'text-positive' : 'text-faint'}`}
+            />
             {copied ? 'Link copied' : 'Copy link'}
           </button>
 
@@ -146,7 +151,7 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
               onClick={() => {
                 setOpen(false);
               }}
-              className="block rounded-md px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink transition-colors hover:bg-subtle"
             >
               {target.label}
             </a>
@@ -157,7 +162,7 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
               type="button"
               role="menuitem"
               onClick={() => void handleNativeShare()}
-              className="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink transition-colors hover:bg-subtle"
             >
               More… (includes Instagram)
             </button>

@@ -1,16 +1,44 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import * as moderationApi from './moderation.api';
 import type { AuditLogEntry } from './moderation.types';
 import { ApiRequestError } from '../../services/apiClient';
-import { Alert } from '../../components/ui/Alert';
+import { Badge, type BadgeTone } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Pagination } from '../../components/ui/Pagination';
+import { TableSkeleton } from '../../components/ui/Skeleton';
 
 /**
  * The read-only admin audit-log viewer (docs/PRD.md §45, docs/SECURITY.md §20).
  *
  * There is no action here beyond paging — the viewer has no write path.
+ *
+ * Two presentations of the same rows: a table from `md` up, and stacked cards
+ * below it. A four-column table on a phone either overflows the page or
+ * squeezes every column to nothing, and this log is read on phones by whoever
+ * is on call (docs/UI-UX.md §16).
  */
 
 const PAGE_SIZE = 20;
+
+/** Actions that changed what the public can see are worth spotting quickly. */
+const ACTION_TONE: Record<string, BadgeTone> = {
+  ARTICLE_PUBLISHED: 'positive',
+  ARTICLE_UNPUBLISHED: 'negative',
+  ARTICLE_FEATURED: 'highlight',
+  ARTICLE_UNFEATURED: 'neutral',
+  REPORT_ACTION_TAKEN: 'warning',
+  REPORT_DISMISSED: 'neutral',
+  REMOVAL_REQUEST_APPROVED: 'negative',
+  REMOVAL_REQUEST_REJECTED: 'neutral',
+  USER_WARNED: 'warning',
+  REVIEW_LOCK_OVERRIDDEN: 'warning',
+};
+
+function humanAction(action: string): string {
+  return action.toLowerCase().replace(/_/g, ' ');
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -19,6 +47,7 @@ type LoadState =
 
 export function AuditLogTab() {
   const [page, setPage] = useState(1);
+  const [reloadToken, setReloadToken] = useState(0);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -42,95 +71,135 @@ export function AuditLogTab() {
     return () => {
       controller.abort();
     };
-  }, [page]);
+  }, [page, reloadToken]);
 
   const totalPages = state.status === 'ready' ? Math.ceil(state.total / PAGE_SIZE) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading the audit log…
-        </p>
+        <div aria-busy="true">
+          <span className="sr-only" role="status">
+            Loading the audit log…
+          </span>
+          <TableSkeleton rows={6} columns={4} />
+        </div>
       )}
 
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
+      {state.status === 'error' && (
+        <ErrorState
+          title="Could not load the audit log"
+          message={state.message}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setReloadToken((token) => token + 1);
+          }}
+        />
+      )}
 
       {state.status === 'ready' && state.logs.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-          No administrative actions recorded yet.
-        </div>
+        <EmptyState
+          icon="archive"
+          title="No administrative actions recorded yet"
+          description="Publishing decisions, review overrides and moderation actions are appended here as they happen. The log is append-only and cannot be edited."
+        />
       )}
 
       {state.status === 'ready' && state.logs.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Administrative and reviewer action history</caption>
-            <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  When
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Actor
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Action
-                </th>
-                <th scope="col" className="py-2 font-medium">
-                  Target
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.logs.map((entry) => (
-                <tr key={entry.id} className="border-b border-slate-100 last:border-b-0 align-top">
-                  <td className="py-2 pr-4 whitespace-nowrap text-slate-600">
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </td>
-                  <td className="py-2 pr-4 text-slate-900">
-                    {entry.actor ? `@${entry.actor.username}` : 'Former member'}
-                  </td>
-                  <td className="py-2 pr-4 font-mono text-xs text-slate-700">{entry.action}</td>
-                  <td className="py-2 text-xs text-slate-600">
-                    {entry.targetType} · {entry.targetId}
-                  </td>
+        <>
+          <div className="hidden overflow-hidden rounded-xl border border-line bg-surface md:block">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Administrative and reviewer action history</caption>
+              <thead className="border-b border-line bg-subtle/60 text-xs tracking-wide text-muted uppercase">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    When
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    Actor
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    Action
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    Target
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {state.logs.map((entry) => (
+                  <tr key={entry.id} className="align-top">
+                    <td className="px-4 py-3 whitespace-nowrap text-muted">
+                      {new Date(entry.createdAt).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </td>
+                    <td className="px-4 py-3">
+                      {entry.actor ? (
+                        <Link
+                          to={`/u/${encodeURIComponent(entry.actor.username)}`}
+                          className="text-ink hover:text-accent"
+                        >
+                          @{entry.actor.username}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">Former member</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={ACTION_TONE[entry.action] ?? 'neutral'}>
+                        {humanAction(entry.action)}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted">
+                      <span className="block">{entry.targetType.toLowerCase()}</span>
+                      <span className="font-mono text-faint">{entry.targetId}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface md:hidden">
+            {state.logs.map((entry) => (
+              <li key={entry.id} className="space-y-2 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={ACTION_TONE[entry.action] ?? 'neutral'}>
+                    {humanAction(entry.action)}
+                  </Badge>
+                  <span className="text-xs text-faint">
+                    {new Date(entry.createdAt).toLocaleString(undefined, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                  </span>
+                </div>
+
+                <p className="text-sm text-ink">
+                  {entry.actor ? `@${entry.actor.username}` : 'Former member'}
+                </p>
+
+                <p className="text-xs text-muted">
+                  {entry.targetType.toLowerCase()} ·{' '}
+                  <span className="font-mono text-faint">{entry.targetId}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
-      {totalPages > 1 && (
-        <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
-          <button
-            type="button"
-            disabled={page === 1}
-            onClick={() => {
-              setState({ status: 'loading' });
-              setPage((current) => current - 1);
-            }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <span className="text-slate-600">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => {
-              setState({ status: 'loading' });
-              setPage((current) => current + 1);
-            }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Next
-          </button>
-        </nav>
-      )}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        label="Audit log pages"
+        onChange={(next) => {
+          setState({ status: 'loading' });
+          setPage(next);
+        }}
+      />
     </div>
   );
 }

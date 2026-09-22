@@ -65,7 +65,7 @@ export function VersionComparison({ articleId }: { articleId: string }) {
 
   if (state.status === 'loading') {
     return (
-      <p className="text-sm text-slate-500" role="status">
+      <p className="text-sm text-muted" role="status">
         Loading version history…
       </p>
     );
@@ -77,7 +77,7 @@ export function VersionComparison({ articleId }: { articleId: string }) {
 
   if (versions.length < 2) {
     return (
-      <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
+      <div className="rounded-xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">
         There is only one version of this article so far, so there is nothing to compare yet.
       </div>
     );
@@ -104,7 +104,7 @@ export function VersionComparison({ articleId }: { articleId: string }) {
           versions={versions}
           onChange={setNewerId}
         />
-        <p className="pb-2 text-xs text-slate-600">
+        <p className="pb-2 text-xs text-muted">
           {changes.added} added · {changes.removed} removed
         </p>
       </div>
@@ -118,9 +118,9 @@ export function VersionComparison({ articleId }: { articleId: string }) {
           <MetadataChanges older={older} newer={newer} />
 
           {rows.length === 0 ? (
-            <p className="text-sm text-slate-600">Both versions are empty.</p>
+            <p className="text-sm text-muted">Both versions are empty.</p>
           ) : (
-            <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 text-sm">
+            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface text-sm">
               {rows.map((row, index) => (
                 <li key={`${row.kind}-${String(index)}`} className="grid grid-cols-2">
                   <DiffCell row={row} side="older" />
@@ -150,7 +150,7 @@ function VersionSelect({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-800">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       <select
@@ -159,7 +159,7 @@ function VersionSelect({
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        className="h-9 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
       >
         {versions.map((version) => (
           <option key={version.id} value={version.id}>
@@ -180,7 +180,7 @@ function MetadataChanges({ older, newer }: { older: ArticleVersion; newer: Artic
   if (!titleChanged && !categoryChanged && !tagsChanged) return null;
 
   return (
-    <ul className="space-y-1 rounded-md bg-slate-50 p-3 text-xs text-slate-700">
+    <ul className="space-y-1 rounded-lg bg-subtle p-3 text-xs text-ink">
       {titleChanged && (
         <li>
           Title changed from “{older.title}” to “{newer.title}”.
@@ -200,13 +200,13 @@ function DiffCell({ row, side }: { row: DiffRow; side: 'older' | 'newer' }) {
 
   const tone =
     row.kind === 'unchanged'
-      ? 'bg-white text-slate-700'
+      ? 'bg-surface text-ink'
       : row.kind === 'added'
-        ? 'bg-emerald-50 text-emerald-900'
-        : 'bg-rose-50 text-rose-900';
+        ? 'bg-positive-soft text-ink'
+        : 'bg-danger-soft text-ink';
 
   return (
-    <div className={`px-3 py-2 ${showsContent ? tone : 'bg-slate-50'}`}>
+    <div className={`px-3 py-2 ${showsContent ? tone : 'bg-subtle'}`}>
       {showsContent && (
         <p className="whitespace-pre-line break-words">
           {row.kind !== 'unchanged' && (

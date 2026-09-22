@@ -143,11 +143,26 @@ Use visible labels, inline validation, disabled/loading submit, accessible contr
 ## 14. Theme
 Light + Dark. Persist preference. Use semantic theme tokens.
 
+Implemented in Phase 12. The tokens are declared once in `client/src/index.css`
+(`@theme inline` over CSS variables) and every component uses the semantic name
+— `bg-surface`, `text-muted`, `border-line` — never a palette shade, so light
+and dark are the same components with different values underneath. The reader's
+choice is light, dark, or follow-the-system (the default), stored in
+`localStorage`; nothing about it is sent to the server.
+
 ## 15. Accessibility
 Semantic HTML, keyboard navigation, focus states, labels, contrast, alt text, heading hierarchy, accessible dialogs.
 
 ## 16. Responsive Scope
 Desktop-first MVP. Avoid architecture that blocks future responsive/mobile work.
+
+Phase 12 went further than this baseline at the product owner's direction: every
+screen is now laid out for phone, tablet and desktop rather than only kept
+unblocked for later. Navigation collapses into a panel below `lg`, dialogs
+become bottom sheets on a phone, and the data tables (analytics, the audit log)
+re-render as stacked cards below `md` instead of scrolling sideways. Desktop
+remains the primary target — `PRD.md` §4 still excludes a mobile-first
+implementation — but no screen is desktop-only.
 
 ## 17. Branding
 CCC is primary. College branding is subtle. Final name/logo/colors remain replaceable.

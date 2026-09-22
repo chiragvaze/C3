@@ -1,15 +1,32 @@
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Button } from '../../components/ui/Button';
+
 /** Shown when a search/filter combination matches nothing (docs/UI-UX.md §12). */
-export function EmptySearchState({ query }: { query?: string }) {
+interface EmptySearchStateProps {
+  query?: string;
+  /** Present when at least one filter is narrowing the results. */
+  onClearFilters?: () => void;
+}
+
+export function EmptySearchState({ query, onClearFilters }: EmptySearchStateProps) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-      {query ? (
-        <p>
-          No results for <span className="font-medium">“{query}”</span>. Try a different search or
-          clear your filters.
-        </p>
-      ) : (
-        <p>Nothing matches these filters yet. Try widening your search.</p>
-      )}
-    </div>
+    <EmptyState
+      icon="search"
+      title={query ? `No results for “${query}”` : 'Nothing matches these filters'}
+      description={
+        query
+          ? 'Check the spelling, try a broader term, or clear the category and tag filters.'
+          : 'Try widening your search — fewer filters usually helps.'
+      }
+      {...(onClearFilters
+        ? {
+            action: (
+              <Button variant="secondary" size="sm" icon="close" onClick={onClearFilters}>
+                Clear filters
+              </Button>
+            ),
+          }
+        : {})}
+    />
   );
 }

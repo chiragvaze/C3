@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
 
 /**
  * Write a comment or a reply.
@@ -28,6 +29,8 @@ export function CommentForm({
   onSubmit,
   onCancel,
 }: CommentFormProps) {
+  const fieldId = useId();
+  const counterId = useId();
   const [content, setContent] = useState(initialValue);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,45 +58,49 @@ export function CommentForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-2">
-      <label className="sr-only" htmlFor={`comment-${placeholder}`}>
+      <label className="sr-only" htmlFor={fieldId}>
         {placeholder}
       </label>
       <textarea
-        id={`comment-${placeholder}`}
+        id={fieldId}
         value={content}
         autoFocus={autoFocus}
         rows={3}
         placeholder={placeholder}
+        aria-describedby={counterId}
+        aria-invalid={tooLong || undefined}
         onChange={(event) => {
           setContent(event.target.value);
           setError(null);
         }}
-        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+        className={`w-full rounded-lg border bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink transition-colors placeholder:text-faint ${
+          tooLong ? 'border-danger' : 'border-line hover:border-line-strong'
+        }`}
       />
 
       <div className="flex items-center justify-between gap-3">
-        <span className={`text-xs ${tooLong ? 'font-medium text-red-600' : 'text-slate-500'}`}>
+        <span
+          id={counterId}
+          className={`text-xs tabular-nums ${tooLong ? 'font-medium text-danger' : 'text-faint'}`}
+        >
           {trimmed.length} / {COMMENT_MAX_LENGTH}
         </span>
 
         <div className="flex gap-2">
           {onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={submitting}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
+            <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
               Cancel
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="sm"
             disabled={!canSubmit}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+            pending={submitting}
           >
-            {submitting ? 'Posting…' : submitLabel}
-          </button>
+            {submitLabel}
+          </Button>
         </div>
       </div>
 

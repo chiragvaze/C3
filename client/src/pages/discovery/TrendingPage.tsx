@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import * as discoveryApi from '../../features/discovery/discovery.api';
-import { ArticleCard } from '../../features/articles/ArticleCard';
-import type { PublicArticleSummary } from '../../features/articles/article.types';
-import { ApiRequestError } from '../../services/apiClient';
-import { Alert } from '../../components/ui/Alert';
+import { ArticleFeed } from '../../features/articles/ArticleFeed';
+import { usePagedArticles } from '../../features/articles/usePagedArticles';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { buttonClass } from '../../components/ui/buttonStyles';
 
 /**
  * Trending (docs/ARCHITECTURE.md §13, Phase 9 decisions BD-2/BD-4).
@@ -14,101 +15,37 @@ import { Alert } from '../../components/ui/Alert';
 
 const PAGE_SIZE = 10;
 
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready'; articles: PublicArticleSummary[]; total: number }
-  | { status: 'error'; message: string };
-
 export function TrendingPage() {
-  const [page, setPage] = useState(1);
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    discoveryApi
-      .fetchTrending({ page, limit: PAGE_SIZE }, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setState({ status: 'ready', articles: result.articles, total: result.total });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setState({
-          status: 'error',
-          message: error instanceof ApiRequestError ? error.message : 'Could not load Trending.',
-        });
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [page]);
-
-  const totalPages = state.status === 'ready' ? Math.ceil(state.total / PAGE_SIZE) : 0;
+  const { state, page, goToPage, retry } = usePagedArticles(
+    (params, signal) => discoveryApi.fetchTrending(params, signal),
+    { pageSize: PAGE_SIZE, errorMessage: 'Could not load Trending.' },
+  );
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Trending</h1>
-        <p className="text-sm text-slate-600">
-          The most engaged-with articles published in the last 14 days.
-        </p>
-      </header>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <PageHeader
+        title="Trending"
+        description="The most read and discussed articles published in the last 14 days."
+      />
 
-      {state.status === 'loading' && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading…
-        </p>
-      )}
-
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-
-      {state.status === 'ready' && state.articles.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-600">
-          Nothing is trending right now. Check back once recent articles pick up engagement.
-        </div>
-      )}
-
-      {state.status === 'ready' && state.articles.length > 0 && (
-        <>
-          <div>
-            {state.articles.map((article) => (
-              <ArticleCard key={article.id} article={article} />
-            ))}
-          </div>
-
-          {totalPages > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                disabled={page === 1}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current - 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <span className="text-slate-600">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setPage((current) => current + 1);
-                }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </nav>
-          )}
-        </>
-      )}
+      <ArticleFeed
+        state={state}
+        label="Trending articles"
+        onRetry={retry}
+        pagination={{ page, pageSize: PAGE_SIZE, onChange: goToPage }}
+        empty={
+          <EmptyState
+            icon="trending"
+            title="Nothing is trending yet"
+            description="Trending ranks articles published in the last two weeks by how much readers engage with them. It fills up as people read and respond."
+            action={
+              <Link to="/articles" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+                Browse latest articles
+              </Link>
+            }
+          />
+        }
+      />
     </div>
   );
 }

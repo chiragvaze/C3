@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { Dialog } from '../../components/ui/Dialog';
 
 /**
  * Request removal of a published article (docs/PRD.md §27).
@@ -26,24 +28,9 @@ export function RemovalRequestDialog({
   onCancel,
 }: RemovalRequestDialogProps) {
   const fieldId = useId();
-  const headingId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
+  const counterId = useId();
   const [reason, setReason] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
-
-  useEffect(() => {
-    textareaRef.current?.focus();
-
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onCancel();
-    }
-
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [onCancel]);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -61,65 +48,57 @@ export function RemovalRequestDialog({
   const message = localError ?? error;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={headingId}
-        className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl"
-      >
-        <h2 id={headingId} className="text-lg font-semibold text-slate-900">
-          Request removal
-        </h2>
-        <p className="mt-1 truncate text-sm text-slate-600">{title}</p>
-        <p className="mt-2 text-sm text-slate-600">
-          An administrator will review this request. The article stays published until they decide.
-        </p>
+    <Dialog
+      title="Request removal"
+      description={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="removal-request-form"
+            variant="dangerSolid"
+            pending={submitting}
+          >
+            Submit request
+          </Button>
+        </>
+      }
+    >
+      <form id="removal-request-form" onSubmit={handleSubmit} className="space-y-4">
+        <Alert tone="info">
+          An administrator reviews this request. The article stays published until they decide.
+        </Alert>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="space-y-1">
-            <label htmlFor={fieldId} className="block text-sm font-medium text-slate-700">
-              Reason
-            </label>
-            <textarea
-              ref={textareaRef}
-              id={fieldId}
-              required
-              rows={4}
-              maxLength={REASON_MAX_LENGTH}
-              value={reason}
-              onChange={(event) => {
-                setReason(event.target.value);
-                setLocalError(null);
-              }}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-            />
-            <p className="text-xs text-slate-500">
-              {reason.length}/{REASON_MAX_LENGTH}
-            </p>
-          </div>
+        <div className="space-y-1.5">
+          <label htmlFor={fieldId} className="block text-sm font-medium text-ink">
+            Reason
+          </label>
+          <textarea
+            id={fieldId}
+            required
+            autoFocus
+            rows={4}
+            maxLength={REASON_MAX_LENGTH}
+            value={reason}
+            aria-describedby={counterId}
+            onChange={(event) => {
+              setReason(event.target.value);
+              setLocalError(null);
+            }}
+            placeholder="For example: the article contains an error I cannot fix by editing."
+            className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink transition-colors placeholder:text-faint hover:border-line-strong"
+          />
+          <p id={counterId} className="text-xs text-faint tabular-nums">
+            {reason.length}/{REASON_MAX_LENGTH}
+          </p>
+        </div>
 
-          {message && <Alert tone="error">{message}</Alert>}
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={submitting}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {submitting ? 'Submitting…' : 'Submit request'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {message && <Alert tone="error">{message}</Alert>}
+      </form>
+    </Dialog>
   );
 }

@@ -15,7 +15,13 @@ import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
 import { ApiRequestError } from '../../services/apiClient';
 import { useFormErrors } from '../../features/auth/useFormErrors';
 import { Alert } from '../../components/ui/Alert';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonStyles';
+import { Card } from '../../components/ui/Card';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Icon } from '../../components/ui/Icon';
+import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
+import { Badge } from '../../components/ui/Badge';
 import { minutesRemaining, useNow } from '../../features/reviews/useNow';
 
 type LoadState =
@@ -51,7 +57,7 @@ export function ReviewArticlePage() {
       extensions: buildExtensions({ editable: false }),
       content: load.status === 'ready' ? (load.article.content ?? undefined) : undefined,
       editable: false,
-      editorProps: { attributes: { class: 'prose-editor text-slate-800 leading-relaxed' } },
+      editorProps: { attributes: { class: 'prose-editor text-ink leading-relaxed' } },
       onSelectionUpdate: ({ editor: instance }) => {
         const { from, to } = instance.state.selection;
         if (from === to) {
@@ -136,19 +142,32 @@ export function ReviewArticlePage() {
 
   if (load.status === 'loading') {
     return (
-      <p className="text-sm text-slate-500" role="status">
-        Opening the review…
-      </p>
+      <div className="space-y-6" aria-busy="true">
+        <span className="sr-only" role="status">
+          Opening the review…
+        </span>
+        <Skeleton className="h-8 w-2/3" />
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <Card padding="lg">
+            <SkeletonText lines={6} />
+          </Card>
+          <Card padding="md">
+            <SkeletonText lines={4} />
+          </Card>
+        </div>
+      </div>
     );
   }
 
   if (load.status === 'error') {
     return (
-      <div className="space-y-4">
-        <Alert tone="error">{load.message}</Alert>
-        <Link to="/reviews" className="text-sm underline hover:text-slate-900">
-          Back to the review queue
-        </Link>
+      <div className="mx-auto max-w-2xl space-y-4">
+        <ErrorState title="Could not open this review" message={load.message} />
+        <div className="text-center">
+          <Link to="/reviews" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+            Back to the review queue
+          </Link>
+        </div>
       </div>
     );
   }
@@ -157,29 +176,38 @@ export function ReviewArticlePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/reviews" className="text-sm text-slate-600 hover:text-slate-900">
-          ← Back to queue
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Link
+          to="/reviews"
+          className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
+        >
+          <Icon name="chevronLeft" className="h-3.5 w-3.5" />
+          Back to queue
         </Link>
-        <div className="flex items-center gap-3">
-          <StatusPill tone="neutral">Version {article.versionNumber}</StatusPill>
-          <button
-            type="button"
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral">Version {article.versionNumber}</Badge>
+          <Badge tone="warning" icon="clock">
+            {deadline}
+          </Badge>
+          <Button
+            variant="ghost"
+            size="sm"
             aria-pressed={comparing}
             onClick={() => {
               setComparing((value) => !value);
             }}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             {comparing ? 'Hide comparison' : 'Compare versions'}
-          </button>
-          <span className="text-sm text-slate-600">{deadline}</span>
+          </Button>
         </div>
       </div>
 
-      <header className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">{article.title}</h1>
-        <p className="text-sm text-slate-600">
+      <header className="space-y-2 border-b border-line pb-5">
+        <h1 className="font-serif text-2xl leading-tight font-semibold tracking-tight text-balance text-ink sm:text-3xl">
+          {article.title}
+        </h1>
+        <p className="text-sm text-muted">
           {article.author ? `${article.author.fullName} (@${article.author.username})` : 'Unknown'}
           {' · '}
           {article.category?.name ?? 'No category'}
@@ -198,18 +226,18 @@ export function ReviewArticlePage() {
       <ReviewFeedback articleId={article.articleId} heading="Previous reviews" />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <article className="rounded-lg border border-slate-200 p-5">
+        <article className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-7">
           <EditorContent editor={editor} />
         </article>
 
-        <aside className="space-y-6">
+        <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-900">Inline feedback</h2>
+            <h2 className="text-sm font-semibold text-ink">Inline feedback</h2>
 
             {selection ? (
-              <div className="space-y-2 rounded-md border border-slate-200 p-3">
-                <p className="text-xs text-slate-500">Selected: “{selection.text.slice(0, 80)}”</p>
-                <label htmlFor="errorType" className="block text-xs font-medium text-slate-700">
+              <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
+                <p className="text-xs text-muted">Selected: “{selection.text.slice(0, 80)}”</p>
+                <label htmlFor="errorType" className="block text-xs font-medium text-ink">
                   Issue type
                 </label>
                 <select
@@ -218,7 +246,7 @@ export function ReviewArticlePage() {
                   onChange={(event) => {
                     setDraftErrorType(event.target.value as InlineErrorType);
                   }}
-                  className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
+                  className="h-9 w-full rounded-lg border border-line bg-surface px-2 text-sm text-ink"
                 >
                   {INLINE_ERROR_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -234,19 +262,21 @@ export function ReviewArticlePage() {
                   onChange={(event) => {
                     setDraftComment(event.target.value);
                   }}
-                  className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
+                  className="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm text-ink placeholder:text-faint"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  block
+                  icon="plus"
                   onClick={addInlineComment}
                   disabled={draftComment.trim() === ''}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                 >
                   Add comment
-                </button>
+                </Button>
               </div>
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Select text in the article to attach a comment to it.
               </p>
             )}
@@ -256,17 +286,17 @@ export function ReviewArticlePage() {
                 {inlineComments.map((comment, index) => (
                   <li
                     key={`${String(comment.from)}-${String(index)}`}
-                    className="rounded-md bg-slate-50 p-2 text-xs"
+                    className="rounded-lg border border-line bg-subtle p-2.5 text-xs"
                   >
-                    <p className="font-medium text-slate-700">{comment.errorType.toLowerCase()}</p>
-                    <p className="text-slate-500">“{comment.selectedText.slice(0, 60)}”</p>
-                    <p className="mt-1 text-slate-800">{comment.comment}</p>
+                    <p className="font-medium text-ink">{comment.errorType.toLowerCase()}</p>
+                    <p className="text-muted">“{comment.selectedText.slice(0, 60)}”</p>
+                    <p className="mt-1 text-ink">{comment.comment}</p>
                     <button
                       type="button"
                       onClick={() => {
                         setInlineComments((existing) => existing.filter((_, i) => i !== index));
                       }}
-                      className="mt-1 text-rose-700 underline"
+                      className="mt-1.5 font-medium text-danger underline-offset-2 hover:underline"
                     >
                       Remove
                     </button>
@@ -277,7 +307,7 @@ export function ReviewArticlePage() {
           </section>
 
           <section className="space-y-2">
-            <label htmlFor="overall" className="block text-sm font-semibold text-slate-900">
+            <label htmlFor="overall" className="block text-sm font-semibold text-ink">
               Overall feedback
             </label>
             <textarea
@@ -289,36 +319,48 @@ export function ReviewArticlePage() {
               onChange={(event) => {
                 setOverallFeedback(event.target.value);
               }}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-faint"
             />
+            <p className="text-xs text-muted">
+              Required when requesting changes or rejecting; optional on approval.
+            </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-900">Decision</h2>
-            <button
-              type="button"
-              disabled={pending !== null}
+            <h2 className="text-sm font-semibold text-ink">Decision</h2>
+            <Button
+              variant="primary"
+              size="md"
+              block
+              icon="check"
+              disabled={pending !== null && pending !== 'APPROVE'}
+              pending={pending === 'APPROVE'}
               onClick={() => void decide('APPROVE')}
-              className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
             >
-              {pending === 'APPROVE' ? 'Approving…' : 'Approve'}
-            </button>
-            <button
-              type="button"
-              disabled={pending !== null}
+              Approve
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              block
+              icon="edit"
+              disabled={pending !== null && pending !== 'REQUEST_CHANGES'}
+              pending={pending === 'REQUEST_CHANGES'}
               onClick={() => void decide('REQUEST_CHANGES')}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
-              {pending === 'REQUEST_CHANGES' ? 'Sending…' : 'Request changes'}
-            </button>
-            <button
-              type="button"
-              disabled={pending !== null}
+              Request changes
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              block
+              icon="close"
+              disabled={pending !== null && pending !== 'REJECT'}
+              pending={pending === 'REJECT'}
               onClick={() => void decide('REJECT')}
-              className="w-full rounded-md border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60"
             >
-              {pending === 'REJECT' ? 'Rejecting…' : 'Reject'}
-            </button>
+              Reject
+            </Button>
           </section>
         </aside>
       </div>

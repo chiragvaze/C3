@@ -1,25 +1,53 @@
 import type { ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
 
-export type AlertTone = 'error' | 'success' | 'info';
+/**
+ * An inline message attached to the thing it is about — a form, a list, a
+ * dialog (docs/UI-UX.md §12).
+ *
+ * Transient confirmation of an action belongs in a toast instead; this is for
+ * messages that should stay on screen while the reader deals with them.
+ */
+export type AlertTone = 'error' | 'success' | 'info' | 'warning';
 
-const TONE_CLASSES: Record<AlertTone, string> = {
-  error: 'border-rose-200 bg-rose-50 text-rose-800',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  info: 'border-slate-200 bg-slate-50 text-slate-700',
+const TONES: Record<AlertTone, { box: string; icon: IconName; iconClass: string }> = {
+  error: {
+    box: 'border-danger/30 bg-danger-soft/60 text-ink',
+    icon: 'alert',
+    iconClass: 'text-danger',
+  },
+  success: {
+    box: 'border-positive/30 bg-positive-soft/60 text-ink',
+    icon: 'check',
+    iconClass: 'text-positive',
+  },
+  info: { box: 'border-line bg-subtle text-ink', icon: 'info', iconClass: 'text-accent' },
+  warning: {
+    box: 'border-warning/30 bg-warning-soft/60 text-ink',
+    icon: 'alert',
+    iconClass: 'text-warning',
+  },
 };
 
 interface AlertProps {
   tone: AlertTone;
+  title?: string;
   children: ReactNode;
 }
 
-export function Alert({ tone, children }: AlertProps) {
+export function Alert({ tone, title, children }: AlertProps) {
+  const style = TONES[tone];
+
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-md border px-3 py-2 text-sm ${TONE_CLASSES[tone]}`}
+      className={`flex gap-2.5 rounded-lg border px-3.5 py-3 text-sm ${style.box}`}
     >
-      {children}
+      <Icon name={style.icon} className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {title && <p className="font-medium">{title}</p>}
+        <div className={title ? 'text-muted' : ''}>{children}</div>
+      </div>
     </div>
   );
 }

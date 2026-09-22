@@ -104,7 +104,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 py-2"
+      className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-b border-line bg-surface/95 px-2 py-1.5 backdrop-blur-sm"
     >
       {buttons.map((button) => (
         <button
@@ -114,8 +114,10 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           aria-label={button.title}
           aria-pressed={button.isActive()}
           onClick={button.run}
-          className={`rounded px-2 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-            button.isActive() ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+          className={`h-8 min-w-8 rounded-lg px-2 text-sm font-medium transition-colors ${
+            button.isActive()
+              ? 'bg-brand text-on-brand'
+              : 'text-muted hover:bg-subtle hover:text-ink'
           }`}
         >
           {button.label}
@@ -128,8 +130,10 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         aria-label="Link"
         aria-pressed={editor.isActive('link')}
         onClick={handleLink}
-        className={`rounded px-2 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-          editor.isActive('link') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+        className={`h-8 rounded-lg px-2 text-sm font-medium transition-colors ${
+          editor.isActive('link')
+            ? 'bg-brand text-on-brand'
+            : 'text-muted hover:bg-subtle hover:text-ink'
         }`}
       >
         Link

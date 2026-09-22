@@ -1,4 +1,5 @@
 import type { Category } from '../articles/article.types';
+import { selectClass } from '../../components/ui/buttonStyles';
 
 /** `?category=<slug>` (docs/API.md §15, Phase 9 decision BD-6). */
 interface CategoryFilterProps {
@@ -19,7 +20,7 @@ export function CategoryFilter({ categories, value, onChange }: CategoryFilterPr
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        className={selectClass()}
       >
         <option value="">All categories</option>
         {categories.map((category) => (

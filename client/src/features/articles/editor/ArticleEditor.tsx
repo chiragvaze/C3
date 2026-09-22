@@ -24,8 +24,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
     content: initialContent ?? undefined,
     editorProps: {
       attributes: {
-        class:
-          'prose-editor min-h-[24rem] px-4 py-4 focus:outline-none text-slate-900 leading-relaxed',
+        class: 'prose-editor min-h-[26rem] px-4 py-5 focus:outline-none sm:px-6',
         'aria-label': 'Article body',
       },
     },
@@ -36,14 +35,16 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
 
   if (!editor) {
     return (
-      <div className="rounded-lg border border-slate-200 p-4 text-sm text-slate-500" role="status">
-        Loading editor…
-      </div>
+      <div
+        className="min-h-[26rem] animate-shimmer rounded-xl border border-line bg-subtle"
+        role="status"
+        aria-label="Loading editor"
+      />
     );
   }
 
   return (
-    <div className="rounded-lg border border-slate-200">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
       <EditorToolbar editor={editor} />
       <EditorContent editor={editor} />
 
@@ -52,7 +53,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
           role="listbox"
           aria-label="Insert block"
           style={{ top: slashMenu.top, left: slashMenu.left }}
-          className="absolute z-50 w-64 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg"
+          className="absolute z-50 w-64 overflow-hidden rounded-xl border border-line bg-elevated p-1 shadow-pop"
         >
           {slashMenu.items.map((item, index) => (
             <li key={item.title}>
@@ -66,12 +67,12 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
                   event.preventDefault();
                   slashMenu.select(index);
                 }}
-                className={`flex w-full flex-col items-start px-3 py-2 text-left text-sm ${
-                  index === slashMenu.selectedIndex ? 'bg-slate-100' : 'hover:bg-slate-50'
+                className={`flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+                  index === slashMenu.selectedIndex ? 'bg-subtle' : 'hover:bg-subtle'
                 }`}
               >
-                <span className="font-medium text-slate-900">{item.title}</span>
-                <span className="text-xs text-slate-500">{item.hint}</span>
+                <span className="font-medium text-ink">{item.title}</span>
+                <span className="text-xs text-muted">{item.hint}</span>
               </button>
             </li>
           ))}
