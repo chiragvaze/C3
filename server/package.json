@@ -19,6 +19,7 @@
     "format:check": "prettier --check \"src/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "seed:categories": "tsx src/scripts/seedCategories.ts",
     "grant:role": "tsx src/scripts/grantRole.ts"
   },
@@ -42,6 +43,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.18.8",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.0.1",
     "eslint": "^9.37.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^16.4.0",
