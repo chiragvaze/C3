@@ -102,6 +102,20 @@ articleSchema.index({ status: 1, 'publication.scheduledAt': 1 });
 articleSchema.index({ categoryId: 1, status: 1, createdAt: -1 });
 articleSchema.index({ 'review.reviewerId': 1, status: 1 });
 
+// --- Phase 15: reviewer queue (docs/PRD.md §43 — "efficient reviewer queue
+// queries") -------------------------------------------------------------
+// `findClaimableArticles` filters on `status` and sorts by `updatedAt`
+// ascending (oldest-submitted-first). `{status, createdAt}` above cannot
+// serve that sort — different field, and the query needs the update time,
+// not when the draft was first created. Without this index, measured
+// against 1,000 claimable articles: a blocking in-memory SORT stage examined
+// all 1,000 matching documents before returning the 100-row page. With it,
+// the index itself returns rows in the needed order, so the scan can stop as
+// soon as 100 matching rows are found rather than materializing the whole
+// backlog first (docs/TESTING.md's query-count guard does not cover this —
+// it is a plan-shape improvement, not a query-count one).
+articleSchema.index({ status: 1, updatedAt: 1 });
+
 // The public "latest published" listing sorts newest-first, so the index is
 // descending on the publication date. `status + createdAt` cannot serve it:
 // that would order articles by when the draft was started, not when it was

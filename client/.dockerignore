@@ -1,0 +1,24 @@
+# Keeps the build context small and secret-shaped files out of it entirely.
+
+node_modules
+dist
+coverage
+
+# Real secrets/local config. .env.example carries no secret and is kept.
+.env
+.env.*
+!.env.example
+
+# Not needed to build the production bundle.
+# `**/` is required — unlike .gitignore, a bare `*.test.ts` here only matches
+# the context root, not files nested under src/**.
+**/*.test.ts
+**/*.test.tsx
+src/test
+
+.git
+.gitignore
+.eslintcache
+Dockerfile
+.dockerignore
+README.md

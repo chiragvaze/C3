@@ -297,3 +297,41 @@ Use a modular monolith for MVP. Do not introduce microservices prematurely.
 7. Keep UI components reusable.
 8. Avoid premature abstraction.
 9. Keep deployment simple.
+
+## 18. Frontend Bundle & Code Splitting
+
+Implemented in Phase 15 (`docs/PRD.md` §43 — "fast initial page load").
+
+A bundle analysis (`rollup-plugin-visualizer`, run via `ANALYZE=1 npm run
+build` in `client/`, output git-ignored) found TipTap/ProseMirror at ~865 kB
+pre-gzip — larger than React itself, and pulled into the single bundle every
+visitor downloaded regardless of whether they ever opened an article or the
+editor.
+
+Eight routes are code-split with `React.lazy()` (`client/src/routes/
+AppRoutes.tsx`), in two groups:
+
+- The three routes that render article content (`ArticlePage`,
+  `WriteArticlePage`, `ReviewArticlePage`) — the TipTap/ProseMirror payload
+  now loads only on navigation to one of them, and is fetched once and shared
+  across all three (Rollup's automatic shared-chunk deduplication, not a
+  manual `manualChunks` configuration).
+- The admin, moderation, reviewer-queue and analytics routes — visited by a
+  small fraction of sessions (Admin/Reviewer roles only).
+
+Measured effect on the production build: the initial bundle dropped from
+897.6 kB (272.2 kB gzip) to 372.9 kB (112.1 kB gzip) — a ~58% reduction in
+what the landing page, Explore, Trending and every other non-lazy route now
+require. Full before/after figures are in the Phase 15 report.
+
+Every lazy route is wrapped in one shared `<Suspense>` fallback
+(`RouteFallback`) and one shared error boundary (`RouteErrorBoundary`) that
+catches a chunk failing to load — a stale hash after a deploy, a dropped
+connection — and offers a reload rather than a blank page. Route guards
+(`ProtectedRoute`) wrap the lazy element exactly as they wrapped the eager
+one; authorization is unaffected because it happens server-side regardless
+of when the client-side code arrives (`SECURITY.md` §1).
+
+Deliberately not split: auth screens, profile/settings, discovery listings,
+Saved and My Articles — small, dependency-light components where a second
+network round trip would cost more than it saves.

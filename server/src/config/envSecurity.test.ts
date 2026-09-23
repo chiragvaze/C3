@@ -13,10 +13,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const PRODUCTION_ENV = {
   NODE_ENV: 'production',
-  MONGODB_URI: 'mongodb://127.0.0.1:27017/ccc_prod',
+  MONGODB_URI: 'mongodb+srv://ccc-app:x@ccc-prod.example.mongodb.net/ccc_prod',
   CLIENT_URL: 'https://ccc.example.edu',
   JWT_SECRET: 'a-real-production-secret-of-sufficient-length',
   COLLEGE_EMAIL_DOMAINS: 'vcet.edu.in',
+  MAIL_TRANSPORT: 'smtp',
+  SMTP_HOST: 'smtp.example.com',
+  SMTP_USER: 'ccc-app',
+  SMTP_PASSWORD: 'a-real-smtp-password',
 } as const;
 
 function applyEnv(values: Record<string, string>): void {
@@ -88,6 +92,43 @@ describe('production configuration guards', () => {
 
     expect(exited).toBe(true);
     expect(problems).toContain('CLIENT_URL');
+  });
+
+  it('refuses the local file mail transport in production', async () => {
+    const { exited, problems } = await loadConfig({
+      ...PRODUCTION_ENV,
+      MAIL_TRANSPORT: 'file',
+    });
+
+    expect(exited).toBe(true);
+    expect(problems).toContain('MAIL_TRANSPORT');
+  });
+
+  it('refuses a loopback MongoDB URI in production', async () => {
+    const { exited, problems } = await loadConfig({
+      ...PRODUCTION_ENV,
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/ccc_prod',
+    });
+
+    expect(exited).toBe(true);
+    expect(problems).toContain('MONGODB_URI');
+  });
+
+  it('refuses SMTP transport with missing credentials, in any environment', async () => {
+    const { exited, problems } = await loadConfig({
+      NODE_ENV: 'development',
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/ccc_dev',
+      CLIENT_URL: 'http://localhost:5173',
+      JWT_SECRET: 'a-local-development-secret-of-sufficient-length',
+      COLLEGE_EMAIL_DOMAINS: 'vcet.edu.in',
+      MAIL_TRANSPORT: 'smtp',
+      // SMTP_HOST/SMTP_USER/SMTP_PASSWORD deliberately omitted.
+    });
+
+    expect(exited).toBe(true);
+    expect(problems).toContain('SMTP_HOST');
+    expect(problems).toContain('SMTP_USER');
+    expect(problems).toContain('SMTP_PASSWORD');
   });
 
   it('never echoes the offending value back into the log', async () => {

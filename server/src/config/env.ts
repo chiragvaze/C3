@@ -94,14 +94,27 @@ const envSchema = z.object({
 
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().max(1440).default(30),
 
-  // Only the local file outbox is implemented. An SMTP transport is added
-  // when the email provider is chosen (docs/PRD.md §50).
-  MAIL_TRANSPORT: z.enum(['file']).default('file'),
+  // `file` is the local development outbox; `smtp` is the production
+  // transport, added in Phase 16 once "final email provider" (docs/PRD.md
+  // §50) had an answer: any SMTP-compatible provider, so the college is never
+  // locked into one vendor's proprietary API.
+  MAIL_TRANSPORT: z.enum(['file', 'smtp']).default('file'),
 
-  // Relative to the server package root. Git-ignored.
+  // Relative to the server package root. Git-ignored. Only used by `file`.
   MAIL_OUTBOX_DIR: z.string().min(1).default('.mail'),
 
   EMAIL_FROM: z.string().min(1).default('CCC <no-reply@localhost>'),
+
+  // --- Phase 16: SMTP transport --------------------------------------------
+  // Required only when MAIL_TRANSPORT=smtp (enforced below, not by `.default`,
+  // so a misconfigured production deployment fails at startup rather than
+  // silently sending nothing).
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).default(587),
+  // STARTTLS on 587 is the common case; SMTPS on 465 needs this true.
+  SMTP_SECURE: booleanFlagSchema.default(false),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
 
   // --- Phase 5: reviewer workflow ----------------------------------------
 
@@ -141,13 +154,37 @@ const PLACEHOLDER_SECRETS = new Set([
 ]);
 
 /**
- * Production-only configuration guards.
+ * Substrings that identify a loopback host. A heuristic, not a full URI
+ * parse — good enough to catch "forgot to point at the real database," which
+ * is the actual failure mode this guards against, without the complexity of
+ * parsing a `mongodb+srv://` connection string properly.
+ */
+const LOOPBACK_HOST_PATTERNS = ['localhost', '127.0.0.1', '::1'];
+
+/**
+ * Configuration guards (docs/SECURITY.md §21, Phase 16).
  *
  * Refusing to boot is the only enforcement that works here: a warning in a log
- * nobody reads is not a control, and both of these mistakes are silent —
- * the application behaves perfectly while being wide open.
+ * nobody reads is not a control, and every mistake caught below is silent —
+ * the application behaves perfectly while being wide open, undeliverable, or
+ * pointed at the wrong database.
  */
 const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx): void => {
+  // Required whenever SMTP is selected, in any environment — a developer
+  // testing the transport locally deserves the same clear failure as
+  // production does, not a mysterious send failure at the first email.
+  if (value.MAIL_TRANSPORT === 'smtp') {
+    for (const field of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD'] as const) {
+      if (!value[field]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} is required when MAIL_TRANSPORT=smtp.`,
+        });
+      }
+    }
+  }
+
   if (value.NODE_ENV !== 'production') return;
 
   if (PLACEHOLDER_SECRETS.has(value.JWT_SECRET)) {
@@ -166,6 +203,30 @@ const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx
       code: 'custom',
       path: ['CLIENT_URL'],
       message: 'CLIENT_URL must use https in production (docs/SECURITY.md §21).',
+    });
+  }
+
+  // The file outbox writes to local disk, which most production hosts either
+  // do not persist or do not expose to an operator — verification and reset
+  // links would be sent successfully and then be unreachable by anyone
+  // (docs/PRD.md §50 — "final email provider").
+  if (value.MAIL_TRANSPORT === 'file') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MAIL_TRANSPORT'],
+      message:
+        'MAIL_TRANSPORT=file writes to local disk and must not be used in production. Set MAIL_TRANSPORT=smtp with real SMTP credentials.',
+    });
+  }
+
+  // A production deployment pointed at a loopback database is either still
+  // wired to a developer's laptop or was never updated after copying
+  // `.env.example` — either way it is not talking to the real database.
+  if (LOOPBACK_HOST_PATTERNS.some((host) => value.MONGODB_URI.includes(host))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MONGODB_URI'],
+      message: 'MONGODB_URI points at a loopback address, not a production database.',
     });
   }
 };

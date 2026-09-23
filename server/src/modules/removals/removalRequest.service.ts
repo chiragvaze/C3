@@ -2,7 +2,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
 import { logger } from '../../utils/logger.js';
 import type { UserDocument } from '../users/user.model.js';
-import { findById as findUserById } from '../users/user.repository.js';
+import { findById as findUserById, findByIds as findUsersByIds } from '../users/user.repository.js';
 import * as articleRepository from '../articles/article.repository.js';
 import { loadInteractableArticle } from '../interactions/interaction.service.js';
 import { recordAudit } from '../audit/audit.service.js';
@@ -72,17 +72,14 @@ export async function listRemovalRequestsForAdmin(
   const articleIds = requests.map((request) => request.articleId);
   const requesterIds = requests.map((request) => request.requesterId);
 
+  // Batched — Phase 15: this previously ran one `findById` per request row.
   const [articles, requesters] = await Promise.all([
     articleRepository.findArticlesByIds(articleIds),
-    Promise.all(requesterIds.map((id) => findUserById(id.toString()))),
+    findUsersByIds(requesterIds),
   ]);
 
   const articleMap = new Map(articles.map((article) => [article.id as string, article]));
-  const requesterMap = new Map(
-    requesters
-      .filter((user): user is NonNullable<typeof user> => user !== null)
-      .map((user) => [user.id as string, user]),
-  );
+  const requesterMap = new Map(requesters.map((user) => [user.id as string, user]));
 
   return {
     requests: requests.map((request) =>

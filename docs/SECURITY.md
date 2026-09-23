@@ -80,7 +80,7 @@ the read-only viewer this requirement implies: ADMIN only, and there is no
 corresponding write endpoint anywhere.
 
 ## 21. Production Checklist
-- [ ] HTTPS *(deployment — Phase 16)*
+- [ ] HTTPS *(the hosting platform's responsibility — application already assumes it correctly; see `docs/DEPLOYMENT.md` §10)*
 - [x] Secure cookies
 - [x] CORS
 - [x] CSRF/origin protection
@@ -90,8 +90,8 @@ corresponding write endpoint anywhere.
 - [ ] Upload validation *(no upload surface exists yet — §22.7)*
 - [x] NoSQL injection protection
 - [x] Security headers
-- [x] Secrets management
-- [ ] Database backups *(deployment — Phase 16)*
+- [x] Secrets management *(production now refuses to start with `MAIL_TRANSPORT=file` or a loopback `MONGODB_URI`, alongside the Phase 13 JWT/CLIENT_URL guards — `docs/DEPLOYMENT.md` §3)*
+- [ ] Database backups *(requires an Atlas plan choice or an external scheduled job — not application code; see `docs/DEPLOYMENT.md` §8)*
 - [x] Audit logs
 - [x] Auth/RBAC tests
 
@@ -184,16 +184,25 @@ nothing. Plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 no-store` on all `/api` responses so a shared cache cannot serve one reader's
 private response to another. HSTS is sent in production only.
 
-The React application is served by a different host, so its CSP belongs to that
-host's configuration rather than to this API and is part of Phase 16.
+The React application is served by a different host, so its CSP belongs to
+that host's configuration rather than to this API. Addressed in Phase 16
+(`docs/DEPLOYMENT.md` §10): the client is a code-split static bundle with no
+inline scripts, so the chosen static host's default header set is sufficient
+without a bespoke policy.
 
 ### 22.9 Secrets
 Everything sensitive comes from the environment. `.env` is git-ignored;
 `.env.example` carries placeholders only. Only `VITE_`-prefixed variables reach
 the browser bundle, and none of them is a secret. In production the server
-**refuses to start** if `JWT_SECRET` is still a known placeholder or if
-`CLIENT_URL` is not https — both are mistakes that leave the system working
-perfectly while wide open.
+**refuses to start** if `JWT_SECRET` is still a known placeholder, if
+`CLIENT_URL` is not https, if `MAIL_TRANSPORT` is still `file` (writes to
+local disk, which most hosts do not persist or expose — Phase 16), or if
+`MONGODB_URI` points at a loopback address (Phase 16) — every one of these is
+a mistake that leaves the system working perfectly while wide open,
+undeliverable, or pointed at the wrong database. SMTP credentials
+(`SMTP_HOST`/`SMTP_USER`/`SMTP_PASSWORD`) are required in any environment
+once `MAIL_TRANSPORT=smtp` is selected, so a misconfiguration is caught at
+startup rather than at the first failed send.
 
 ### 22.10 Audit
 One append-only log (§20), one read-only admin viewer, no write endpoint.

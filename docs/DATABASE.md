@@ -416,6 +416,7 @@ users: unique email, unique username, role, accountStatus
 articles: unique slug, authorId+status, status+createdAt,
           status+publication.scheduledAt, status+publication.publishedAt desc,
           categoryId+status+createdAt, review.reviewerId+status,
+          status+updatedAt (Phase 15 — reviewer queue),
           status+engagement.likeCount desc, status+engagement.commentCount desc,
           tagIds+status+publication.publishedAt desc, text index on title
 article_versions: articleId+versionNumber unique
@@ -459,6 +460,17 @@ article" guarantee (§12), `removal_requests.status+createdAt` and
 `audit_logs.targetType+targetId+createdAt` back their respective admin
 queues, and `audit_logs.actorId+createdAt` supports filtering the audit log
 by actor.
+
+The Phase 15 addition, `articles.status+updatedAt`, serves the reviewer queue
+(`PRD.md` §43 — "efficient reviewer queue queries"). `findClaimableArticles`
+filters on `status` and sorts by `updatedAt` ascending; the existing
+`status+createdAt` index cannot serve that sort (different field, and the
+query needs when an article was last touched, not first drafted). Measured
+against a 1,000-article claimable backlog: without this index, a blocking
+in-memory `SORT` stage examined all 1,000 matching documents to return a
+100-row page; with it, the index itself returns rows in order and the scan
+stops once 100 are found (`server/src/test/indexPlan.test.ts` is the
+permanent regression guard; full plans are in the Phase 15 report).
 
 ## 17. Data Rules
 - Public articles remain attributable to their author.

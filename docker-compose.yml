@@ -1,0 +1,55 @@
+# Production-oriented Compose file for the two CCC application containers
+# (Phase 16, docs/DEPLOYMENT.md §14).
+#
+# Deliberately two services, not three: MongoDB is not included here because
+# the chosen production database is MongoDB Atlas (docs/DEPLOYMENT.md §4) —
+# adding a `mongo` container would contradict that decision and give a false
+# impression of where production data actually lives. Point `MONGODB_URI` at
+# your Atlas cluster; this file never runs a database.
+#
+# Useful for a single-host deployment (a VPS running both containers) or for
+# a full local rehearsal of the production images. Deploying `server/` and
+# `client/` to two separate platforms (e.g. Render + Netlify, as documented)
+# does not need this file at all — each Dockerfile stands on its own.
+
+services:
+  server:
+    build:
+      context: ./server
+    image: ccc-server:local
+    restart: unless-stopped
+    ports:
+      - '5000:5000'
+    # Reuses the exact file already used for local (non-Docker) development
+    # (docs/DEPLOYMENT.md §3) — no new place for secrets to live, and nothing
+    # in it is baked into the image; it is read by the container at startup.
+    env_file:
+      - ./server/.env
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  client:
+    build:
+      context: ./client
+      args:
+        # Baked in at build time (client/Dockerfile explains why). Override
+        # with the server's real public URL, e.g.:
+        #   VITE_API_BASE_URL=https://api.example.edu/api docker compose build client
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+    image: ccc-client:local
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    depends_on:
+      server:
+        condition: service_healthy

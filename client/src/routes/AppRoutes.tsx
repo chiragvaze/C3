@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { HomePage } from '../pages/HomePage';
@@ -6,14 +7,8 @@ import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { AccountPage } from '../pages/AccountPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { ProfileSettingsPage } from '../pages/settings/ProfileSettingsPage';
-import { WriteArticlePage } from '../pages/articles/WriteArticlePage';
 import { MyArticlesPage } from '../pages/articles/MyArticlesPage';
 import { ArticleListPage } from '../pages/articles/ArticleListPage';
-import { ArticlePage } from '../pages/articles/ArticlePage';
-import { PublishingPage } from '../pages/admin/PublishingPage';
-import { AdminAnalyticsPage } from '../pages/admin/AnalyticsPage';
-import { ModerationPage } from '../pages/admin/ModerationPage';
-import { MyAnalyticsPage } from '../pages/analytics/MyAnalyticsPage';
 import { SavedArticlesPage } from '../pages/SavedArticlesPage';
 import { ExplorePage } from '../pages/discovery/ExplorePage';
 import { TrendingPage } from '../pages/discovery/TrendingPage';
@@ -21,14 +16,68 @@ import { FeaturedPage } from '../pages/discovery/FeaturedPage';
 import { CategoriesPage } from '../pages/discovery/CategoriesPage';
 import { CategoryPage } from '../pages/discovery/CategoryPage';
 import { FeedPage } from '../pages/discovery/FeedPage';
-import { ReviewQueuePage } from '../pages/reviews/ReviewQueuePage';
-import { ReviewArticlePage } from '../pages/reviews/ReviewArticlePage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { VerifyEmailPage } from '../pages/auth/VerifyEmailPage';
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage';
 import { ProtectedRoute } from './ProtectedRoute';
+import { RouteFallback } from './RouteFallback';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
+
+/**
+ * Lazy-loaded routes (Phase 15, docs/PRD.md §43).
+ *
+ * Two groups, chosen from measurement (`docs/ARCHITECTURE.md` §18), not
+ * guesswork:
+ *
+ * - The three routes that render article content pull in TipTap/ProseMirror,
+ *   which a bundle analysis showed at ~865 kB pre-gzip — the single largest
+ *   dependency in the app, larger than React itself. Every anonymous visit
+ *   to the landing page, Explore, or Trending previously paid for that
+ *   regardless of whether the visitor ever read or wrote an article.
+ * - The admin, moderation and reviewer surfaces are visited by a small
+ *   fraction of users (Admin/Reviewer roles only) and were explicitly named
+ *   as lazy-loading candidates.
+ *
+ * Deliberately NOT lazy: auth screens, profile/settings, discovery listings,
+ * Saved and My Articles — small components with no heavy dependency, where a
+ * second network round-trip would cost more than it saves (docs/PRD.md §43 —
+ * "fast initial page load" applies to these too, and they're already fast).
+ */
+const ArticlePage = lazy(() =>
+  import('../pages/articles/ArticlePage').then((m) => ({ default: m.ArticlePage })),
+);
+const WriteArticlePage = lazy(() =>
+  import('../pages/articles/WriteArticlePage').then((m) => ({ default: m.WriteArticlePage })),
+);
+const ReviewArticlePage = lazy(() =>
+  import('../pages/reviews/ReviewArticlePage').then((m) => ({ default: m.ReviewArticlePage })),
+);
+const ReviewQueuePage = lazy(() =>
+  import('../pages/reviews/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage })),
+);
+const PublishingPage = lazy(() =>
+  import('../pages/admin/PublishingPage').then((m) => ({ default: m.PublishingPage })),
+);
+const AdminAnalyticsPage = lazy(() =>
+  import('../pages/admin/AnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })),
+);
+const ModerationPage = lazy(() =>
+  import('../pages/admin/ModerationPage').then((m) => ({ default: m.ModerationPage })),
+);
+const MyAnalyticsPage = lazy(() =>
+  import('../pages/analytics/MyAnalyticsPage').then((m) => ({ default: m.MyAnalyticsPage })),
+);
+
+/** Wraps one lazy element with the shared fallback and failure handling. */
+function lazyRoute(element: ReactNode) {
+  return (
+    <RouteErrorBoundary>
+      <Suspense fallback={<RouteFallback />}>{element}</Suspense>
+    </RouteErrorBoundary>
+  );
+}
 
 /**
  * Route table for the application.
@@ -55,7 +104,7 @@ export function AppRoutes() {
         {/* Published articles are readable without an account
             (docs/PRD.md §8, docs/API.md §3) */}
         <Route path="articles" element={<ArticleListPage />} />
-        <Route path="articles/:slug" element={<ArticlePage />} />
+        <Route path="articles/:slug" element={lazyRoute(<ArticlePage />)} />
 
         {/* Discovery (docs/UI-UX.md §2, docs/API.md §15) — all public */}
         <Route path="explore" element={<ExplorePage />} />
@@ -74,8 +123,8 @@ export function AppRoutes() {
 
           {/* Saved Articles is private to its owner (docs/PRD.md §24) */}
           <Route path="saved" element={<SavedArticlesPage />} />
-          <Route path="write" element={<WriteArticlePage />} />
-          <Route path="write/:id" element={<WriteArticlePage />} />
+          <Route path="write" element={lazyRoute(<WriteArticlePage />)} />
+          <Route path="write/:id" element={lazyRoute(<WriteArticlePage />)} />
 
           {/* The personalized feed (docs/PRD.md §14, Phase 9 decision BD-7).
               `HomePage` at `/` is untouched. */}
@@ -83,25 +132,25 @@ export function AppRoutes() {
 
           {/* The author's own readership figures (docs/PRD.md §32.1).
               Private: the server resolves the owner from the session. */}
-          <Route path="dashboard/analytics" element={<MyAnalyticsPage />} />
+          <Route path="dashboard/analytics" element={lazyRoute(<MyAnalyticsPage />)} />
         </Route>
 
         {/* Reviewer workflow (docs/UI-UX.md §8, §9) */}
         <Route element={<ProtectedRoute allowedRoles={['REVIEWER', 'ADMIN']} />}>
-          <Route path="reviews" element={<ReviewQueuePage />} />
-          <Route path="reviews/:articleId" element={<ReviewArticlePage />} />
+          <Route path="reviews" element={lazyRoute(<ReviewQueuePage />)} />
+          <Route path="reviews/:articleId" element={lazyRoute(<ReviewArticlePage />)} />
         </Route>
 
         {/* Publishing (docs/DEVELOPMENT-PLAN.md Phase 7). Administrators only;
             the server authorises every action again. */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
-          <Route path="admin/publishing" element={<PublishingPage />} />
+          <Route path="admin/publishing" element={lazyRoute(<PublishingPage />)} />
           {/* Platform analytics only (docs/PRD.md §32.3, Phase 10 decision
               BD-11). */}
-          <Route path="admin/analytics" element={<AdminAnalyticsPage />} />
+          <Route path="admin/analytics" element={lazyRoute(<AdminAnalyticsPage />)} />
           {/* Reports, removal requests and the audit-log viewer
               (docs/DEVELOPMENT-PLAN.md Phase 11). */}
-          <Route path="admin/moderation" element={<ModerationPage />} />
+          <Route path="admin/moderation" element={lazyRoute(<ModerationPage />)} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

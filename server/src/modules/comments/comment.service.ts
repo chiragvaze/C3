@@ -1,9 +1,9 @@
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
 import { logger } from '../../utils/logger.js';
 import type { UserDocument } from '../users/user.model.js';
-import { findById as findUserById } from '../users/user.repository.js';
+import { findByIds as findUsersByIds } from '../users/user.repository.js';
 import * as articleRepository from '../articles/article.repository.js';
 import * as interactionRepository from '../interactions/interaction.repository.js';
 import { loadInteractableArticle } from '../interactions/interaction.service.js';
@@ -26,17 +26,21 @@ import type {
  * never points at another reply and no third level can exist.
  */
 
-/** Resolve the authors of a batch of comments in one query. */
+/**
+ * Resolve the authors of a batch of comments in one query (Phase 15).
+ *
+ * Previously issued one `findById` per unique author — on a busy thread with
+ * many distinct commenters, a query per author. `findByIds` runs a single
+ * `$in` query instead, the same batching idiom used for article authors in
+ * `article.service.ts`.
+ */
 async function loadAuthors(comments: CommentDocument[]): Promise<Map<string, UserDocument>> {
-  const ids = [...new Set(comments.map((comment) => comment.authorId.toString()))];
-  const authors = await Promise.all(ids.map((id) => findUserById(id)));
+  const ids = [...new Set(comments.map((comment) => comment.authorId.toString()))].map(
+    (id) => new Types.ObjectId(id),
+  );
+  const authors = await findUsersByIds(ids);
 
-  const map = new Map<string, UserDocument>();
-  for (const author of authors) {
-    if (author) map.set(author.id as string, author);
-  }
-
-  return map;
+  return new Map(authors.map((author) => [author.id as string, author]));
 }
 
 /**

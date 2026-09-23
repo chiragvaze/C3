@@ -1,0 +1,9 @@
+# SPA deep-link fallback (Phase 16, docs/DEPLOYMENT.md).
+#
+# This is a client-side-routed single-page app: a direct load or refresh at
+# e.g. /articles/some-slug has no matching file on the static host and must
+# fall back to index.html, which then lets React Router resolve the path.
+# Recognised by Netlify and Cloudflare Pages. Vercel uses vercel.json instead
+# (see client/vercel.json) — both are provided so the choice of static host
+# in docs/DEPLOYMENT.md is not forced by this file alone.
+/*    /index.html   200

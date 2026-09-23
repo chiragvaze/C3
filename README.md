@@ -3,11 +3,14 @@
 A college-wide digital publication platform where students and teachers publish
 articles, reviewers review submissions, and admins manage the platform.
 
-> **Current status: Phase 1 (Authentication) complete.**
-> Registration, email verification, teacher approval gating, login/logout,
-> password reset and the RBAC foundation are implemented. Articles, reviews,
-> publishing, social features, discovery, analytics and admin tooling are
-> delivered by later phases — see [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md).
+> **Current status: Phases 0–16 complete.**
+> Authentication, articles, the reviewer/publishing workflow, social
+> engagement, discovery, analytics, moderation/admin tooling, a redesigned
+> UI with light/dark mode, security hardening, a layered test suite,
+> performance work, and production deployment configuration are all
+> implemented — see [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md)
+> for the phase-by-phase breakdown and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+> for how to run this in production.
 
 ---
 
@@ -27,6 +30,8 @@ changing code.
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Security requirements |
 | [`docs/CODING-RULES.md`](docs/CODING-RULES.md) | Implementation conventions |
 | [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md) | Implementation phases and order |
+| [`docs/TESTING.md`](docs/TESTING.md) | Testing strategy, layers, and the test matrix |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production architecture, hosting, and external setup steps |
 
 ---
 
@@ -75,13 +80,19 @@ Edit `server/.env` and set at minimum:
 | `REMEMBER_ME_TTL_DAYS` | "Remember Me" length in days (default 30) |
 | `EMAIL_VERIFICATION_TTL_HOURS` | Verification link lifetime (default 24) |
 | `PASSWORD_RESET_TTL_MINUTES` | Reset link lifetime (default 30) |
-| `MAIL_TRANSPORT` | `file` — the local development outbox |
-| `MAIL_OUTBOX_DIR` | Outbox directory, git-ignored (default `.mail`) |
+| `MAIL_TRANSPORT` | `file` (local dev outbox) or `smtp` (production — **required** in production) |
+| `MAIL_OUTBOX_DIR` | Outbox directory, git-ignored (default `.mail`); only used by `file` |
 | `EMAIL_FROM` | From address on outgoing mail |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Required when `MAIL_TRANSPORT=smtp` — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §6 |
+| `SMTP_PORT`, `SMTP_SECURE` | SMTP connection settings (defaults `587` / `false`) |
 | `REVIEW_LOCK_TIMEOUT_MINUTES` | Reviewer claim lifetime (default 30) |
 | `PUBLISH_SCHEDULER_ENABLED` | Run the publication scheduler (default `true`; always off under `test`) |
 | `PUBLISH_SCHEDULER_INTERVAL_SECONDS` | Scheduler poll interval (default 60) |
 | `PUBLISH_MAX_SCHEDULE_DAYS` | Furthest a publication may be scheduled (default 365) |
+
+In production (`NODE_ENV=production`), the server also refuses to start with
+a placeholder `JWT_SECRET`, a non-`https` `CLIENT_URL`, `MAIL_TRANSPORT=file`,
+or a loopback `MONGODB_URI` — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §3.
 
 Generate a signing key with:
 
@@ -180,9 +191,11 @@ The client has no test suite yet; broader end-to-end testing is Phase 14.
 
 ## Development email
 
-There is no SMTP provider configured. `MAIL_TRANSPORT=file` writes each
-outgoing message to `server/.mail/` as an HTML file — open the newest one and
-click the verification or reset link.
+Local development uses no SMTP provider by default. `MAIL_TRANSPORT=file`
+writes each outgoing message to `server/.mail/` as an HTML file — open the
+newest one and click the verification or reset link. Production uses
+`MAIL_TRANSPORT=smtp` against a real provider — see
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §6.
 
 That directory is git-ignored because the files contain live single-use tokens.
 Tokens and links are deliberately **never written to the logs**
@@ -336,8 +349,45 @@ recorded in an append-only audit log with a read-only admin viewer.
 - CORS allows exactly one configured origin with credentials enabled; wildcard
   origins are rejected by configuration.
 - Auth endpoints are rate-limited and validate the request origin.
-- Baseline security headers are applied via Helmet. Full CSP/HSTS tuning and
-  token-based CSRF are Phase 13.
+- A full security-header policy (CSP, HSTS in production, frame protection,
+  `Permissions-Policy`, `Cache-Control: no-store`) is applied — see
+  [`docs/SECURITY.md`](docs/SECURITY.md) §22.
+- The server refuses to start in production with a placeholder JWT secret, a
+  non-HTTPS `CLIENT_URL`, the local-disk mail transport, or a loopback
+  database URI — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §3.
+
+---
+
+## Deployment
+
+Production architecture, the chosen hosting approach and why, every required
+environment variable, MongoDB Atlas setup, SMTP provider setup, backups, and
+the exact external (non-repository) steps are all in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). In short: a static frontend build
+on any static host (Netlify/Vercel/Cloudflare Pages — SPA fallback config for
+both is already in this repo), a long-running Node.js API on any host that
+keeps a persistent process (Render/Railway/Fly.io/a VPS — required because
+the publication scheduler runs in-process), and MongoDB Atlas.
+
+### Docker
+
+A production `Dockerfile` is provided for both packages
+(`server/Dockerfile`, `client/Dockerfile`) as an alternative to a platform's
+native buildpack — full details, verified build/run commands, and image
+sizes in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §11.
+
+```bash
+# Backend — reads all configuration from the environment at container start
+docker build -t ccc-server ./server
+docker run -d -p 5000:5000 --env-file server/.env ccc-server
+
+# Frontend — the API URL is baked in at build time (see docs/DEPLOYMENT.md §11)
+docker build -t ccc-client --build-arg VITE_API_BASE_URL=http://localhost:5000/api ./client
+docker run -d -p 8080:8080 ccc-client
+
+# Or both together (no MongoDB container — MongoDB Atlas is the production database)
+docker compose up -d --build
+```
 
 ---
 

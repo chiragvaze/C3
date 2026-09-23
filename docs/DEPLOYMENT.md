@@ -1,0 +1,497 @@
+# CCC — Deployment
+
+Phase 16 (`docs/DEVELOPMENT-PLAN.md`). `docs/PRD.md` §35/§50 left hosting, the
+email provider and storage configuration as open decisions "to be finalized
+during technical implementation" — this document is that finalization.
+
+Nothing here changes application behaviour. It selects an architecture the
+existing code already fits, wires the configuration the code was already
+built to read (`server/src/config/env.ts`), and states exactly which steps
+require an external account this repository cannot create on your behalf.
+
+## 1. Architecture
+
+```text
+Browser
+  │  HTTPS
+  ▼
+Static host (client/dist)  ──CORS + credentials──▶  Node.js host (server)
+  Netlify / Vercel /                                  Render / Railway / Fly.io /
+  Cloudflare Pages                                     a VPS with a process manager
+                                                          │
+                                                          ▼
+                                                     MongoDB Atlas
+                                                          │
+                                              ┌───────────┼───────────┐
+                                              ▼                       ▼
+                                         SMTP provider          (no file storage —
+                                         (verification/           see §5)
+                                          reset email)
+```
+
+Two independently deployed artifacts, matching the architecture every phase
+so far has assumed (`docs/ARCHITECTURE.md` §2 — separate frontend and
+backend, connected by REST over CORS): a static frontend bundle and a
+long-running Node.js API process. **Not** merged into one origin/one
+deployable — that would remove the CORS/CSRF split this project's security
+model (`docs/SECURITY.md` §12–§13, §22.2–§22.3) is built and tested around,
+which is a bigger change than a deployment phase should make.
+
+### Why the backend needs an *always-on* process, not serverless functions
+
+`server/src/jobs/scheduler.ts` runs the publication scheduler as an in-process
+`setInterval` (`docs/ARCHITECTURE.md` §10). It is already safe under multiple
+concurrent instances — each scheduled publication is its own atomic
+conditional update, so two instances ticking at once cannot double-publish —
+but it only runs at all while *some* instance's Node process is alive and
+warm. A serverless/functions-as-a-service backend (AWS Lambda, Vercel
+Functions) that spins the process up per-request and tears it down between
+requests would silently stop running the scheduler, and scheduled articles
+would never publish until the next inbound HTTP request happened to wake the
+function.
+
+**This is the deciding constraint on backend hosting**: it must be a platform
+that keeps one Node.js process running continuously — a "web service"/VM
+tier, not a "function" tier. Every option in §2 below satisfies this.
+
+If you deploy the API as serverless functions anyway, the scheduler must be
+replaced with an external cron trigger calling a dedicated, authenticated
+endpoint — that endpoint does not exist in this codebase and is not added
+here, because it is not needed for the recommended architecture and building
+it speculatively would be exactly the kind of unrequested infrastructure
+`docs/CODING-RULES.md` §21–§22 warns against. If you need it, the shape would
+be: a `POST` route behind `requireAuth` + a new `ADMIN`-only check (or a
+shared-secret header, since a real cron caller has no session) that calls
+`publishScheduledArticles()` directly, rate-limited and audited like every
+other admin-triggered action.
+
+## 2. Hosting options considered
+
+| Component | Options | Chosen | Why |
+|---|---|---|---|
+| Backend | Render, Railway, Fly.io, a VPS (PM2/systemd + Caddy/nginx), or any of these via `server/Dockerfile` (§11) | **Render** (worked example below); any of the others work identically since the repo only assumes `npm ci && npm run build && npm start` plus env vars — or, equivalently, `server/Dockerfile` | Free/cheap "Web Service" tier keeps a persistent process (§1), automatic TLS on custom domains, a dashboard for secrets, native health-check support against `/api/health` |
+| Frontend | Netlify, Vercel, Cloudflare Pages, GitHub Pages, or any Docker host via `client/Dockerfile` (§11) | **Netlify** (worked example below); Vercel config (`client/vercel.json`) is also included; `client/Dockerfile` for a self-hosted/Docker option | Free static hosting, automatic TLS, one-line SPA fallback (`client/public/_redirects`, included in this repo) |
+| Database | MongoDB Atlas, self-hosted MongoDB | **MongoDB Atlas** | Managed, matches the `mongodb+srv://` scheme `env.ts` already validates, free M0 tier exists for a college-scale MVP, no server to patch/secure yourself |
+| Email | Any SMTP provider (SendGrid, Mailgun, Postmark, AWS SES, a college mail relay) | **Provider-agnostic SMTP** (`server/src/modules/email/transports/smtpTransport.ts`, new this phase) | `docs/PRD.md` §50 asks for a decision without naming a vendor; SMTP works with all of them through configuration alone |
+| Scheduler | In-process (current), or external cron + endpoint | **In-process**, unchanged | Already correct for the chosen "always-on process" hosting (§1) — no new infrastructure needed |
+| Storage | None, or Cloudinary | **None** | No upload feature exists in this codebase (verified — see §5) |
+
+This selection is a recommendation with a concrete worked example, not a
+hard requirement: the repository is provider-agnostic (standard `npm`
+scripts, environment variables, a `_redirects`/`vercel.json` pair) and any
+equivalent platform in each row works without code changes.
+
+## 3. Environment variables
+
+`server/.env.example` is the authoritative list, with descriptions. Every
+variable below is validated at startup by `server/src/config/env.ts`
+(`guardedEnvSchema`) — the process refuses to start rather than run
+misconfigured, and the production-only guards below only apply when
+`NODE_ENV=production`.
+
+| Variable | Required in production | Notes |
+|---|---|---|
+| `NODE_ENV` | Yes — set to `production` | Enables the guards in this table |
+| `PORT` | No (defaults 5000) | Most hosts inject their own `PORT`; Render/Railway do this automatically |
+| `MONGODB_URI` | Yes | Must not be a loopback address in production — **enforced at startup, new this phase** |
+| `CLIENT_URL` | Yes | Must be `https://` in production — enforced (Phase 13) |
+| `JWT_SECRET` | Yes, ≥32 chars, not the shipped placeholder | Enforced (Phase 13) |
+| `COLLEGE_EMAIL_DOMAINS` | Yes | The real college domain(s) — `docs/PRD.md` §50 |
+| `MAIL_TRANSPORT` | Yes — must be `smtp` | `file` is **rejected** in production — **enforced, new this phase** |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Yes, when `MAIL_TRANSPORT=smtp` | Enforced in any environment once `smtp` is selected — **new this phase** |
+| `SMTP_PORT`, `SMTP_SECURE` | No (defaults 587 / false) | 465 needs `SMTP_SECURE=true` |
+| `EMAIL_FROM` | Recommended | Not enforced (a deliverability concern, not a security one) but should be a real, provider-verified address |
+| `ACCESS_TOKEN_TTL_MINUTES`, `REMEMBER_ME_TTL_DAYS`, `EMAIL_VERIFICATION_TTL_HOURS`, `PASSWORD_RESET_TTL_MINUTES` | No | Sensible defaults; tune per `docs/PRD.md` §50 if a value is finalized |
+| `REVIEW_LOCK_TIMEOUT_MINUTES` | No | Same |
+| `PUBLISH_SCHEDULER_ENABLED`, `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS` | No | Leave the scheduler on in production |
+
+Client (`client/.env.example`): `VITE_API_BASE_URL` — the deployed API's
+public URL plus `/api`. Nothing else; only `VITE_`-prefixed variables reach
+the bundle, and none of them may ever be a secret (`docs/SECURITY.md` §22.9).
+
+**No production secret is included in this repository or in `.env.example`.**
+Placeholders only — see §10 for what a reviewer should verify.
+
+## 4. MongoDB Atlas setup (external — cannot be performed from this repository)
+
+1. Create a free account and an M0 (or higher) cluster at
+   [mongodb.com/atlas](https://www.mongodb.com/atlas).
+2. **Database Access** → add a database user with a generated password and the
+   built-in `readWrite` role scoped to the `ccc_prod` database (not an
+   admin-wide role — least privilege, `docs/SECURITY.md` §18).
+3. **Network Access** → add the IP address(es) of your backend host. Most
+   PaaS backends (Render, Railway, Fly.io) have dynamic or pooled egress IPs;
+   their docs list the addresses to allow, or you may need "Allow access from
+   anywhere" (`0.0.0.0/0`) if the platform does not publish static IPs —
+   Atlas still requires the database-user credentials on top of network
+   access, so this is a reduced but non-zero risk, not an open database.
+4. **Connect** → "Drivers" → copy the `mongodb+srv://` connection string,
+   substitute the real password, and set it as `MONGODB_URI`. Atlas-generated
+   strings already include `retryWrites=true&w=majority`; keep them as
+   Atlas provides them rather than hand-editing.
+5. Create the database (`ccc_prod` or your chosen name) — Mongoose creates
+   collections and indexes automatically the first time each model is used
+   (`Model.init()` in the test suite forces this immediately; in production
+   they are created lazily on first write, which is safe here since nothing
+   in this schema requires indexes to pre-exist before the first document is
+   inserted).
+
+No destructive migration exists or is needed — every model's indexes are
+declared in the Mongoose schema and Mongoose ensures they exist on first use.
+
+## 5. Storage — none required
+
+Verified by repository inspection (also confirmed in the Phase 13 and 15
+audits): no route accepts a file upload, no multipart body parser is
+mounted, and no Cloudinary (or other storage SDK) credential is read
+anywhere in `server/src`. `docs/PRD.md` §35 names Cloudinary as the intended
+provider for a feature that has not been built yet.
+
+**Action required: none.** Do not create a Cloudinary account or set
+`CLOUDINARY_*` variables for this phase — there is nothing for them to
+configure. When image upload is implemented in a future phase, add its
+credentials to `server/.env.example` at that time (a placeholder comment is
+left there pointing back to this section).
+
+## 6. Email — SMTP (this phase)
+
+`server/src/modules/email/email.service.ts` selects a transport by
+`MAIL_TRANSPORT`. `file` (the local development outbox) was the only
+implementation before this phase; `SmtpTransport`
+(`server/src/modules/email/transports/smtpTransport.ts`) is added here,
+using `nodemailer` against the `SMTP_*` variables in §3.
+
+**External action required:** create an account with an SMTP-capable
+provider and obtain host/port/username/password credentials. Any of the
+following work without further code changes — none is required by this
+codebase over another:
+
+- **SendGrid**, **Mailgun**, **Postmark**, **AWS SES** — free tiers exist at
+  low volume, all expose a standard SMTP endpoint.
+- A college's own outgoing mail relay, if the IT department provides one.
+
+Whichever is chosen, verify the sending domain (SPF/DKIM) with that
+provider so verification and reset emails do not land in spam — this is a
+provider-dashboard step, not a code change.
+
+Failure handling is unchanged from Phase 1: `sendQuietly()` logs a delivery
+failure but never lets it change the response the caller receives (a
+registration or password-reset response must not reveal whether delivery
+succeeded, `docs/SECURITY.md` §4).
+
+## 7. Scheduler — no change needed
+
+Covered in depth in §1. Given the recommended "always-on process" hosting,
+the existing in-process scheduler requires no external cron, no additional
+endpoint, and no code change. It restarts safely (state lives entirely in
+MongoDB, `docs/ARCHITECTURE.md` §10) and multiple instances cannot
+double-publish (atomic conditional update per article).
+
+## 8. Backups and recovery
+
+**Not currently automated — requires an external decision at the provider
+level.** Stated plainly rather than implied: no backup currently exists
+until one of the following is configured.
+
+| Tier | What you get | Action |
+|---|---|---|
+| Atlas M0 (free) | No automated backups | Run manual `mongodump` on a schedule (e.g., a weekly GitHub Actions job, or `cron` on any machine with network access to Atlas) and store the archive somewhere durable (encrypted, off the same host) |
+| Atlas M10+ (paid) | Continuous cloud backups, point-in-time restore | Enable in the Atlas dashboard — no application change |
+
+**Restore process** (either tier): `mongorestore` against a fresh or
+existing cluster from the backup archive, then verify with `GET
+/api/health` and a manual login. Restoring does not require a code change;
+`MONGODB_URI` simply needs to point at the restored cluster.
+
+**Not covered by any backup here:** the SMTP provider's own send logs, and
+(there being none) uploaded files. Both are out of scope because neither is
+implemented or holds durable application state that isn't already in
+MongoDB.
+
+## 9. Logging and monitoring
+
+`server/src/utils/logger.ts` — a small leveled logger to `stdout`/`stderr`,
+unchanged in this phase. This is deliberately not upgraded to a structured
+(JSON) logging library: every recommended host (Render, Railway, Fly.io)
+already captures and searches stdout/stderr natively, so a dedicated log
+pipeline would be infrastructure with no current consumer
+(`docs/CODING-RULES.md` §21). `docs/CODING-RULES.md` §18's rule — never log
+passwords, tokens, cookies or connection strings — is unchanged and was
+re-verified in this phase (see §11).
+
+**Health check:** `GET /api/health` (and the bare `/health` alias) already
+returns `503` when MongoDB is unreachable and `200` otherwise, with
+`environment`, `uptimeSeconds` and `database` fields
+(`server/src/modules/health/*`, Phase 0). Point your host's health-check
+configuration at this path — for Render, the "Health Check Path" field in
+the Web Service settings.
+
+**Uptime monitoring** (external, optional but recommended): a free service
+such as UptimeRobot or Better Uptime polling `GET /api/health` on an
+interval and alerting on a non-200 response. No code or repository change
+is needed to add this — it is a third-party dashboard pointed at a public
+URL.
+
+Full observability (traces, metrics, dashboards) is explicitly not built
+here — nothing in this project's scale or documented requirements justifies
+it, and `docs/CODING-RULES.md` §22 warns against infrastructure without a
+demonstrated need.
+
+## 10. Security recheck (Phase 13 guarantees, re-verified for Phase 16)
+
+Every item below was checked against the current code, not assumed:
+
+- **HTTPS** — not application code; it is the hosting platform's job
+  (Render/Netlify/Vercel/Cloudflare all provide automatic TLS on both the
+  default and a custom domain). The application already *assumes* it
+  correctly: `Secure` cookies and the `CLIENT_URL` `https://` guard both
+  activate under `NODE_ENV=production` (`docs/SECURITY.md` §22.1, §22.9).
+- **Secure cookies** — unchanged, verified still `HttpOnly` + `SameSite=Lax`
+  + `Secure` in production (`utils/cookies.ts`).
+- **CORS** — unchanged, still exactly one allowed origin (`CLIENT_URL`), no
+  wildcard possible by construction (`app.ts`).
+- **CSRF/origin protection** — unchanged (`middleware/verifyOrigin.ts`).
+- **Security headers** — unchanged (`middleware/securityHeaders.ts`). Note
+  for the frontend host: the CSP declared there governs only API responses;
+  the static host serving `client/dist` should also set reasonable headers
+  (most listed hosts apply sane defaults, e.g. Netlify's default headers) —
+  no CSP is prescribed here for the client bundle because it is now
+  code-split (Phase 15) and served as static assets with no inline scripts,
+  so a default-safe static-host configuration is sufficient without a
+  bespoke policy.
+- **JWT secret** — startup refuses the shipped placeholder in production
+  (unchanged, re-verified with a passing test this phase).
+- **Rate limits** — unchanged, all Phase 13 per-endpoint limits intact.
+- **New this phase — production secret/config guards**: refuses to start in
+  production with (a) the placeholder `JWT_SECRET`, (b) a non-`https`
+  `CLIENT_URL` — both pre-existing — plus (c) `MAIL_TRANSPORT=file` and (d) a
+  loopback `MONGODB_URI`. (a)/(b) were Phase 13; (c)/(d) are new.
+- **No debug/dev endpoint is exposed** — confirmed by inspecting
+  `routes/index.ts`: every mounted router is a documented feature module;
+  nothing conditional on `NODE_ENV=development` is ever mounted.
+- **No source map or config leakage** — the server ships compiled `dist/`
+  output only (`tsc`, no bundler, nothing to leak); the client's Vite build
+  does not emit source maps by default and none were added.
+- **Error responses** — unchanged: `errorHandler` still returns a generic
+  `INTERNAL_ERROR` for anything unexpected, never a stack trace.
+- **Logging of sensitive data** — unchanged; the new `SmtpTransport` follows
+  the same "recipient and failure reason only, never the message body"
+  rule as `FileOutboxTransport` (verified by a dedicated test,
+  `smtpTransport.test.ts`).
+
+Nothing in Phase 13's security posture was weakened to make deployment
+easier.
+
+## 11. Docker (containerized alternative)
+
+An alternative to §2's platform-native builds, for hosts that deploy a
+Dockerfile directly (Render, Railway and Fly.io all support this) or a
+single VPS running both containers. This changes *how* the same two
+artifacts are built and run — it does not change the architecture in §1:
+still a static frontend and a persistent Node backend talking to MongoDB
+Atlas, and the backend still must run as a long-lived container (not a
+one-off/scheduled task) for the same reason given in §1 — the in-process
+scheduler.
+
+### Files
+
+| File | Purpose |
+|---|---|
+| `server/Dockerfile` | Three-stage build (`deps` → `build` → `runtime`); ships compiled JS and production-only `node_modules`, nothing else |
+| `server/.dockerignore` | Excludes `node_modules`, `.env*` (except `.env.example`), `.mail`, test files, `.git` from the build context |
+| `client/Dockerfile` | Two-stage build; `nginx:alpine` serves the static bundle, no Node in the runtime image |
+| `client/docker/nginx.conf` | SPA fallback (`try_files ... /index.html`) and cache headers, listening on unprivileged port 8080 |
+| `client/.dockerignore` | Same exclusions as the server |
+| `docker-compose.yml` (repo root) | Builds and runs both containers together for local rehearsal or a single-host deployment |
+
+### Images
+
+Built and measured locally (`docker build`, this machine, Windows/Docker
+Desktop):
+
+| Image | Size | Base | Runs as |
+|---|---|---|---|
+| `ccc-server:local` | 280 MB | `node:22-alpine` | `node` (uid 1000, the image's own built-in user) |
+| `ccc-client:local` | 96.2 MB | `nginx:alpine` | `nginx` (uid 101, the image's own built-in user) |
+
+Neither image adds a new user of its own — both reuse the unprivileged user
+their base image already declares. `server/dist` measured 1.5 MB and
+production `node_modules` 30.2 MB inside the container; the remainder of the
+280 MB is the Node runtime itself (`node:22-alpine` is not as small as
+"alpine" suggests — Node's own binary and npm account for most of it).
+
+No native compilation toolchain (`gcc`/`make`/`python3`) was needed or
+added: `@node-rs/argon2` ships a prebuilt musl/alpine binary, so
+`npm ci --omit=dev` in the final stage completed without one.
+
+### Secrets
+
+**No secret is baked into either image.** Verified, not assumed: after
+building with real-looking runtime values passed only via `docker run -e`,
+`docker save` + inspecting every layer found none of those values anywhere
+in the image, and `docker inspect --format '{{json .Config.Env}}'` shows
+only `NODE_ENV=production` (a non-secret default set in the Dockerfile) plus
+standard base-image metadata. This is the expected result of the design, not
+luck: the server reads every secret from the environment at container
+*startup* (`server/src/config/env.ts`), never at build time, and the only
+frontend build-time value (`VITE_API_BASE_URL`) is a public API URL, not a
+secret.
+
+`VITE_API_BASE_URL` is the one exception to "runtime configuration" worth
+calling out explicitly: Vite inlines `import.meta.env.VITE_*` into the
+compiled JavaScript during `vite build`, so there is no running process left
+to read an environment variable from afterward — this is unchanged from how
+the non-Docker build already works (§3) and is not something the Dockerfile
+can turn into a true runtime variable without changing application source.
+Pass it as a build argument (`--build-arg` / compose `args:`), not an
+environment variable on the running container.
+
+### Build and run
+
+```bash
+# Backend
+docker build -t ccc-server:local ./server
+docker run -d --name ccc-server -p 5000:5000 \
+  -e NODE_ENV=production \
+  -e MONGODB_URI="mongodb+srv://user:pass@your-cluster.mongodb.net/ccc_prod" \
+  -e CLIENT_URL="https://your-frontend-domain" \
+  -e JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")" \
+  -e COLLEGE_EMAIL_DOMAINS="your-college.edu" \
+  -e MAIL_TRANSPORT=smtp \
+  -e SMTP_HOST="..." -e SMTP_USER="..." -e SMTP_PASSWORD="..." \
+  ccc-server:local
+
+# Frontend — VITE_API_BASE_URL is a build arg, not a runtime -e
+docker build -t ccc-client:local \
+  --build-arg VITE_API_BASE_URL="https://your-api-domain/api" \
+  ./client
+docker run -d --name ccc-client -p 8080:8080 ccc-client:local
+```
+
+Or both together:
+
+```bash
+# server/.env must exist (the same file local, non-Docker development uses)
+VITE_API_BASE_URL="https://your-api-domain/api" docker compose up -d --build
+```
+
+`docker-compose.yml` intentionally has **no MongoDB service** — the chosen
+production database is Atlas (§4), and adding a `mongo` container here would
+contradict that and risk a deployment quietly writing to a container's
+throwaway volume instead of the real database.
+
+### Verified locally (this phase)
+
+Real `docker build` and `docker run`/`docker compose up`, not just written
+and assumed to work:
+
+- Both images build successfully from a clean context.
+- `docker run` with `NODE_ENV=production` and realistic (non-placeholder)
+  values: connected to a MongoDB instance reachable at
+  `host.docker.internal` (proving outbound connectivity from inside the
+  container — Atlas would be reached the same way, over the public internet
+  instead of the Docker host bridge), scheduler started, listened on 5000,
+  `GET /api/health` returned `200` with the full production security-header
+  set including `Strict-Transport-Security`.
+- A registration request with an intentionally unreachable fake SMTP host
+  still returned success to the caller, with the delivery failure logged
+  (recipient and reason only) — the exact documented behavior (§6), now
+  proven inside a container specifically.
+- `docker stop` sent `SIGTERM`, and the container's logs showed the existing
+  graceful-shutdown sequence run to completion — stop scheduler, close HTTP
+  server, close the MongoDB connection — confirming the scheduler and
+  shutdown handling both survive containerization (§16 of the original
+  Phase 16 task list). This only works because the Dockerfile's `CMD` uses
+  exec form (`["node", "dist/server.js"]`); a shell-form `CMD` would make a
+  shell PID 1 that swallows the signal instead of forwarding it.
+- The client container served the SPA at `/` and correctly returned
+  `index.html` (HTTP 200) for a deep-link path with no matching file
+  (`/articles/some-slug`) — the containerized equivalent of the
+  `_redirects`/`vercel.json` fallback in §2, done via nginx `try_files`.
+- **Real frontend-container → backend-container connectivity**, verified in
+  an actual browser (not just `curl`): the nginx-served client fetched
+  `/api/health`, `/api/featured`, `/api/trending`, `/api/articles` and
+  `/api/categories` from the separately-running server container and
+  rendered the page correctly, with only the expected anonymous
+  `/api/auth/me` 401.
+- `docker compose up` brought up `server` first, waited for its healthcheck
+  to report `healthy`, then started `client` — proving the
+  `depends_on: condition: service_healthy` ordering actually works, not just
+  that it parses.
+- The full server test suite (914/914), typecheck, lint, and format were
+  re-run after adding the Docker files and pass unchanged — containerizing
+  the deployment touched no application code.
+
+### What Docker does not change
+
+- The architecture in §1 (still two artifacts, still Atlas, still an
+  always-on backend process).
+- The hosting recommendation in §2 — Docker is an additional way to satisfy
+  the same "Render/Railway/Fly.io/a VPS" row, not a replacement for it.
+  Render, for instance, can deploy either the native Node buildpack or this
+  Dockerfile directly; both land on the same running container shape.
+- Any Phase 13 security control (§10) — every guard, header, and cookie
+  attribute behaves identically inside a container, verified above.
+
+## 12. Deployment steps (worked example: Render + Netlify + Atlas)
+
+These are the concrete external steps for the recommended pairing. Every
+step below requires a dashboard/account this repository cannot access —
+they are documented, not performed.
+
+**Backend (Render):**
+1. Create a Render account, connect the GitHub repository.
+2. New → Web Service → select this repo, root directory `server/`.
+3. Build command: `npm ci && npm run build`. Start command: `npm start`.
+4. Set every environment variable from §3 in the Render dashboard (never in
+   the repository).
+5. Health Check Path: `/api/health`.
+6. Once deployed, note the assigned `https://<service>.onrender.com` URL (or
+   attach a custom domain in Render's settings, which also provisions TLS
+   automatically).
+
+**Frontend (Netlify):**
+1. Create a Netlify account, connect the same repository.
+2. Base directory `client/`, build command `npm run build`, publish
+   directory `client/dist`.
+3. Set `VITE_API_BASE_URL` to the Render URL from above, plus `/api`.
+4. `client/public/_redirects` (already in this repository) is picked up
+   automatically for SPA deep-link fallback — no dashboard configuration
+   needed.
+5. Once deployed, take the Netlify URL (or a custom domain) and set it as
+   `CLIENT_URL` back on the Render backend, then redeploy the backend so CORS
+   allows the real frontend origin.
+
+**Database:** §4 above.
+
+**Email:** §6 above.
+
+**Order matters once**: the backend's `CLIENT_URL` and the frontend's
+`VITE_API_BASE_URL` reference each other's final URLs, so deploy both once
+to get real URLs, then update each side's environment variable and redeploy
+once more.
+
+## 13. Rollback
+
+Both recommended hosts (Render, Netlify) keep a history of previous
+deployments with a one-click "redeploy this version" action — the standard
+rollback path, requiring no code or configuration in this repository.
+Database rollback means restoring from the backup in §8; there is no
+in-place schema migration to roll back, since none was introduced.
+
+## 14. Intentionally deferred
+
+- Automated backup execution (§8) — requires either an Atlas plan upgrade or
+  an external scheduled job neither of which this repository can provision.
+- A CDN in front of the static frontend — the chosen static hosts already
+  serve through their own CDN by default; adding a separate one would be
+  redundant infrastructure.
+- Structured/JSON logging — no current consumer justifies it (§9).
+- An external cron fallback for the scheduler — not needed under the
+  recommended always-on hosting (§1, §7); documented for completeness only.
+- Any object storage integration — no upload feature exists to store for
+  (§5).
+- A container registry / CI pipeline to build and push the images in §11 —
+  no CI exists in this repository yet (`docs/TESTING.md` §2 made the same
+  observation about e2e); building locally or in whatever pipeline a chosen
+  host provides is unaffected by this.

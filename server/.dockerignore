@@ -1,0 +1,31 @@
+# Keeps the build context small and, more importantly, keeps anything
+# secret-shaped out of it entirely (Phase 16 requirement — no secret may
+# reach the build context or an image layer).
+
+node_modules
+dist
+coverage
+.tsbuildinfo
+*.tsbuildinfo
+
+# Real secrets. .env.example is intentionally NOT excluded — it carries no
+# secret and documents the contract this image expects at runtime.
+.env
+.env.*
+!.env.example
+
+# Live single-use verification/reset tokens (docs/SECURITY.md §4).
+.mail
+
+# Not needed inside the image and not secret, but no reason to ship them.
+# `**/` is required — unlike .gitignore, a bare `*.test.ts` here only matches
+# the context root, not files nested under src/modules/**.
+**/*.test.ts
+src/test
+
+.git
+.gitignore
+.eslintcache
+Dockerfile
+.dockerignore
+README.md

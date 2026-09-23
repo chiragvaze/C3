@@ -140,6 +140,7 @@ honoured immediately, and its cookie is cleared
 | Theme (client) | ✅ | — | — | — | persistence, corrupted value, live system-preference tracking, storage failure |
 | API client (client) | ✅ | — | — | — | error envelope normalisation, credential inclusion |
 | Security regression | ✅ | — | ✅ (Phase 13, preserved) | — | 96 tests unchanged; new journeys route through the same middleware, not around it |
+| Performance (Phase 15) | — | ✅ | — | — | `queryCount.test.ts` guards the three fixed N+1s (bounded query count as the row count grows); `indexPlan.test.ts` guards the reviewer-queue index (`explain()`-based: no blocking in-memory sort, docs examined stays near the page size) |
 
 ## 6. Deferred
 

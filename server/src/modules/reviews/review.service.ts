@@ -4,10 +4,12 @@ import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
 import { logger } from '../../utils/logger.js';
 import type { UserDocument } from '../users/user.model.js';
-import { findById as findUserById } from '../users/user.repository.js';
+import { findById as findUserById, findByIds as findUsersByIds } from '../users/user.repository.js';
 import * as articleRepository from '../articles/article.repository.js';
-import { findCategoryById } from '../categories/category.service.js';
+import { findCategoriesByIds } from '../categories/category.service.js';
+import type { CategoryDocument } from '../categories/category.model.js';
 import type { ArticleDocument } from '../articles/article.model.js';
+import type { ArticleVersionDocument } from '../articles/articleVersion.model.js';
 import type { ArticleStatus } from '../articles/article.types.js';
 import * as reviewRepository from './review.repository.js';
 import { recordAudit } from '../audit/audit.service.js';
@@ -48,9 +50,49 @@ async function loadArticle(articleId: string): Promise<ArticleDocument> {
   return article;
 }
 
-async function toQueueItem(article: ArticleDocument, now: Date): Promise<ReviewQueueItemDto> {
-  const author = await findUserById(article.authorId.toString());
-  const category = article.categoryId ? await findCategoryById(article.categoryId) : null;
+/**
+ * Build queue-item DTOs for a batch of articles in a fixed number of queries
+ * (Phase 15, docs/PRD.md §43 — "efficient reviewer queue queries").
+ *
+ * Previously each article looked up its own author and category, so the
+ * queue cost `1 + 2×articles.length` queries; batched here to `1 + 2`
+ * regardless of how many articles are in the queue, the same idiom
+ * `article.service.ts`'s `buildPublicSummaries` already established.
+ */
+async function toQueueItems(articles: ArticleDocument[], now: Date): Promise<ReviewQueueItemDto[]> {
+  const authorIds = [...new Set(articles.map((article) => article.authorId.toString()))].map(
+    (id) => new Types.ObjectId(id),
+  );
+  const categoryIds = [
+    ...new Set(
+      articles
+        .map((article) => article.categoryId)
+        .filter((id): id is Types.ObjectId => id !== null && id !== undefined)
+        .map((id) => id.toString()),
+    ),
+  ].map((id) => new Types.ObjectId(id));
+
+  const [authors, categories] = await Promise.all([
+    findUsersByIds(authorIds),
+    findCategoriesByIds(categoryIds),
+  ]);
+
+  const authorById = new Map(authors.map((author) => [author.id as string, author]));
+  const categoryById = new Map(categories.map((category) => [category.id as string, category]));
+
+  return articles.map((article) => buildQueueItem(article, now, authorById, categoryById));
+}
+
+function buildQueueItem(
+  article: ArticleDocument,
+  now: Date,
+  authorById: Map<string, UserDocument>,
+  categoryById: Map<string, CategoryDocument>,
+): ReviewQueueItemDto {
+  const author = authorById.get(article.authorId.toString()) ?? null;
+  const category = article.categoryId
+    ? (categoryById.get(article.categoryId.toString()) ?? null)
+    : null;
   const expiresAt = article.review?.lockExpiresAt ?? null;
 
   return {
@@ -71,12 +113,40 @@ async function toQueueItem(article: ArticleDocument, now: Date): Promise<ReviewQ
   };
 }
 
-async function toReviewDto(review: ReviewDocument): Promise<ReviewDto> {
-  const reviewer = await findUserById(review.reviewerId.toString());
+/**
+ * Build review DTOs for a batch of reviews in a fixed number of queries
+ * (Phase 15). Same rationale as `toQueueItems` above: each review previously
+ * looked up its own reviewer and version, costing `2×reviews.length` queries.
+ */
+async function toReviewDtos(reviews: ReviewDocument[]): Promise<ReviewDto[]> {
+  const reviewerIds = [...new Set(reviews.map((review) => review.reviewerId.toString()))].map(
+    (id) => new Types.ObjectId(id),
+  );
+  const versionIds = [...new Set(reviews.map((review) => review.articleVersionId.toString()))].map(
+    (id) => new Types.ObjectId(id),
+  );
+
+  const [reviewers, versions] = await Promise.all([
+    findUsersByIds(reviewerIds),
+    articleRepository.findVersionsByIds(versionIds),
+  ]);
+
+  const reviewerById = new Map(reviewers.map((reviewer) => [reviewer.id as string, reviewer]));
+  const versionById = new Map(versions.map((version) => [version.id as string, version]));
+
+  return reviews.map((review) => buildReviewDto(review, reviewerById, versionById));
+}
+
+function buildReviewDto(
+  review: ReviewDocument,
+  reviewerById: Map<string, UserDocument>,
+  versionById: Map<string, ArticleVersionDocument>,
+): ReviewDto {
+  const reviewer = reviewerById.get(review.reviewerId.toString()) ?? null;
   // The version number is derived, not stored: docs/PRD.md §20 requires review
   // history to record which version was judged, and a raw ObjectId cannot be
   // shown to a reader.
-  const version = await articleRepository.findVersionById(review.articleVersionId);
+  const version = versionById.get(review.articleVersionId.toString()) ?? null;
 
   return {
     id: review.id as string,
@@ -103,11 +173,17 @@ async function toReviewDto(review: ReviewDocument): Promise<ReviewDto> {
   };
 }
 
-/** The reviewer queue (docs/PRD.md §19.1). */
+/** Single-review convenience wrapper — one submit/reassignment response, not a list. */
+async function toReviewDto(review: ReviewDocument): Promise<ReviewDto> {
+  const [dto] = await toReviewDtos([review]);
+  return dto as ReviewDto;
+}
+
+/** The reviewer queue (docs/PRD.md §19.1, §43). */
 export async function listAvailable(reviewer: UserDocument): Promise<ReviewQueueItemDto[]> {
   const now = new Date();
   const articles = await articleRepository.findClaimableArticles(reviewer._id, now);
-  return Promise.all(articles.map((article) => toQueueItem(article, now)));
+  return toQueueItems(articles, now);
 }
 
 /**
@@ -144,22 +220,44 @@ export async function claimArticle(
   return buildClaimedArticle(claimed, now);
 }
 
+/** Batched sibling of `buildClaimedArticle`, for the reviewer's own locked-article list. */
+async function buildClaimedArticles(
+  articles: ArticleDocument[],
+  now: Date,
+): Promise<ClaimedArticleDto[]> {
+  const versionIds = articles
+    .map((article) => article.currentVersionId)
+    .filter((id): id is Types.ObjectId => id !== null && id !== undefined);
+
+  const [bases, versions] = await Promise.all([
+    toQueueItems(articles, now),
+    articleRepository.findVersionsByIds(versionIds),
+  ]);
+
+  const versionById = new Map(versions.map((version) => [version.id as string, version]));
+
+  return articles.map((article, index) => {
+    const base = bases[index] as ReviewQueueItemDto;
+    const version = article.currentVersionId
+      ? (versionById.get(article.currentVersionId.toString()) ?? null)
+      : null;
+
+    return {
+      ...base,
+      claimedAt: (article.review?.claimedAt ?? now).toISOString(),
+      lockExpiresAt: (article.review?.lockExpiresAt ?? now).toISOString(),
+      versionNumber: version?.versionNumber ?? 0,
+      content: version?.content ?? null,
+    };
+  });
+}
+
 async function buildClaimedArticle(
   article: ArticleDocument,
   now: Date,
 ): Promise<ClaimedArticleDto> {
-  const base = await toQueueItem(article, now);
-  const version = article.currentVersionId
-    ? await articleRepository.findVersionById(article.currentVersionId)
-    : null;
-
-  return {
-    ...base,
-    claimedAt: (article.review?.claimedAt ?? now).toISOString(),
-    lockExpiresAt: (article.review?.lockExpiresAt ?? now).toISOString(),
-    versionNumber: version?.versionNumber ?? 0,
-    content: version?.content ?? null,
-  };
+  const [claimed] = await buildClaimedArticles([article], now);
+  return claimed as ClaimedArticleDto;
 }
 
 /**
@@ -214,10 +312,12 @@ export async function listMyReviews(reviewer: UserDocument): Promise<{
   const locked = await articleRepository.findArticlesLockedBy(reviewer._id, now);
   const reviews = await reviewRepository.findReviewsByReviewer(reviewer._id);
 
-  return {
-    current: await Promise.all(locked.map((article) => buildClaimedArticle(article, now))),
-    reviews: await Promise.all(reviews.map(toReviewDto)),
-  };
+  const [current, reviewDtos] = await Promise.all([
+    buildClaimedArticles(locked, now),
+    toReviewDtos(reviews),
+  ]);
+
+  return { current, reviews: reviewDtos };
 }
 
 /**
@@ -241,7 +341,7 @@ export async function listArticleReviews(
   }
 
   const reviews = await reviewRepository.findReviewsForArticle(article._id);
-  return Promise.all(reviews.map(toReviewDto));
+  return toReviewDtos(reviews);
 }
 
 const DECISION_AUDIT_ACTION = {

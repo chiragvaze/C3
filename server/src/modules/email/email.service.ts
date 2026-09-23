@@ -1,20 +1,23 @@
 import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
 import { FileOutboxTransport } from './transports/fileTransport.js';
+import { SmtpTransport } from './transports/smtpTransport.js';
 import type { EmailTransport } from './email.types.js';
 
 /**
  * Transactional email for authentication flows.
  *
- * Only the local file outbox is implemented. When an email provider is chosen
- * (docs/PRD.md §50) an SMTP transport implementing `EmailTransport` is added
- * and selected by `MAIL_TRANSPORT`; nothing else here changes.
+ * `MAIL_TRANSPORT` selects the implementation (docs/PRD.md §50): `file` for
+ * local development, `smtp` for production, added in Phase 16. Nothing above
+ * this selection point needs to know which one is active.
  */
 
 let transport: EmailTransport | undefined;
 
 function getTransport(): EmailTransport {
-  transport ??= new FileOutboxTransport();
+  if (!transport) {
+    transport = env.MAIL_TRANSPORT === 'smtp' ? new SmtpTransport() : new FileOutboxTransport();
+  }
   return transport;
 }
 
