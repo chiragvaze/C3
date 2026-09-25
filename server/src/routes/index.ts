@@ -13,6 +13,7 @@ import { adminAnalyticsRouter } from '../modules/analytics/analytics.routes.js';
 import { adminReportsRouter } from '../modules/reports/report.routes.js';
 import { adminRemovalRequestsRouter } from '../modules/removals/removalRequest.routes.js';
 import { adminAuditRouter } from '../modules/audit/audit.routes.js';
+import { bootstrapRouter } from '../modules/bootstrap/bootstrap.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -38,6 +39,9 @@ apiRouter.use('/admin/analytics', adminAnalyticsRouter);
 apiRouter.use('/admin/reports', adminReportsRouter);
 apiRouter.use('/admin/removal-requests', adminRemovalRequestsRouter);
 apiRouter.use('/admin/audit-logs', adminAuditRouter);
+// One-time production Admin bootstrap (docs/API.md §2.1). A 404 unless the
+// operator has opened it; see the router for the layered checks.
+apiRouter.use('/bootstrap', bootstrapRouter);
 // Discovery (docs/API.md §15): /explore, /trending, /featured. `/me/feed` is
 // mounted with the rest of `/api/me` below.
 apiRouter.use('/', discoveryRouter);

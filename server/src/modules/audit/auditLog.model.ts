@@ -39,6 +39,11 @@ export const AUDIT_ACTIONS = [
   'REMOVAL_REQUEST_APPROVED',
   'REMOVAL_REQUEST_REJECTED',
   'USER_WARNED',
+
+  // --- Production Admin bootstrap (docs/SECURITY.md §6.1) -----------------
+  // The first administrator, promoting their own account. Actor and target
+  // are the same user.
+  'ADMIN_BOOTSTRAPPED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

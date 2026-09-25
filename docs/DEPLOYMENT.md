@@ -134,6 +134,7 @@ misconfigured, and the production-only guards below only apply when
 | `ACCESS_TOKEN_TTL_MINUTES`, `REMEMBER_ME_TTL_DAYS`, `EMAIL_VERIFICATION_TTL_HOURS`, `PASSWORD_RESET_TTL_MINUTES` | No | Sensible defaults; tune per `docs/PRD.md` §50 if a value is finalized |
 | `REVIEW_LOCK_TIMEOUT_MINUTES` | No | Same |
 | `PUBLISH_SCHEDULER_ENABLED`, `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS` | No | Leave the scheduler on in production |
+| `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_TOKEN` | No — **unset** except during §4.1 | Set together, only to create the first administrator; the server refuses to start with just one, or a token under 32 characters. Remove both afterwards |
 
 Client (`client/.env.example`): `VITE_API_BASE_URL` — `/api` when the
 frontend host proxies the API (the current Vercel deployment, §1), or the
@@ -184,6 +185,61 @@ Placeholders only — see §10 for what a reviewer should verify.
 
 No destructive migration exists or is needed — every model's indexes are
 declared in the Mongoose schema and Mongoose ensures they exist on first use.
+
+## 4.1 First administrator (one-time Admin bootstrap)
+
+A new production database has no administrator, registration can never create
+one, and `npm run grant:role` refuses to run in production. The one-time
+bootstrap below fills that gap (design and guarantees: `docs/SECURITY.md` §6.1;
+endpoint: `docs/API.md` §2.1). It needs no shell on the host, so it works on
+Render's free instance type.
+
+1. **Register the account** that will become the administrator, normally,
+   through the deployed site, and **verify its email** from the inbox. Sign in
+   once to confirm it works. (The bootstrap never creates accounts.)
+2. **Generate a token** on your own machine — never reuse another secret:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+   ```
+3. **Render → the backend service → Environment**, add both, then save (Render
+   redeploys):
+   - `ADMIN_BOOTSTRAP_EMAIL` = the account's email address, exactly as
+     registered
+   - `ADMIN_BOOTSTRAP_TOKEN` = the generated token
+
+   The deploy log then shows `Admin bootstrap is OPEN (POST
+   /api/bootstrap/admin) until an administrator exists.`
+4. **Sign in** at the site as that account. In the same tab open the browser
+   DevTools **Console** and run (Chrome may first ask you to type
+   `allow pasting`):
+   ```js
+   await fetch('/api/bootstrap/admin', {
+     method: 'POST',
+     credentials: 'include',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({ token: 'PASTE-THE-TOKEN-HERE' }),
+   }).then((r) => r.json());
+   ```
+   Expected: `{ success: true, data: { user: { role: "ADMIN", … }, alreadyAdmin: false } }`.
+   Reload the page — the administrator navigation appears. The request is
+   same-origin through the `/api` proxy, so it carries the session cookie and
+   passes the Origin check unchanged.
+5. **Close it: delete both variables** in Render and save (another redeploy).
+   `POST /api/bootstrap/admin` is an ordinary `404` again. Even if you forget,
+   it answers `409` to everyone now that an administrator exists, and every
+   start-up logs a reminder to remove the variables.
+6. Optional check: user menu → **Moderation** → **Audit log** shows one
+   `admin bootstrapped` entry.
+
+Responses you may see at step 4: `404` — the variables are not set (or not
+yet deployed), or `NODE_ENV` is not `production`; `401` — not signed in in
+that tab; `403` — wrong token, or signed in as a different account than
+`ADMIN_BOOTSTRAP_EMAIL`; `409` — an administrator already exists; `429` — more
+than 5 attempts in an hour from that account.
+
+There is no reset: once an administrator exists the bootstrap stays closed.
+Replacing a lost sole administrator is an operator action on the database
+(Atlas), not an application feature.
 
 ## 5. Storage — none required
 

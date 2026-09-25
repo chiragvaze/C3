@@ -144,6 +144,46 @@ describe('production configuration guards', () => {
     expect(problems).toContain('SMTP_PASSWORD');
   });
 
+  it('accepts a complete Admin bootstrap configuration', async () => {
+    const { exited } = await loadConfig({
+      ...PRODUCTION_ENV,
+      ADMIN_BOOTSTRAP_EMAIL: 'first.admin@vcet.edu.in',
+      ADMIN_BOOTSTRAP_TOKEN: 'k7Qm2vXz9LpR4tWc8NbF1hJd6GsY3eAu0iOo5',
+    });
+    expect(exited).toBe(false);
+  });
+
+  it('refuses half an Admin bootstrap configuration, either half', async () => {
+    const emailOnly = await loadConfig({
+      ...PRODUCTION_ENV,
+      ADMIN_BOOTSTRAP_EMAIL: 'first.admin@vcet.edu.in',
+      ADMIN_BOOTSTRAP_TOKEN: undefined,
+    });
+    expect(emailOnly.exited).toBe(true);
+    expect(emailOnly.problems).toContain('ADMIN_BOOTSTRAP_TOKEN');
+
+    const tokenOnly = await loadConfig({
+      ...PRODUCTION_ENV,
+      ADMIN_BOOTSTRAP_EMAIL: undefined,
+      ADMIN_BOOTSTRAP_TOKEN: 'k7Qm2vXz9LpR4tWc8NbF1hJd6GsY3eAu0iOo5',
+    });
+    expect(tokenOnly.exited).toBe(true);
+    expect(tokenOnly.problems).toContain('ADMIN_BOOTSTRAP_EMAIL');
+  });
+
+  it('refuses a short Admin bootstrap token without echoing it', async () => {
+    const weak = 'admin123';
+    const { exited, problems } = await loadConfig({
+      ...PRODUCTION_ENV,
+      ADMIN_BOOTSTRAP_EMAIL: 'first.admin@vcet.edu.in',
+      ADMIN_BOOTSTRAP_TOKEN: weak,
+    });
+
+    expect(exited).toBe(true);
+    expect(problems).toContain('ADMIN_BOOTSTRAP_TOKEN must be at least 32 characters');
+    expect(problems).not.toContain(weak);
+  });
+
   it('never echoes the offending value back into the log', async () => {
     const secret = 'replace-with-a-long-random-secret-at-least-32-chars';
     const { problems } = await loadConfig({ ...PRODUCTION_ENV, JWT_SECRET: secret });

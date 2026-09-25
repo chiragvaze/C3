@@ -90,6 +90,19 @@ export function loginAccountKey(req: Request): string {
   return email === '' ? ipKeyGenerator(req.ip ?? '') : `account:${email}`;
 }
 
+/**
+ * Admin bootstrap attempts (docs/SECURITY.md §6.1).
+ *
+ * Mounted after authentication and keyed on the account, so the ceiling is
+ * per caller rather than per proxy address that many readers may share. The
+ * token is far too long to guess; this bounds a scripted attempt anyway.
+ */
+export const adminBootstrapRateLimiter = createLimiter({
+  windowMs: HOUR,
+  limit: 5,
+  keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
+});
+
 /** Password reset requests: also limits using the endpoint as a mail cannon. */
 export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
 

@@ -4,6 +4,7 @@ import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 import { ensureInitialCategories } from './modules/categories/category.seed.js';
+import { reportAdminBootstrapStatus } from './modules/bootstrap/bootstrap.service.js';
 import { logger } from './utils/logger.js';
 
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -94,6 +95,15 @@ async function start(): Promise<void> {
   } catch (error) {
     logger.error(
       `Could not initialise categories: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  // An open Admin bootstrap is meant to be temporary; say so on every start.
+  try {
+    await reportAdminBootstrapStatus();
+  } catch (error) {
+    logger.error(
+      `Could not check admin bootstrap status: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 

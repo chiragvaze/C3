@@ -27,6 +27,29 @@ GET  /api/auth/me
 
 Registration must validate the college domain and must not allow a client to assign ADMIN/REVIEWER.
 
+### 2.1 Admin bootstrap (production only)
+```text
+POST /api/bootstrap/admin        body: { "token": string }
+```
+
+Promotes the **signed-in caller** to `ADMIN`, once, so a fresh production
+deployment can acquire its first administrator (`SECURITY.md` §6.1). The
+operator procedure is `DEPLOYMENT.md` §4.1.
+
+- **Closed by default.** Unless `NODE_ENV=production` and both
+  `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_TOKEN` are set, every request —
+  signed in or not — gets the standard unknown-route `404`.
+- **Open:** requires a session (`401` otherwise), which only a verified,
+  active account can hold. The body carries only the token (`400` for anything
+  else, including an email, id or role). The caller must be exactly the
+  configured address **and** present the configured token; either mismatch is
+  the same `403 FORBIDDEN`.
+- `409 CONFLICT` once any `ADMIN` exists — the bootstrap is then closed for good.
+- `200` → `{ user, alreadyAdmin }`. Repeating it as the bootstrapped
+  administrator returns `alreadyAdmin: true` and changes nothing.
+- Never creates an account. Rate limited per account (5/hour) and audited as
+  `ADMIN_BOOTSTRAPPED`.
+
 ## 3. Articles
 ```text
 GET    /api/articles                ?page&limit   — public, published only

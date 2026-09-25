@@ -29,6 +29,40 @@ Roles:
 
 Client cannot grant itself Reviewer/Admin.
 
+### 6.1 First administrator (production bootstrap)
+Registration can never produce `ADMIN`, and the development `grant:role`
+script refuses to run under `NODE_ENV=production` — deliberately, and still
+unchanged. A fresh production database therefore needs one controlled way to
+acquire its first administrator: `POST /api/bootstrap/admin` (`API.md` §2.1),
+used as described in `DEPLOYMENT.md` §4.1.
+
+It is built so that no single stolen secret is enough:
+- **Off unless the operator opens it.** Only in production, and only while
+  both `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_TOKEN` are set in the
+  host's secret store (the server refuses to start with just one, or with a
+  token under 32 characters). Closed, the route is an ordinary unknown-route
+  `404`, even to a signed-in caller.
+- **Two independent proofs.** A session for the configured address — so the
+  account's password and a verified inbox — **and** the bootstrap token, which
+  lives only in the host's secret store. The token is compared in constant
+  time over SHA-256 digests; a wrong account and a wrong token fail
+  identically, and a wrong caller is refused before anything else is revealed
+  (not even whether an administrator exists).
+- **Promotes, never creates.** The target is the authenticated caller, never a
+  value from the request; the body accepts the token and nothing else. The
+  account must be verified, `ACTIVE`, and — if a teacher — approved; the
+  database write re-asserts all of this in its own filter.
+- **Once.** As soon as any `ADMIN` exists it answers `409`, permanently. There
+  is deliberately no reset mechanism: later role changes belong to an
+  administrator, and recovering from a lost administrator is an operator
+  action on the database itself. Re-running it as the bootstrapped
+  administrator is a no-op.
+- **Bounded and recorded.** 5 attempts per account per hour; success is
+  audited as `ADMIN_BOOTSTRAPPED` (actor and target both the new
+  administrator); refusals are logged by user id. The token, passwords and
+  other secrets are never logged, and every start-up logs a reminder while the
+  variables remain set.
+
 ## 7. Ownership
 Server must check resource ownership before edit/delete actions.
 
@@ -146,7 +180,8 @@ attack on one account is bounded even when no single IP is); password reset
 5/hour; token submission 10/hour; profile 20 per 15 min; username 5/hour;
 article writes 120 per 5 min; reviewer actions 60 per 5 min; publishing and
 moderation 60 per 15 min; comments 30 per 5 min; reports 20/hour; engagement
-toggles 600 per 5 min; public reads 120/min; search 30/min; views 120/min.
+toggles 600 per 5 min; public reads 120/min; search 30/min; views 120/min;
+admin bootstrap 5/hour per account (§6.1).
 
 Exceeding a limit returns `429` with the standard `RATE_LIMITED` envelope and a
 draft-7 `RateLimit` header. Limits are relaxed under `NODE_ENV=test`.

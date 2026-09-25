@@ -138,6 +138,21 @@ const envSchema = z.object({
   // How far ahead an article may be scheduled. A ceiling stops a mistyped year
   // from parking an approved article indefinitely.
   PUBLISH_MAX_SCHEDULE_DAYS: z.coerce.number().int().positive().max(3650).default(365),
+
+  // --- One-time production Admin bootstrap (docs/SECURITY.md §6.1) --------
+  // Both unset in normal operation. Set together, in production only, to let
+  // the named — already registered and verified — account promote itself to
+  // ADMIN while no administrator exists. Remove both afterwards.
+  ADMIN_BOOTSTRAP_EMAIL: z
+    .email('ADMIN_BOOTSTRAP_EMAIL must be an email address.')
+    .max(254)
+    .transform((value) => value.trim().toLowerCase())
+    .optional(),
+  ADMIN_BOOTSTRAP_TOKEN: z
+    .string()
+    .min(32, 'ADMIN_BOOTSTRAP_TOKEN must be at least 32 characters.')
+    .max(512)
+    .optional(),
 });
 
 /**
@@ -183,6 +198,17 @@ const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx
         });
       }
     }
+  }
+
+  // Half a bootstrap configuration is always a mistake: the endpoint would
+  // stay closed while the operator believes it is open, or the reverse.
+  if (Boolean(value.ADMIN_BOOTSTRAP_EMAIL) !== Boolean(value.ADMIN_BOOTSTRAP_TOKEN)) {
+    const missing = value.ADMIN_BOOTSTRAP_EMAIL ? 'ADMIN_BOOTSTRAP_TOKEN' : 'ADMIN_BOOTSTRAP_EMAIL';
+    ctx.addIssue({
+      code: 'custom',
+      path: [missing],
+      message: 'ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_TOKEN must be set together.',
+    });
   }
 
   if (value.NODE_ENV !== 'production') return;

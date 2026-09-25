@@ -396,6 +396,9 @@ Phase 11 adds these actions: `REPORT_DISMISSED`, `REPORT_ACTION_TAKEN`
 (targeting the `REPORT`, with the reported content's type/id in `metadata`),
 `REMOVAL_REQUEST_APPROVED`, `REMOVAL_REQUEST_REJECTED` (targeting the
 `REMOVAL_REQUEST`), and `USER_WARNED` (targeting the warned comment author).
+`ADMIN_BOOTSTRAPPED` records the one-time production Admin bootstrap
+(`SECURITY.md` §6.1): actor and target are the same `USER`, and `metadata`
+holds only `previousRole`.
 
 ## 15. auth_tokens
 Optional persistent-token collection:
