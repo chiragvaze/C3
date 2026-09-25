@@ -50,8 +50,11 @@ type LoadState =
  * Which workflow actions appear depends on the article's status; the server
  * re-validates every transition, so the UI can only ever hide a legal action,
  * never authorise an illegal one.
+ *
+ * `editorSession` identifies this editing session; the route keys the page on
+ * it so each visit to `/write` starts clean (see AppRoutes).
  */
-export function WriteArticlePage() {
+export function WriteArticlePage({ editorSession }: { editorSession: string }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { errors, capture, clear } = useFormErrors();
@@ -63,9 +66,6 @@ export function WriteArticlePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [newTag, setNewTag] = useState('');
-  // Snapshot taken when Preview is opened. Rendering must not read the live
-  // content ref directly, and a snapshot is also what "preview" means.
-  const [previewContent, setPreviewContent] = useState<JSONContent | null>(null);
   const [previewing, setPreviewing] = useState(false);
   // Lazy initialiser: reading the clock during render would be impure.
   const [now, setNow] = useState(() => Date.now());
@@ -84,6 +84,14 @@ export function WriteArticlePage() {
   // save callback change identity on every keystroke.
   const contentRef = useRef<JSONContent | null>(null);
   const articleIdRef = useRef<string | null>(id ?? null);
+  // The id of an article this page created itself. Its URL then changes to
+  // `/write/:id`, but the page already holds everything the server has — and
+  // possibly newer, unsaved edits — so it must not reload over them.
+  const createdHereRef = useRef<string | null>(null);
+  // The body the editor mounts with, and what the preview and read-only views
+  // render. The editor unmounts whenever one of those views is shown, so this
+  // is brought up to date with the live body each time that happens —
+  // otherwise returning to the editor would remount it with stale text.
   const [initialContent, setInitialContent] = useState<JSONContent | null>(null);
 
   const save = useCallback(
@@ -100,20 +108,27 @@ export function WriteArticlePage() {
       if (currentId === null) {
         const created = await articleApi.createArticle(payload);
         articleIdRef.current = created.article.id;
-        // Replace so Back does not return to an empty /write.
-        void navigate(`/write/${created.article.id}`, { replace: true });
+        createdHereRef.current = created.article.id;
+        // Replace so Back does not return to an empty /write. Carrying the
+        // editing session keeps this same page instance (see AppRoutes).
+        void navigate(`/write/${created.article.id}`, {
+          replace: true,
+          state: { editorSession },
+        });
         return;
       }
 
       await articleApi.updateArticle(currentId, payload, signal);
     },
-    [title, categoryId, tagIds, navigate],
+    [title, categoryId, tagIds, navigate, editorSession],
   );
 
   const { state: saveState, schedule, saveNow } = useAutosave(save);
 
   // Load metadata lists and, when editing, the existing draft.
   useEffect(() => {
+    if (id !== undefined && id === createdHereRef.current) return;
+
     const controller = new AbortController();
 
     async function bootstrap(): Promise<void> {
@@ -411,10 +426,10 @@ export function WriteArticlePage() {
               size="sm"
               icon={previewing ? 'edit' : 'eye'}
               onClick={() => {
-                setPreviewing((value) => {
-                  if (!value) setPreviewContent(contentRef.current);
-                  return !value;
-                });
+                // Entering preview unmounts the editor: capture the live body
+                // so the preview shows it and the editor remounts with it.
+                if (!previewing) setInitialContent(contentRef.current);
+                setPreviewing(!previewing);
               }}
             >
               {previewing ? 'Back to editing' : 'Preview'}
@@ -535,7 +550,7 @@ export function WriteArticlePage() {
           </h1>
           {/* Once the article leaves DRAFT the body is frozen, so it is shown
               read-only rather than in an editor that could not save. */}
-          <ArticleContent content={previewing ? previewContent : initialContent} />
+          <ArticleContent content={initialContent} />
         </article>
       ) : (
         <div className="space-y-6">
@@ -596,6 +611,8 @@ export function WriteArticlePage() {
                   id="new-tag"
                   value={newTag}
                   placeholder="Add a tag"
+                  aria-invalid={errors.fields['name'] ? true : undefined}
+                  aria-describedby={errors.fields['name'] ? 'new-tag-error' : undefined}
                   onChange={(event) => {
                     setNewTag(event.target.value);
                   }}
@@ -616,6 +633,13 @@ export function WriteArticlePage() {
                   Add
                 </Button>
               </div>
+              {/* The tag endpoint reports its rule under `name`; without this
+                  the only feedback was the generic banner at the top. */}
+              {errors.fields['name'] && (
+                <p id="new-tag-error" className="text-xs font-medium text-danger">
+                  {errors.fields['name']}
+                </p>
+              )}
 
               <ul className="flex flex-wrap gap-2 pt-1">
                 {tags.map((tag) => (

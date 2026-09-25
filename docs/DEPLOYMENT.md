@@ -37,6 +37,36 @@ deployable — that would remove the CORS/CSRF split this project's security
 model (`docs/SECURITY.md` §12–§13, §22.2–§22.3) is built and tested around,
 which is a bigger change than a deployment phase should make.
 
+### The browser must reach the API on the *same site* as the frontend
+
+The session cookie is `SameSite=Lax` (`docs/SECURITY.md` §3, cookie table).
+A browser neither stores nor sends such a cookie on a `fetch` to a different
+*site* (registrable domain). The platform domains are each their own site —
+`vercel.app`, `netlify.app` and `onrender.com` are public suffixes — so a
+frontend on `*.vercel.app` calling an API on `*.onrender.com` **cannot hold a
+session at all**: login returns the user, but the cookie is discarded and every
+authenticated request answers 401. (Found in the first production smoke test;
+reproduced locally with a cross-site origin pair.)
+
+Two ways to satisfy it, neither of which weakens `SameSite`, the Origin check
+or CORS:
+
+1. **Proxy `/api` through the frontend host (current deployment).** The static
+   host forwards `/api/*` to the backend, so the browser only ever talks to
+   the frontend's origin. Build the client with `VITE_API_BASE_URL=/api`.
+   `client/vercel.json` does this for Vercel; the Netlify equivalent is a
+   first line in `client/public/_redirects`:
+   `/api/*  https://<backend-host>/api/:splat  200`. It is still two separately
+   deployed artifacts; `CLIENT_URL` stays the frontend's origin, which is what
+   the browser sends as `Origin`.
+2. **Custom domains on one site**, e.g. `ccc.college.edu` and
+   `api.ccc.college.edu`. Same-site, so the cookie works directly; set
+   `VITE_API_BASE_URL=https://api.ccc.college.edu/api` and remove the proxy.
+
+Setting the cookie to `SameSite=None` would also "work", and is deliberately
+not done: it drops one of the two documented CSRF layers, and browsers that
+block third-party cookies (Safari, Firefox strict mode) would still refuse it.
+
 ### Why the backend needs an *always-on* process, not serverless functions
 
 `server/src/jobs/scheduler.ts` runs the publication scheduler as an in-process
@@ -105,9 +135,12 @@ misconfigured, and the production-only guards below only apply when
 | `REVIEW_LOCK_TIMEOUT_MINUTES` | No | Same |
 | `PUBLISH_SCHEDULER_ENABLED`, `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS` | No | Leave the scheduler on in production |
 
-Client (`client/.env.example`): `VITE_API_BASE_URL` — the deployed API's
-public URL plus `/api`. Nothing else; only `VITE_`-prefixed variables reach
-the bundle, and none of them may ever be a secret (`docs/SECURITY.md` §22.9).
+Client (`client/.env.example`): `VITE_API_BASE_URL` — `/api` when the
+frontend host proxies the API (the current Vercel deployment, §1), or the
+API's full public URL plus `/api` when both are on one site. Nothing else;
+only `VITE_`-prefixed variables reach the bundle, and none of them may ever be
+a secret (`docs/SECURITY.md` §22.9). It is inlined at build time, so changing
+it needs a rebuild/redeploy of the frontend.
 
 **No production secret is included in this repository or in `.env.example`.**
 Placeholders only — see §10 for what a reviewer should verify.
@@ -126,10 +159,23 @@ Placeholders only — see §10 for what a reviewer should verify.
    Atlas still requires the database-user credentials on top of network
    access, so this is a reduced but non-zero risk, not an open database.
 4. **Connect** → "Drivers" → copy the `mongodb+srv://` connection string,
-   substitute the real password, and set it as `MONGODB_URI`. Atlas-generated
+   substitute the real password, and set it as `MONGODB_URI`. Replace the
+   whole `<db_password>` placeholder **including the angle brackets**
+   (leaving them in fails with `bad auth : authentication failed`), and
+   percent-encode any of `: / ? # [ ] @ %` in the password (e.g. `@` → `%40`).
+   Add the database name before the `?` (`...mongodb.net/ccc_prod?...`);
+   without it the driver silently uses a database named `test`. Atlas-generated
    strings already include `retryWrites=true&w=majority`; keep them as
    Atlas provides them rather than hand-editing.
-5. Create the database (`ccc_prod` or your chosen name) — Mongoose creates
+5. Reference data: on startup the server seeds the documented initial
+   categories (`docs/PRD.md` §12) **only if the `categories` collection is
+   empty** — a fresh database is ready without a manual step, and an existing
+   one is never modified. Look for `Category seed complete: 15 inserted` in
+   the first deploy's log. `npm run seed:categories` (from `server/`, pointed
+   at the cluster) or `node dist/scripts/seedCategories.js` (inside the
+   image) re-adds any documented category that is missing, without touching
+   existing ones.
+6. Create the database (`ccc_prod` or your chosen name) — Mongoose creates
    collections and indexes automatically the first time each model is used
    (`Model.init()` in the test suite forces this immediately; in production
    they are created lazily on first write, which is safe here since nothing
@@ -443,18 +489,31 @@ they are documented, not performed.
 1. Create a Render account, connect the GitHub repository.
 2. New → Web Service → select this repo, root directory `server/`.
 3. Build command: `npm ci && npm run build`. Start command: `npm start`.
+   *Docker runtime instead:* keep Root Directory `server` and leave Dockerfile
+   Path `./Dockerfile` and Docker Build Context Directory `.` — both are
+   relative to the root directory. With Root Directory empty, the build
+   context becomes the repository root, which has no `package.json` or
+   `src/`, and the build fails with `"/src": not found`.
 4. Set every environment variable from §3 in the Render dashboard (never in
    the repository).
 5. Health Check Path: `/api/health`.
 6. Once deployed, note the assigned `https://<service>.onrender.com` URL (or
    attach a custom domain in Render's settings, which also provisions TLS
    automatically).
+7. Render's *free* instance type spins down after inactivity, so it is not
+   the always-on process §1 assumes: the first request after idle waits
+   ~50 s, and scheduled publications due while it sleeps go out late (on the
+   next wake-up). Fine for evaluation; use a paid instance for production.
 
 **Frontend (Netlify):**
 1. Create a Netlify account, connect the same repository.
 2. Base directory `client/`, build command `npm run build`, publish
    directory `client/dist`.
-3. Set `VITE_API_BASE_URL` to the Render URL from above, plus `/api`.
+3. `*.netlify.app` and `*.onrender.com` are different sites (§1), so proxy
+   the API: add `/api/*  https://<service>.onrender.com/api/:splat  200` as
+   the **first** line of `client/public/_redirects`, and set
+   `VITE_API_BASE_URL=/api`. (With custom domains on one site instead, set it
+   to the API's full URL plus `/api` and skip the proxy line.)
 4. `client/public/_redirects` (already in this repository) is picked up
    automatically for SPA deep-link fallback — no dashboard configuration
    needed.
@@ -462,14 +521,30 @@ they are documented, not performed.
    `CLIENT_URL` back on the Render backend, then redeploy the backend so CORS
    allows the real frontend origin.
 
+**Frontend (Vercel) — the current deployment:**
+1. Root directory `client/`; framework preset Vite (build `npm run build`,
+   output `dist`).
+2. `client/vercel.json` rewrites `/api/*` to the Render backend
+   (`https://c3-backend-m1vk.onrender.com`) ahead of the SPA fallback, and
+   opts those responses out of CDN caching (the API already sends
+   `Cache-Control: no-store`). If the backend URL changes, update the
+   destination there.
+3. Environment variable `VITE_API_BASE_URL=/api`, then redeploy — the value
+   is inlined at build time.
+4. `CLIENT_URL` on Render stays `https://<project>.vercel.app` (or the custom
+   domain): that is still the origin the browser sends.
+5. Check: signing in and reloading the page keeps you signed in, and the
+   browser's Network tab shows API calls going to the Vercel origin
+   (`/api/...`), not to `onrender.com`.
+
 **Database:** §4 above.
 
 **Email:** §6 above.
 
-**Order matters once**: the backend's `CLIENT_URL` and the frontend's
-`VITE_API_BASE_URL` reference each other's final URLs, so deploy both once
-to get real URLs, then update each side's environment variable and redeploy
-once more.
+**Order matters once**: the backend's `CLIENT_URL` and the frontend's proxy
+destination (or `VITE_API_BASE_URL`, without a proxy) reference each other's
+final URLs, so deploy both once to get real URLs, then update each side and
+redeploy once more.
 
 ## 13. Rollback
 

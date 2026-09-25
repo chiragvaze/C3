@@ -1,5 +1,8 @@
+import { MongoServerError } from 'mongodb';
 import { CategoryModel } from './category.model.js';
 import { logger } from '../../utils/logger.js';
+
+const MONGO_DUPLICATE_KEY = 11000;
 
 /**
  * The initial category set documented in `docs/PRD.md` §12.
@@ -42,19 +45,33 @@ export async function seedCategories(): Promise<{ inserted: number; existing: nu
   for (const [index, name] of INITIAL_CATEGORIES.entries()) {
     const slug = toSlug(name);
 
-    const result = await CategoryModel.updateOne(
-      { slug },
-      {
-        $setOnInsert: {
-          name,
-          slug,
-          description: null,
-          displayOrder: index,
-          isActive: true,
+    let result;
+    try {
+      result = await CategoryModel.updateOne(
+        { slug },
+        {
+          $setOnInsert: {
+            name,
+            slug,
+            description: null,
+            displayOrder: index,
+            isActive: true,
+          },
         },
-      },
-      { upsert: true },
-    ).exec();
+        { upsert: true },
+      ).exec();
+    } catch (error) {
+      // The unique `name` index rejected the insert: another instance seeding
+      // at the same moment got there first, or a category of this name exists
+      // under a different slug. Either way it is present, and nothing is
+      // overwritten. (MongoDB only retries a racing upsert itself when the
+      // duplicate is on the queried field — `slug` — not on `name`.)
+      if (error instanceof MongoServerError && error.code === MONGO_DUPLICATE_KEY) {
+        existing += 1;
+        continue;
+      }
+      throw error;
+    }
 
     if (result.upsertedCount > 0) inserted += 1;
     else existing += 1;
@@ -62,4 +79,24 @@ export async function seedCategories(): Promise<{ inserted: number; existing: nu
 
   logger.info(`Category seed complete: ${inserted} inserted, ${existing} already present.`);
   return { inserted, existing };
+}
+
+/**
+ * First-boot initialisation, run at server startup.
+ *
+ * A fresh database (a new production cluster) has no categories, and an
+ * article cannot be filed without one, so the documented set is seeded — but
+ * only while the collection is completely empty. Once any category exists the
+ * set belongs to its administrators: a category they later remove or rename
+ * is not brought back by the next restart. `npm run seed:categories` remains
+ * the explicit way to add back any documented category that is missing.
+ *
+ * Concurrent instances starting together are safe: each category is an upsert
+ * on its unique slug, and a duplicate-key loss of the race is counted as
+ * "already present" rather than failing the startup step.
+ */
+export async function ensureInitialCategories(): Promise<boolean> {
+  if (await CategoryModel.exists({})) return false;
+  await seedCategories();
+  return true;
 }

@@ -23,16 +23,25 @@ const PRODUCTION_ENV = {
   SMTP_PASSWORD: 'a-real-smtp-password',
 } as const;
 
-function applyEnv(values: Record<string, string>): void {
+/** `undefined` removes the variable, for tests about a value being absent. */
+function applyEnv(values: Record<string, string | undefined>): void {
   for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value);
 }
 
-/** Load `config/env.ts` fresh, reporting whether it refused to start. */
-async function loadConfig(values: Record<string, string>): Promise<{
+/**
+ * Load `config/env.ts` fresh, reporting whether it refused to start.
+ *
+ * `dotenv` is replaced with a no-op so the environment is exactly what the
+ * test states. Otherwise `env.ts` would fill any variable a test leaves out
+ * from the developer's own `server/.env` — and a machine with working SMTP
+ * settings there made "missing SMTP credentials" impossible to test.
+ */
+async function loadConfig(values: Record<string, string | undefined>): Promise<{
   exited: boolean;
   problems: string;
 }> {
   vi.resetModules();
+  vi.doMock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
   applyEnv(values);
 
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
@@ -56,6 +65,7 @@ async function loadConfig(values: Record<string, string>): Promise<{
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.doUnmock('dotenv');
   vi.resetModules();
 });
 
@@ -122,7 +132,10 @@ describe('production configuration guards', () => {
       JWT_SECRET: 'a-local-development-secret-of-sufficient-length',
       COLLEGE_EMAIL_DOMAINS: 'vcet.edu.in',
       MAIL_TRANSPORT: 'smtp',
-      // SMTP_HOST/SMTP_USER/SMTP_PASSWORD deliberately omitted.
+      // Deliberately absent, even if the surrounding environment sets them.
+      SMTP_HOST: undefined,
+      SMTP_USER: undefined,
+      SMTP_PASSWORD: undefined,
     });
 
     expect(exited).toBe(true);

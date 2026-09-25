@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext';
 import * as authApi from './auth.api';
+import { ApiRequestError } from '../../services/apiClient';
 import type { AuthUser } from './auth.types';
 
 /**
@@ -37,12 +38,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  /**
+   * Sign in, then confirm the browser actually kept the session.
+   *
+   * A successful login response proves the password, not the session: the
+   * session is the cookie, and a browser may refuse to store it (a cross-site
+   * API with a `SameSite=Lax` cookie, blocked cookies). Trusting the response
+   * body alone left the header showing a signed-in user while every
+   * authenticated request failed with 401. Asking `/auth/me` — which succeeds
+   * only when the cookie comes back — makes "signed in" mean the same thing
+   * here as it does to the server.
+   */
   const signIn = useCallback(
     async (email: string, password: string, rememberMe: boolean): Promise<AuthUser> => {
-      const result = await authApi.login(email, password, rememberMe);
-      setUser(result.user);
+      await authApi.login(email, password, rememberMe);
+
+      let confirmed: { user: AuthUser };
+      try {
+        confirmed = await authApi.fetchCurrentUser();
+      } catch (error) {
+        if (error instanceof ApiRequestError && error.status === 401) {
+          throw new ApiRequestError(
+            'AUTH_REQUIRED',
+            'Your password was accepted, but this browser did not keep the sign-in cookie, so you are still signed out. Allow cookies for this site and try again.',
+            401,
+          );
+        }
+        throw error;
+      }
+
+      setUser(confirmed.user);
       setStatus('authenticated');
-      return result.user;
+      return confirmed.user;
     },
     [],
   );

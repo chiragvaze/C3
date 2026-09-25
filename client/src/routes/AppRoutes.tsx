@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -70,6 +70,26 @@ const MyAnalyticsPage = lazy(() =>
   import('../pages/analytics/MyAnalyticsPage').then((m) => ({ default: m.MyAnalyticsPage })),
 );
 
+/**
+ * One editor page instance per editing session.
+ *
+ * `/write` and `/write/:id` render the same component in the same place, so
+ * React would otherwise keep one instance — and its title, body and article
+ * id — across every visit. Following the header's "Write" link from inside
+ * article A then kept A's text on screen and kept autosaving into A.
+ *
+ * Keying on the navigation entry gives every visit a fresh page. The one
+ * navigation that must *not* reset it — the editor replacing `/write` with
+ * `/write/:id` after creating the draft — carries the session forward in its
+ * history state.
+ */
+export function WriteArticleRoute() {
+  const location = useLocation();
+  const state = location.state as { editorSession?: unknown } | null;
+  const session = typeof state?.editorSession === 'string' ? state.editorSession : location.key;
+  return <WriteArticlePage key={session} editorSession={session} />;
+}
+
 /** Wraps one lazy element with the shared fallback and failure handling. */
 function lazyRoute(element: ReactNode) {
   return (
@@ -123,8 +143,8 @@ export function AppRoutes() {
 
           {/* Saved Articles is private to its owner (docs/PRD.md §24) */}
           <Route path="saved" element={<SavedArticlesPage />} />
-          <Route path="write" element={lazyRoute(<WriteArticlePage />)} />
-          <Route path="write/:id" element={lazyRoute(<WriteArticlePage />)} />
+          <Route path="write" element={lazyRoute(<WriteArticleRoute />)} />
+          <Route path="write/:id" element={lazyRoute(<WriteArticleRoute />)} />
 
           {/* The personalized feed (docs/PRD.md §14, Phase 9 decision BD-7).
               `HomePage` at `/` is untouched. */}

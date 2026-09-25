@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
+import { ensureInitialCategories } from './modules/categories/category.seed.js';
 import { logger } from './utils/logger.js';
 
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -83,6 +84,17 @@ async function start(): Promise<void> {
     );
     logger.error('Check MONGODB_URI in server/.env and that MongoDB is reachable.');
     process.exit(1);
+  }
+
+  // A brand-new database gets the documented initial categories; an existing
+  // one is left exactly as it is. Not fatal: the API is still useful without
+  // them, and the failure is logged for the operator.
+  try {
+    await ensureInitialCategories();
+  } catch (error) {
+    logger.error(
+      `Could not initialise categories: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 
   // Only once the database is reachable: the scheduler's first action is a
