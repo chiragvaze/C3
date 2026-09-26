@@ -358,24 +358,59 @@ an unknown id returns `REMOVAL_REQUEST_NOT_FOUND` (404).
 
 ## 13. Admin
 ```text
-GET   /api/admin/users
-PATCH /api/admin/users/:id/teacher-approval
-PATCH /api/admin/users/:id/reviewer
-PATCH /api/admin/users/:id/status
+GET   /api/admin/users   ?q&role&accountStatus&teacherApprovalStatus&page&limit
+PATCH /api/admin/users/:id/teacher-approval   body: { "status": "APPROVED" | "REJECTED" }
+PATCH /api/admin/users/:id/reviewer           body: { "reviewer": true | false }
+PATCH /api/admin/users/:id/status             body: { "status": "ACTIVE" | "ARCHIVED" }
 POST  /api/admin/reviews/:articleId/reassign
 GET   /api/admin/analytics/overview
 GET   /api/admin/analytics/articles
 GET   /api/admin/audit-logs   ?action&targetType&actorId&page&limit
 ```
 
-`GET /api/admin/users` and the three `PATCH /api/admin/users/:id/...`
-endpoints above are not implemented — see the Phase 11 report for why this
-was scoped out. In production this means a Teacher registration cannot be
-approved in-app (the account stays `PENDING` and cannot sign in), Reviewer
-assignment is out-of-band, and no endpoint sets `accountStatus` — see
-`docs/PRODUCTION-READINESS.md` §4 and §13. `POST /api/admin/reviews/:articleId/reassign` (lock override
-and reassignment) and the two analytics endpoints were implemented in their
+`POST /api/admin/reviews/:articleId/reassign` (lock override and
+reassignment) and the two analytics endpoints were implemented in their
 respective earlier phases and are unchanged here.
+
+### 13.1 User management
+
+Scoped out of Phase 11, implemented afterwards to close the production
+Teacher-onboarding gap (`docs/PRODUCTION-READINESS.md` §4). Security model:
+`SECURITY.md` §6.2.
+
+- **ADMIN only**, every route: `401` without a session, `403` for any other
+  role. Rate limited per administrator account (120 per 15 minutes).
+- **`GET /api/admin/users`** — newest accounts first. `q` (1–100 characters,
+  matched as literal text against full name, username **and email**),
+  optional `role`, `accountStatus`, `teacherApprovalStatus` filters, `page`,
+  `limit` (≤ 50). Unknown or invalid parameters are a `400`. Returns
+  `{ users, total, page, limit }`; each user is `id`, `email`, `role`,
+  `accountStatus`, `teacherApprovalStatus`, `emailVerified`,
+  `profile { fullName, username, collegeId, department, year }`, `createdAt`,
+  `lastLoginAt`, `archivedAt` — never a password hash or any token.
+- **Actions** return `{ user, changed }`. `changed: false` means the account
+  was already in the requested state (a no-op, not an error, and not audited).
+  Each body accepts exactly its one field (`400` otherwise); no body ever names
+  a role.
+- **Refused targets:** the caller's own account and **any ADMIN account** →
+  `403 FORBIDDEN`. Unknown or malformed id → `404 NOT_FOUND`.
+- **`teacher-approval`** — only a `PENDING`, email-verified, `ACTIVE` teacher
+  registration (`USER-FLOWS.md` §3). A decided registration is final here:
+  the opposite decision is `409 CONFLICT`. Also `409` for a non-teacher, an
+  unverified email, or an archived account. Approval lets the teacher sign in;
+  rejection makes sign-in fail with `AUTH_TEACHER_REJECTED`.
+- **`reviewer`** — `true` grants `REVIEWER` to an `ACTIVE`, verified STUDENT
+  or APPROVED TEACHER (`409` otherwise). `false` returns a REVIEWER to the
+  identity they registered with (STUDENT, or TEACHER with their approval
+  intact).
+- **`status`** — `ARCHIVED` signs the account out everywhere on its next
+  request and blocks sign-in (`AUTH_ACCOUNT_ARCHIVED`); its published work
+  stays attributed to a Former Member profile. `ACTIVE` restores it.
+- Every change is one atomic conditional update; concurrent duplicates
+  produce one change and one audit record (`TEACHER_APPROVED`,
+  `TEACHER_REJECTED`, `REVIEWER_GRANTED`, `REVIEWER_REVOKED`,
+  `USER_ARCHIVED`, `USER_RESTORED`). A concurrent change to a different state
+  is `409`.
 
 `GET /api/admin/audit-logs` (Phase 11) is **ADMIN only** and **read-only** —
 there is no corresponding write endpoint anywhere, matching

@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { UserModel, type UserDocument } from './user.model.js';
+import type { AccountStatus, TeacherApprovalStatus, UserRole } from './user.types.js';
 
 /**
  * Persistence for the `users` collection.
@@ -212,6 +213,146 @@ export function swapUsername(
       // The previous name is kept so its old profile URL keeps resolving.
       $addToSet: { 'profile.usernameHistory': normalizeUsername(currentUsername) },
     },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+// --- Admin user management (docs/API.md §13) --------------------------------
+
+export interface AdminUserListOptions {
+  /** Escaped, case-insensitive pattern built by the caller — never a raw string. */
+  pattern?: RegExp;
+  role?: UserRole;
+  accountStatus?: AccountStatus;
+  teacherApprovalStatus?: TeacherApprovalStatus;
+  page: number;
+  limit: number;
+}
+
+/**
+ * The admin user list, newest accounts first.
+ *
+ * Unlike the public search, email is a match target here: this is an
+ * ADMIN-only surface, and an address is how an administrator recognises a
+ * college account. Every filter value is a validated enum or a pre-escaped
+ * pattern.
+ */
+export async function listUsersForAdmin(
+  options: AdminUserListOptions,
+): Promise<{ users: UserDocument[]; total: number }> {
+  const filter: Record<string, unknown> = {};
+  if (options.role) filter['role'] = options.role;
+  if (options.accountStatus) filter['accountStatus'] = options.accountStatus;
+  if (options.teacherApprovalStatus) {
+    filter['teacherApprovalStatus'] = options.teacherApprovalStatus;
+  }
+  if (options.pattern) {
+    filter['$or'] = [
+      { email: options.pattern },
+      { 'profile.fullName': options.pattern },
+      { 'profile.username': options.pattern },
+    ];
+  }
+
+  const [users, total] = await Promise.all([
+    UserModel.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    UserModel.countDocuments(filter).exec(),
+  ]);
+
+  return { users, total };
+}
+
+/*
+ * Admin state transitions.
+ *
+ * Each is one conditional `findOneAndUpdate` whose filter carries every
+ * precondition — the same pattern as reviewer claiming — so two concurrent
+ * requests cannot both apply a change: the loser matches nothing and gets
+ * `null`. No filter can match an ADMIN account: teacher approval matches only
+ * TEACHER, reviewer grant only STUDENT or approved TEACHER, revoke only
+ * REVIEWER, and the status changes exclude ADMIN explicitly.
+ */
+
+export function decideTeacherApproval(
+  userId: Types.ObjectId,
+  decision: 'APPROVED' | 'REJECTED',
+): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      role: 'TEACHER' satisfies UserRole,
+      teacherApprovalStatus: 'PENDING' satisfies TeacherApprovalStatus,
+      emailVerified: true,
+      accountStatus: 'ACTIVE' satisfies AccountStatus,
+    },
+    { $set: { teacherApprovalStatus: decision } },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+export function grantReviewerRole(userId: Types.ObjectId): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      accountStatus: 'ACTIVE' satisfies AccountStatus,
+      emailVerified: true,
+      $or: [
+        { role: 'STUDENT' satisfies UserRole },
+        {
+          role: 'TEACHER' satisfies UserRole,
+          teacherApprovalStatus: 'APPROVED' satisfies TeacherApprovalStatus,
+        },
+      ],
+    },
+    { $set: { role: 'REVIEWER' satisfies UserRole } },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/**
+ * Return a REVIEWER to the identity they registered with.
+ *
+ * `teacherApprovalStatus` is the record of that identity: registration sets
+ * `NOT_APPLICABLE` for a student and `PENDING` (later `APPROVED`) for a
+ * teacher, and nothing changes it for a REVIEWER. It is part of the filter so
+ * the role written is always the one derived from the document being updated.
+ */
+export function revokeReviewerRole(
+  userId: Types.ObjectId,
+  teacherApprovalStatus: TeacherApprovalStatus,
+): Promise<UserDocument | null> {
+  const baseRole: UserRole = teacherApprovalStatus === 'NOT_APPLICABLE' ? 'STUDENT' : 'TEACHER';
+  return UserModel.findOneAndUpdate(
+    { _id: userId, role: 'REVIEWER' satisfies UserRole, teacherApprovalStatus },
+    { $set: { role: baseRole } },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+export function archiveUser(userId: Types.ObjectId, now: Date): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      accountStatus: 'ACTIVE' satisfies AccountStatus,
+      role: { $ne: 'ADMIN' satisfies UserRole },
+    },
+    { $set: { accountStatus: 'ARCHIVED' satisfies AccountStatus, archivedAt: now } },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+export function restoreUser(userId: Types.ObjectId): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      accountStatus: 'ARCHIVED' satisfies AccountStatus,
+      role: { $ne: 'ADMIN' satisfies UserRole },
+    },
+    { $set: { accountStatus: 'ACTIVE' satisfies AccountStatus, archivedAt: null } },
     { new: true, runValidators: true },
   ).exec();
 }

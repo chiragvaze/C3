@@ -63,6 +63,40 @@ It is built so that no single stolen secret is enough:
   other secrets are never logged, and every start-up logs a reminder while the
   variables remain set.
 
+### 6.2 Admin user management
+Teacher approval, Reviewer grant/revoke and account archive/restore
+(`API.md` §13.1) are the only in-application way to change another user's
+approval, role or status.
+
+- **ADMIN only**, enforced server-side on every route (`requireAuth` +
+  `requireRole('ADMIN')`); the UI's admin-only page and menu entry are
+  convenience, not the control.
+- **No arbitrary roles.** No request body names a role. The only roles ever
+  written are `REVIEWER` (grant) and, on revoke, the identity the account
+  registered with, derived from its `teacherApprovalStatus`
+  (`NOT_APPLICABLE` → STUDENT, otherwise TEACHER). `ADMIN` is never assigned,
+  so the one-time bootstrap (§6.1) remains the only way to create an Admin.
+- **No self-service, no Admin targets.** An administrator cannot change their
+  own account, and no action accepts an ADMIN target — so these endpoints can
+  neither escalate nor downgrade an administrator, and cannot archive the last
+  one.
+- **State is checked twice.** The service explains an invalid state with a
+  `409`; the write itself is a single conditional `findOneAndUpdate` whose
+  filter repeats every precondition (e.g. teacher approval matches only a
+  `PENDING`, verified, `ACTIVE` TEACHER). Concurrent duplicates therefore
+  produce one change and one audit record.
+- **Immediate effect.** Roles and status are read from the database on every
+  request, so a granted, revoked or archived role takes effect on the user's
+  next request, without re-login.
+- **Audited** as `TEACHER_APPROVED`, `TEACHER_REJECTED`, `REVIEWER_GRANTED`,
+  `REVIEWER_REVOKED`, `USER_ARCHIVED`, `USER_RESTORED` (actor = the
+  administrator, target = the user, `metadata` = previous and new role or
+  status only). Server logs identify users by id; no address, password or
+  token is logged.
+- **Email visible to Admins only.** §19 keeps email private from the public;
+  the admin list includes it because an administrator needs it to recognise a
+  college account. It is still never written to an audit record.
+
 ## 7. Ownership
 Server must check resource ownership before edit/delete actions.
 
@@ -83,8 +117,9 @@ exactly one proxy hop — never `trust proxy: true`, which would let a client
 choose its own bucket through `X-Forwarded-For`. No client-supplied header
 (`X-Forwarded-For` beyond the nearest hop, `X-Real-IP`, `True-Client-IP`,
 `CF-Connecting-IP`, `Forwarded`) can change the key; this is pinned by
-`middleware/clientIp.test.ts`. The login-by-account limiter (§22.4) and the
-admin-bootstrap limiter (§6.1) key on the account instead.
+`middleware/clientIp.test.ts`. The login-by-account limiter (§22.4), the
+admin-bootstrap limiter (§6.1) and the admin user-management limiter (§6.2)
+key on the account instead.
 
 **Known limitation (measured 2026-09-26, `docs/DEPLOYMENT.md` §10.1).** On the
 current Render deployment, with and without the Vercel `/api` proxy, that one
@@ -202,7 +237,8 @@ attack on one account is bounded even when no single IP is); password reset
 article writes 120 per 5 min; reviewer actions 60 per 5 min; publishing and
 moderation 60 per 15 min; comments 30 per 5 min; reports 20/hour; engagement
 toggles 600 per 5 min; public reads 120/min; search 30/min; views 120/min;
-admin bootstrap 5/hour per account (§6.1).
+admin bootstrap 5/hour per account (§6.1); admin user management 120 per 15 min
+per administrator account (§6.2).
 
 Exceeding a limit returns `429` with the standard `RATE_LIMITED` envelope and a
 draft-7 `RateLimit` header. Limits are relaxed under `NODE_ENV=test`.

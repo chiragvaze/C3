@@ -398,7 +398,12 @@ Phase 11 adds these actions: `REPORT_DISMISSED`, `REPORT_ACTION_TAKEN`
 `REMOVAL_REQUEST`), and `USER_WARNED` (targeting the warned comment author).
 `ADMIN_BOOTSTRAPPED` records the one-time production Admin bootstrap
 (`SECURITY.md` §6.1): actor and target are the same `USER`, and `metadata`
-holds only `previousRole`.
+holds only `previousRole`. Admin user management (`API.md` §13.1) adds
+`TEACHER_APPROVED`, `TEACHER_REJECTED` (`metadata.previousStatus`),
+`REVIEWER_GRANTED`, `REVIEWER_REVOKED` (`metadata.previousRole`/`newRole`),
+`USER_ARCHIVED` and `USER_RESTORED` (`metadata.previousStatus`), each with the
+administrator as actor and the `USER` as target. Archiving also sets the
+existing `users.archivedAt`; restoring clears it.
 
 ## 15. auth_tokens
 Optional persistent-token collection:

@@ -66,6 +66,9 @@ const AdminAnalyticsPage = lazy(() =>
 const ModerationPage = lazy(() =>
   import('../pages/admin/ModerationPage').then((m) => ({ default: m.ModerationPage })),
 );
+const UsersPage = lazy(() =>
+  import('../pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
 const MyAnalyticsPage = lazy(() =>
   import('../pages/analytics/MyAnalyticsPage').then((m) => ({ default: m.MyAnalyticsPage })),
 );
@@ -171,6 +174,9 @@ export function AppRoutes() {
           {/* Reports, removal requests and the audit-log viewer
               (docs/DEVELOPMENT-PLAN.md Phase 11). */}
           <Route path="admin/moderation" element={lazyRoute(<ModerationPage />)} />
+          {/* Teacher approval, reviewer grant/revoke, archive/restore
+              (docs/API.md §13). */}
+          <Route path="admin/users" element={lazyRoute(<UsersPage />)} />
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

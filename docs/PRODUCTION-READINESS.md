@@ -10,7 +10,7 @@
 | **O** | Verified in production by the project owner (deployment, smoke, role and load testing) |
 | **A** | Verified in production by this audit on 2026-09-26 with read-only requests |
 | **C** | Verified by reading the implementation in this repository |
-| **T** | Covered by the automated test suites (server 954 tests, client 42 tests) |
+| **T** | Covered by the automated test suites (server 985 tests, client 57 tests) |
 
 Anything that is none of these is marked **Not yet verified**. Nothing here is
 inferred from documentation alone.
@@ -35,18 +35,20 @@ controlled categories workload with 0% HTTP failures and 595 ms p95 latency. At
 100 VUs, requests remained successful but p95 latency increased to 2.58
 seconds. (VUs are not human users — §10.)
 
-**One blocker for a specific role:** there is no in-application way to approve
-a **Teacher** registration. Teachers can register and verify, but remain
-`PENDING` and cannot sign in (§4, §13). The same missing admin user-management
-endpoints mean Reviewer assignment is out-of-band.
+**Teacher onboarding — resolved in the repository, not yet in production.**
+The audit found no in-application way to approve a **Teacher** registration,
+and Reviewer assignment and account archival also needed database edits.
+Admin user management (`docs/API.md` §13.1) now provides all three, with
+automated tests. It has **not yet been deployed or verified against
+production**, so the blocker stands for the live site until it is (§15).
 
 **Main limitations:** IP-based rate limits share a few proxy buckets rather
 than being per-client (§9); free-tier infrastructure (§11, §13); capacity was
 measured on one lightweight endpoint only (§10).
 
 **Overall status:** ready for controlled production use by Students,
-Reviewers and Admins, with the documented limitations. **Not** fully ready for
-Teacher onboarding. See §15.
+Reviewers and Admins, with the documented limitations. Teacher onboarding
+becomes possible once admin user management is deployed and verified. See §15.
 
 ---
 
@@ -135,15 +137,17 @@ production variables are validated at startup (§8).
 | Role | How it is created (as implemented) | Can sign in when | Verified |
 |---|---|---|---|
 | **Student** | Self-registration with a college email (`COLLEGE_EMAIL_DOMAINS`), then email verification | Email verified | O |
-| **Teacher** | Self-registration; stored with `teacherApprovalStatus: PENDING` | Email verified **and** `APPROVED` | **Blocked:** no endpoint or UI sets `APPROVED`/`REJECTED` (C) |
-| **Reviewer** | **Not self-registrable.** Registration accepts only `STUDENT`/`TEACHER` (A: `role: ADMIN` → 400). No in-app assignment endpoint exists; `grant:role` refuses production. Requires an out-of-band database update by an operator — unaudited. How it was done in this deployment is not recorded in the repository. | As for the underlying account | Workflow O; assignment mechanism C |
+| **Teacher** | Self-registration; stored with `teacherApprovalStatus: PENDING`. An Admin approves or rejects it in **User management** (`PATCH /api/admin/users/:id/teacher-approval`). | Email verified **and** `APPROVED` | Approval implemented (C, T); **not yet verified in production** |
+| **Reviewer** | **Not self-registrable.** Registration accepts only `STUDENT`/`TEACHER` (A: `role: ADMIN` → 400). An Admin grants or revokes it in **User management** (`PATCH /api/admin/users/:id/reviewer`), audited; `grant:role` still refuses production. Reviewers in the current production database were created before this existed, by an out-of-band database update not recorded in the repository. | As for the underlying account | Workflow O; in-app assignment C, T — **not yet verified in production** |
 | **Admin** | First Admin: one-time bootstrap (§5). No in-app path creates further Admins. | As for the underlying account | O, A |
 
-The admin user-management endpoints named in `docs/API.md` §13
-(`GET /api/admin/users`, `PATCH …/teacher-approval`, `…/reviewer`, `…/status`)
-were scoped out of Phase 11 and are **not implemented** (C). As a result no
-in-app path sets `accountStatus: ARCHIVED` either; archival is enforced
-wherever it is checked, but nothing sets it.
+**Update (2026-09-27).** The admin user-management endpoints in
+`docs/API.md` §13, scoped out of Phase 11 and missing at audit time, are now
+implemented (§13.1; security model `docs/SECURITY.md` §6.2). An Admin can
+approve or reject teachers, grant or revoke Reviewer, and archive or restore
+accounts; ADMIN is never assignable, and neither an Admin's own account nor any
+Admin account can be changed there. This is covered by 31 server and 15 client
+tests but has **not yet been deployed or verified in production**.
 
 ### Authorization (C, T; A for unauthenticated refusals)
 
@@ -216,7 +220,7 @@ changes nothing.
 
 1. **Registration** as Student or Teacher (Reviewer is not a registration role).
 2. **Email verification** via the emailed single-use link.
-3. **Role promotion** to `REVIEWER` — out-of-band only (§4); no in-app endpoint.
+3. **Role promotion** to `REVIEWER` — by an Admin in **User management** (§4; implemented, not yet verified in production). Earlier production reviewers were promoted out-of-band.
 4. **Login** as normal; the role is read from the database on each request.
 5. **Review queue** — `GET /api/reviews/available` lists articles in
    `SUBMITTED`, `RESUBMITTED`, or `UNDER_REVIEW` with an absent or expired lock.
@@ -466,7 +470,8 @@ production; the reason is given.
 - [x] Registration refuses `role: ADMIN` (400) — A
 - [ ] Logout in production — not recorded (covered by tests)
 - [ ] Password reset in production — not recorded (covered by tests)
-- [ ] **Teacher registration → approval → login — blocked: no approval mechanism exists**
+- [ ] Teacher registration → Admin approval → login — implemented and tested; **not yet verified in production**
+- [ ] Admin user management (reviewer grant/revoke, archive/restore) in production — not yet verified
 
 **Roles and workflows**
 - [x] Student: article creation and submission (editor fixes verified) — O
@@ -511,9 +516,11 @@ production; the reason is given.
 5. **Only one lightweight database-backed endpoint** was used for controlled
    capacity testing. Writes, authenticated pages, search and editor traffic
    were not capacity-tested.
-6. **Admin user management is not implemented** (`docs/API.md` §13). There is
-   no in-app Teacher approval (Teachers cannot sign in), no Reviewer
-   assignment (out-of-band only), and no account-status management.
+6. **Admin user management is implemented but not yet verified in
+   production** (`docs/API.md` §13.1). Until it is deployed and verified,
+   Teachers on the live site cannot be approved. By design it cannot change
+   Admin accounts: a lost sole Admin is still recovered by an operator action
+   on the database.
 
 ---
 
@@ -522,10 +529,10 @@ production; the reason is given.
 None of these is implemented by this report.
 
 **Immediate**
-- **Teacher onboarding (blocker):** implement the Phase 11 admin
-  user-management endpoints (`docs/API.md` §13) — teacher approval, reviewer
-  assignment, account status — with audit logging. Until then, do not rely on
-  Teacher accounts. Any interim direct database edit bypasses the audit log.
+- **Teacher onboarding:** deploy admin user management (`docs/API.md`
+  §13.1, implemented) and verify it in production: approve a real teacher,
+  grant/revoke a reviewer, archive/restore a test account, and check the audit
+  log. Until then, do not rely on Teacher accounts.
 - **Don't load-test rate-limited endpoints in production:** shared buckets
   mean real users receive 429s.
 - **SMTP hardening:** set nodemailer `requireTLS` when `SMTP_SECURE=false`, so
@@ -562,11 +569,12 @@ None of these is implemented by this report.
 | Same-origin `/api` proxy and session cookies | **Verified** |
 | Student registration, verification, login | **Verified** |
 | Article creation and submission | **Verified** |
-| Reviewer workflow | **Verified with limitation** — reviewer assignment is out-of-band only |
+| Reviewer workflow | **Verified with limitation** — in-app reviewer assignment implemented, not yet verified in production |
 | Admin bootstrap and closure | **Verified** |
 | Admin publishing (immediate) | **Verified** |
 | Scheduled publishing | **Not yet verified** in production (tests pass); free-tier sleep caveat |
-| Teacher onboarding | **Recommended follow-up — blocker for this role** (no approval mechanism) |
+| Teacher onboarding | **Not yet verified** — admin approval implemented and tested; blocked on the live site until deployed and verified |
+| Admin user management | **Not yet verified** in production (31 server + 15 client tests pass) |
 | Moderation | **Not yet verified** in production (tests pass) |
 | Analytics | **Not yet verified** in production (tests pass) |
 | Logout / password reset | **Not yet verified** in production (tests pass) |
@@ -579,8 +587,9 @@ None of these is implemented by this report.
 
 **Conclusion:** C3 is suitable for controlled production use by Students,
 Reviewers and Admins within the limitations above. It is **not** 100%
-production ready: Teacher onboarding is blocked, backups and monitoring are not
-in place, and several flows are verified only by automated tests.
+production ready: Teacher onboarding awaits deployment and production
+verification of admin user management, backups and monitoring are not in
+place, and several flows are verified only by automated tests.
 
 ---
 
@@ -595,8 +604,8 @@ in place, and several flows are verified only by automated tests.
 | Backend | https://c3-backend-m1vk.onrender.com |
 | Database | MongoDB Atlas, `ccc_prod` |
 | Relevant commits | `adbbd36` deployment, SMTP, startup guards, Docker · `2e951f3` production fixes (Vercel `/api` proxy, session confirmation, category seeding, editor) · `d74b650` one-time Admin bootstrap · `7eb8e04` proxy rate-limit keying tests and documentation |
-| Server test suite | 954 tests / 47 files — Vitest, in-memory MongoDB |
-| Client test suite | 42 tests / 5 files — Vitest + Testing Library |
+| Server test suite | 985 tests / 48 files — Vitest, in-memory MongoDB (954 at audit time; +31 admin user management) |
+| Client test suite | 57 tests / 6 files — Vitest + Testing Library (42 at audit time; +15 admin user management) |
 | Static checks | typecheck, lint, format check and production build for server and client |
 | Infrastructure observations | Render memory ~20–25%, CPU short spike ~55–60%; Atlas connections ≤ ~35, ops ≤ ~40–45/s, no visible throttling spike (§11) |
 | Detailed load results | `docs/LOAD-TEST-RESULTS.md` |

@@ -202,6 +202,7 @@ export function AppHeader() {
                     <MobileLink to="/admin/publishing" icon="send" label="Publishing" />
                     <MobileLink to="/admin/analytics" icon="barChart" label="Platform analytics" />
                     <MobileLink to="/admin/moderation" icon="shield" label="Moderation" />
+                    <MobileLink to="/admin/users" icon="users" label="User management" />
                   </>
                 )}
               </>

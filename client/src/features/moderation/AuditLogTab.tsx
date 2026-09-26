@@ -34,6 +34,12 @@ const ACTION_TONE: Record<string, BadgeTone> = {
   REMOVAL_REQUEST_REJECTED: 'neutral',
   USER_WARNED: 'warning',
   REVIEW_LOCK_OVERRIDDEN: 'warning',
+  TEACHER_APPROVED: 'positive',
+  TEACHER_REJECTED: 'neutral',
+  REVIEWER_GRANTED: 'accent',
+  REVIEWER_REVOKED: 'neutral',
+  USER_ARCHIVED: 'negative',
+  USER_RESTORED: 'positive',
 };
 
 function humanAction(action: string): string {

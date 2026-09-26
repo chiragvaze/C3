@@ -44,6 +44,15 @@ export const AUDIT_ACTIONS = [
   // The first administrator, promoting their own account. Actor and target
   // are the same user.
   'ADMIN_BOOTSTRAPPED',
+
+  // --- Admin user management (docs/API.md §13) -----------------------------
+  // All target the USER; the actor is the administrator.
+  'TEACHER_APPROVED',
+  'TEACHER_REJECTED',
+  'REVIEWER_GRANTED',
+  'REVIEWER_REVOKED',
+  'USER_ARCHIVED',
+  'USER_RESTORED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

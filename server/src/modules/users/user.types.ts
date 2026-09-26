@@ -125,3 +125,37 @@ export interface UserSearchResult {
   page: number;
   limit: number;
 }
+
+/**
+ * A row in the admin user-management list (docs/API.md §13).
+ *
+ * Admin-only. Carries the email — an administrator needs it to recognise a
+ * legitimate college account before approving it — and the account-state
+ * fields the actions depend on. Never the password hash, and no token of any
+ * kind: those live in other fields or collections this DTO does not read.
+ */
+export interface AdminUserDto {
+  id: string;
+  email: string;
+  role: UserRole;
+  accountStatus: AccountStatus;
+  teacherApprovalStatus: TeacherApprovalStatus;
+  emailVerified: boolean;
+  profile: {
+    fullName: string;
+    username: string;
+    collegeId: string;
+    department: string;
+    year: number | null;
+  };
+  createdAt: string;
+  lastLoginAt: string | null;
+  archivedAt: string | null;
+}
+
+export interface AdminUserListResult {
+  users: AdminUserDto[];
+  total: number;
+  page: number;
+  limit: number;
+}

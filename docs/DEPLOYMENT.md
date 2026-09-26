@@ -246,6 +246,34 @@ There is no reset: once an administrator exists the bootstrap stays closed.
 Replacing a lost sole administrator is an operator action on the database
 (Atlas), not an application feature.
 
+## 4.2 Managing users (teachers, reviewers, archived accounts)
+
+Once an administrator exists, day-to-day account administration happens in the
+application — no database edits. Signed in as an Admin: user menu → **User
+management** (`/admin/users`; API: `docs/API.md` §13.1; security model:
+`docs/SECURITY.md` §6.2).
+
+- **Approve a teacher.** The **Pending teachers** view lists teacher
+  registrations awaiting a decision. **Approve teacher** lets them sign in
+  immediately; **Reject** (confirmed) makes sign-in fail with a rejection
+  message. A teacher who has not verified their email cannot be decided yet.
+- **Reviewers.** **Make reviewer** on an active, verified student or approved
+  teacher; **Revoke reviewer** (confirmed) returns them to the role they
+  registered with. A review they hold stays locked until it times out or an
+  administrator reassigns it.
+- **Archive / restore.** **Archive** (confirmed) signs the account out on its
+  next request and blocks sign-in; published work stays under a Former Member
+  profile. **Restore** reverses it.
+- Administrator accounts — including your own — are not changeable here, so
+  this page cannot lock the platform out of its administrators. Every change
+  is recorded in Moderation → **Audit log**.
+- Reviewers created earlier by direct database edits need no migration:
+  revoking derives their original role from the same `teacherApprovalStatus`
+  field.
+
+*Status: implemented and covered by automated tests; not yet deployed or
+verified against production (`PRODUCTION-READINESS.md` §15).*
+
 ## 5. Storage — none required
 
 Verified by repository inspection (also confirmed in the Phase 13 and 15

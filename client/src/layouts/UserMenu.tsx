@@ -35,6 +35,7 @@ const ADMIN_LINKS: readonly MenuLink[] = [
   { to: '/admin/publishing', label: 'Publishing', icon: 'send' },
   { to: '/admin/analytics', label: 'Platform analytics', icon: 'barChart' },
   { to: '/admin/moderation', label: 'Moderation', icon: 'shield' },
+  { to: '/admin/users', label: 'User management', icon: 'users' },
 ];
 
 const ITEM_CLASS =

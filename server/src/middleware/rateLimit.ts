@@ -103,6 +103,21 @@ export const adminBootstrapRateLimiter = createLimiter({
   keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
 });
 
+/**
+ * Admin user management — listing and every account change (docs/API.md §13).
+ *
+ * `docs/SECURITY.md` §11 names "sensitive Admin APIs". Keyed on the
+ * administrator's account (it is mounted after `requireAuth` and
+ * `requireRole('ADMIN')`), so one administrator's work is bounded on its own
+ * rather than sharing a proxy bucket with everyone else. Generous enough for
+ * paging and filtering a user list.
+ */
+export const adminUserManagementRateLimiter = createLimiter({
+  windowMs: 15 * MINUTE,
+  limit: 120,
+  keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
+});
+
 /** Password reset requests: also limits using the endpoint as a mail cannon. */
 export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
 

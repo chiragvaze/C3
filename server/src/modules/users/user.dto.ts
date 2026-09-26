@@ -1,6 +1,7 @@
 import type { UserDocument } from './user.model.js';
 import type {
   AccountStatus,
+  AdminUserDto,
   PublicUserDto,
   SelfUserDto,
   TeacherApprovalStatus,
@@ -77,5 +78,27 @@ export function toUserSearchResult(user: UserDocument): UserSearchResultDto {
     username: user.profile.username,
     profilePhoto: user.profile.profilePhoto ?? null,
     isFormerMember: user.accountStatus === 'ARCHIVED',
+  };
+}
+
+/** A row in the admin user-management list (docs/API.md §13). Admin-only. */
+export function toAdminUser(user: UserDocument): AdminUserDto {
+  return {
+    id: user.id as string,
+    email: user.email,
+    role: user.role as UserRole,
+    accountStatus: user.accountStatus as AccountStatus,
+    teacherApprovalStatus: user.teacherApprovalStatus as TeacherApprovalStatus,
+    emailVerified: user.emailVerified,
+    profile: {
+      fullName: user.profile.fullName,
+      username: user.profile.username,
+      collegeId: user.profile.collegeId,
+      department: user.profile.department,
+      year: user.profile.year ?? null,
+    },
+    createdAt: (user.createdAt as Date).toISOString(),
+    lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+    archivedAt: user.archivedAt ? user.archivedAt.toISOString() : null,
   };
 }
