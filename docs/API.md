@@ -394,10 +394,15 @@ Teacher-onboarding gap (`docs/PRODUCTION-READINESS.md` §4). Security model:
   a role.
 - **Refused targets:** the caller's own account and **any ADMIN account** →
   `403 FORBIDDEN`. Unknown or malformed id → `404 NOT_FOUND`.
-- **`teacher-approval`** — only a `PENDING`, email-verified, `ACTIVE` teacher
-  registration (`USER-FLOWS.md` §3). A decided registration is final here:
-  the opposite decision is `409 CONFLICT`. Also `409` for a non-teacher, an
-  unverified email, or an archived account. Approval lets the teacher sign in;
+- **`teacher-approval`** — for an email-verified, `ACTIVE` teacher
+  registration (`USER-FLOWS.md` §3). Allowed: `PENDING` → `APPROVED` or
+  `REJECTED`, and `REJECTED` → `APPROVED` (reconsideration, audited as
+  `TEACHER_APPROVED` with `metadata.previousStatus: "REJECTED"`).
+  `APPROVED` → `REJECTED` is `409 CONFLICT` — remove an approved teacher by
+  archiving. Also `409` for a non-teacher, an unverified email, or an
+  archived account. The update applies only if the status is still the one the
+  decision was made against, so an approval of a `PENDING` registration never
+  overrides a rejection that landed first. Approval lets the teacher sign in;
   rejection makes sign-in fail with `AUTH_TEACHER_REJECTED`.
 - **`reviewer`** — `true` grants `REVIEWER` to an `ACTIVE`, verified STUDENT
   or APPROVED TEACHER (`409` otherwise). `false` returns a REVIEWER to the

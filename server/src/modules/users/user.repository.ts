@@ -277,15 +277,26 @@ export async function listUsersForAdmin(
  * REVIEWER, and the status changes exclude ADMIN explicitly.
  */
 
+/**
+ * Decide a teacher registration, compare-and-set style.
+ *
+ * `from` is the status the caller just read, and the update applies only if it
+ * is still that status. Allowed moves are PENDING → APPROVED/REJECTED and
+ * REJECTED → APPROVED (reconsideration); the service never passes anything
+ * else. Matching the exact prior status — rather than "PENDING or REJECTED" —
+ * is what stops an approval issued against a PENDING registration from
+ * silently overriding a rejection that landed first.
+ */
 export function decideTeacherApproval(
   userId: Types.ObjectId,
+  from: 'PENDING' | 'REJECTED',
   decision: 'APPROVED' | 'REJECTED',
 ): Promise<UserDocument | null> {
   return UserModel.findOneAndUpdate(
     {
       _id: userId,
       role: 'TEACHER' satisfies UserRole,
-      teacherApprovalStatus: 'PENDING' satisfies TeacherApprovalStatus,
+      teacherApprovalStatus: from satisfies TeacherApprovalStatus,
       emailVerified: true,
       accountStatus: 'ACTIVE' satisfies AccountStatus,
     },

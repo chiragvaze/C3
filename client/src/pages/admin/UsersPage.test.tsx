@@ -90,10 +90,25 @@ const UNVERIFIED_TEACHER = adminUser({
 const STUDENT = adminUser({ id: 's1', fullName: 'Plain Student' });
 const REVIEWER = adminUser({ id: 'r1', fullName: 'Current Reviewer', role: 'REVIEWER' });
 const ARCHIVED = adminUser({ id: 'a1', fullName: 'Archived Student', accountStatus: 'ARCHIVED' });
+const REJECTED_TEACHER = adminUser({
+  id: 't3',
+  fullName: 'Rejected Teacher',
+  role: 'TEACHER',
+  teacherApprovalStatus: 'REJECTED',
+});
 const OTHER_ADMIN = adminUser({ id: 'ad2', fullName: 'Other Admin', role: 'ADMIN' });
 const ME = adminUser({ id: 'me', fullName: 'Me Admin', role: 'ADMIN' });
 
-const ALL = [PENDING_TEACHER, UNVERIFIED_TEACHER, STUDENT, REVIEWER, ARCHIVED, OTHER_ADMIN, ME];
+const ALL = [
+  PENDING_TEACHER,
+  UNVERIFIED_TEACHER,
+  REJECTED_TEACHER,
+  STUDENT,
+  REVIEWER,
+  ARCHIVED,
+  OTHER_ADMIN,
+  ME,
+];
 
 function authValue(user: AuthUser | null): AuthContextValue {
   return {
@@ -207,6 +222,77 @@ describe('UsersPage', () => {
     });
   });
 
+  it('offers a rejected teacher Reconsider & approve, and nothing else for the decision', async () => {
+    renderPage();
+    const rejected = await screen.findByRole('listitem', { name: 'Rejected Teacher' });
+
+    expect(within(rejected).getByText('Rejected')).toBeInTheDocument();
+    expect(
+      within(rejected).getByRole('button', { name: 'Reconsider & approve' }),
+    ).toBeInTheDocument();
+    expect(within(rejected).queryByRole('button', { name: 'Approve teacher' })).toBeNull();
+    expect(within(rejected).queryByRole('button', { name: 'Reject' })).toBeNull();
+    // A rejected teacher is not an approved one, so no reviewer grant either.
+    expect(within(rejected).queryByRole('button', { name: 'Make reviewer' })).toBeNull();
+  });
+
+  it('reconsiders a rejected teacher only after confirmation', async () => {
+    const user = userEvent.setup();
+    api.setTeacherApproval.mockResolvedValue({
+      user: { ...REJECTED_TEACHER, teacherApprovalStatus: 'APPROVED' },
+      changed: true,
+    });
+    renderPage();
+
+    const rejected = await screen.findByRole('listitem', { name: 'Rejected Teacher' });
+    await user.click(within(rejected).getByRole('button', { name: 'Reconsider & approve' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).getByText('Approve this previously rejected teacher?'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/reverses the earlier rejection/)).toBeInTheDocument();
+    expect(api.setTeacherApproval).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.setTeacherApproval).not.toHaveBeenCalled();
+
+    await user.click(within(rejected).getByRole('button', { name: 'Reconsider & approve' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve teacher' }),
+    );
+
+    expect(api.setTeacherApproval).toHaveBeenCalledWith('t3', 'APPROVED');
+    expect(
+      await screen.findByText('Rejection reversed — the teacher is approved and can now sign in.'),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the server's refusal inside the reconsider dialog", async () => {
+    const user = userEvent.setup();
+    api.setTeacherApproval.mockRejectedValue(
+      new ApiRequestError(
+        'CONFLICT',
+        'This teacher has not verified their email address yet.',
+        409,
+      ),
+    );
+    renderPage();
+
+    const rejected = await screen.findByRole('listitem', { name: 'Rejected Teacher' });
+    await user.click(within(rejected).getByRole('button', { name: 'Reconsider & approve' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve teacher' }),
+    );
+
+    expect(
+      await within(screen.getByRole('dialog')).findByText(
+        'This teacher has not verified their email address yet.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('asks before rejecting a teacher', async () => {
     const user = userEvent.setup();
     api.setTeacherApproval.mockResolvedValue({ user: PENDING_TEACHER, changed: true });
@@ -218,6 +304,9 @@ describe('UsersPage', () => {
       }),
     );
     expect(api.setTeacherApproval).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/can reconsider and approve the registration later/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reject registration' }));
     expect(api.setTeacherApproval).toHaveBeenCalledWith('t1', 'REJECTED');

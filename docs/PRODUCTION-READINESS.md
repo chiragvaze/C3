@@ -10,7 +10,7 @@
 | **O** | Verified in production by the project owner (deployment, smoke, role and load testing) |
 | **A** | Verified in production by this audit on 2026-09-26 with read-only requests |
 | **C** | Verified by reading the implementation in this repository |
-| **T** | Covered by the automated test suites (server 985 tests, client 57 tests) |
+| **T** | Covered by the automated test suites (server 993 tests, client 60 tests) |
 
 Anything that is none of these is marked **Not yet verified**. Nothing here is
 inferred from documentation alone.
@@ -137,7 +137,7 @@ production variables are validated at startup (§8).
 | Role | How it is created (as implemented) | Can sign in when | Verified |
 |---|---|---|---|
 | **Student** | Self-registration with a college email (`COLLEGE_EMAIL_DOMAINS`), then email verification | Email verified | O |
-| **Teacher** | Self-registration; stored with `teacherApprovalStatus: PENDING`. An Admin approves or rejects it in **User management** (`PATCH /api/admin/users/:id/teacher-approval`). | Email verified **and** `APPROVED` | Approval implemented (C, T); **not yet verified in production** |
+| **Teacher** | Self-registration; stored with `teacherApprovalStatus: PENDING`. An Admin approves or rejects it — and can reconsider a rejection — in **User management** (`PATCH /api/admin/users/:id/teacher-approval`). | Email verified **and** `APPROVED` | Approval implemented (C, T); **not yet verified in production** |
 | **Reviewer** | **Not self-registrable.** Registration accepts only `STUDENT`/`TEACHER` (A: `role: ADMIN` → 400). An Admin grants or revokes it in **User management** (`PATCH /api/admin/users/:id/reviewer`), audited; `grant:role` still refuses production. Reviewers in the current production database were created before this existed, by an out-of-band database update not recorded in the repository. | As for the underlying account | Workflow O; in-app assignment C, T — **not yet verified in production** |
 | **Admin** | First Admin: one-time bootstrap (§5). No in-app path creates further Admins. | As for the underlying account | O, A |
 
@@ -146,7 +146,7 @@ production variables are validated at startup (§8).
 implemented (§13.1; security model `docs/SECURITY.md` §6.2). An Admin can
 approve or reject teachers, grant or revoke Reviewer, and archive or restore
 accounts; ADMIN is never assignable, and neither an Admin's own account nor any
-Admin account can be changed there. This is covered by 31 server and 15 client
+Admin account can be changed there. This is covered by 39 server and 18 client
 tests but has **not yet been deployed or verified in production**.
 
 ### Authorization (C, T; A for unauthenticated refusals)
@@ -574,7 +574,7 @@ None of these is implemented by this report.
 | Admin publishing (immediate) | **Verified** |
 | Scheduled publishing | **Not yet verified** in production (tests pass); free-tier sleep caveat |
 | Teacher onboarding | **Not yet verified** — admin approval implemented and tested; blocked on the live site until deployed and verified |
-| Admin user management | **Not yet verified** in production (31 server + 15 client tests pass) |
+| Admin user management | **Not yet verified** in production (39 server + 18 client tests pass) |
 | Moderation | **Not yet verified** in production (tests pass) |
 | Analytics | **Not yet verified** in production (tests pass) |
 | Logout / password reset | **Not yet verified** in production (tests pass) |
@@ -604,8 +604,8 @@ place, and several flows are verified only by automated tests.
 | Backend | https://c3-backend-m1vk.onrender.com |
 | Database | MongoDB Atlas, `ccc_prod` |
 | Relevant commits | `adbbd36` deployment, SMTP, startup guards, Docker · `2e951f3` production fixes (Vercel `/api` proxy, session confirmation, category seeding, editor) · `d74b650` one-time Admin bootstrap · `7eb8e04` proxy rate-limit keying tests and documentation |
-| Server test suite | 985 tests / 48 files — Vitest, in-memory MongoDB (954 at audit time; +31 admin user management) |
-| Client test suite | 57 tests / 6 files — Vitest + Testing Library (42 at audit time; +15 admin user management) |
+| Server test suite | 993 tests / 48 files — Vitest, in-memory MongoDB (954 at audit time; +39 admin user management) |
+| Client test suite | 60 tests / 6 files — Vitest + Testing Library (42 at audit time; +18 admin user management) |
 | Static checks | typecheck, lint, format check and production build for server and client |
 | Infrastructure observations | Render memory ~20–25%, CPU short spike ~55–60%; Atlas connections ≤ ~35, ops ≤ ~40–45/s, no visible throttling spike (§11) |
 | Detailed load results | `docs/LOAD-TEST-RESULTS.md` |

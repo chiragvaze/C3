@@ -103,10 +103,14 @@ async function resolveNoMatch(
  * Approve or reject a teacher registration (docs/USER-FLOWS.md §3:
  * "PENDING ADMIN APPROVAL → Approve → ACTIVE, or Reject → REJECTED").
  *
- * Only a PENDING, email-verified, active teacher can be decided. A decided
- * registration is final here: re-sending the same decision is a no-op, and
- * the opposite decision is refused — an approved teacher is removed with
- * archive, not by rewriting the decision.
+ * Allowed moves, for an email-verified, active teacher only:
+ *
+ *   PENDING  → APPROVED | REJECTED
+ *   REJECTED → APPROVED   (reconsideration — recorded as TEACHER_APPROVED
+ *                          with `previousStatus: 'REJECTED'`)
+ *
+ * Re-sending the current decision is a no-op. APPROVED → REJECTED is refused:
+ * an approved teacher is removed with archive, not by rewriting the decision.
  */
 export async function setTeacherApproval(
   admin: UserDocument,
@@ -122,7 +126,9 @@ export async function setTeacherApproval(
   if (target.teacherApprovalStatus === decision) {
     return { user: toAdminUser(target), changed: false };
   }
-  if (target.teacherApprovalStatus !== 'PENDING') {
+  const from = target.teacherApprovalStatus;
+  const allowed = from === 'PENDING' || (from === 'REJECTED' && decision === 'APPROVED');
+  if (!allowed) {
     throw ApiError.conflict('This teacher registration has already been decided.');
   }
   if (target.accountStatus !== 'ACTIVE') {
@@ -132,7 +138,11 @@ export async function setTeacherApproval(
     throw ApiError.conflict('This teacher has not verified their email address yet.');
   }
 
-  const updated = await userRepository.decideTeacherApproval(target._id, decision);
+  const updated = await userRepository.decideTeacherApproval(
+    target._id,
+    from as 'PENDING' | 'REJECTED',
+    decision,
+  );
   if (!updated) {
     return resolveNoMatch(target._id, (user) => user.teacherApprovalStatus === decision);
   }
@@ -141,9 +151,7 @@ export async function setTeacherApproval(
     admin,
     updated._id,
     decision === 'APPROVED' ? 'TEACHER_APPROVED' : 'TEACHER_REJECTED',
-    {
-      previousStatus: 'PENDING',
-    },
+    { previousStatus: from },
   );
   return { user: toAdminUser(updated), changed: true };
 }

@@ -274,6 +274,120 @@ describe('teacher approval', () => {
   });
 });
 
+// --- reconsidering a rejected teacher --------------------------------------------
+
+describe('reconsidering a rejected teacher', () => {
+  async function rejectedTeacher(): Promise<{ id: string; email: string }> {
+    const teacher = await registerAccount('TEACHER');
+    await teacherApproval(teacher.id, 'REJECTED').expect(200);
+    return teacher;
+  }
+
+  it('approves a previously rejected teacher, who can then sign in', async () => {
+    const teacher = await rejectedTeacher();
+    await login(teacher.email).expect(403);
+
+    const response = await teacherApproval(teacher.id, 'APPROVED').expect(200);
+
+    expect(response.body.data.changed).toBe(true);
+    expect(response.body.data.user.teacherApprovalStatus).toBe('APPROVED');
+    expect(response.body.data.user.role).toBe('TEACHER');
+    await login(teacher.email).expect(200);
+  });
+
+  it('records the reconsideration as TEACHER_APPROVED from REJECTED', async () => {
+    const teacher = await rejectedTeacher();
+
+    await teacherApproval(teacher.id, 'APPROVED').expect(200);
+
+    const logs = await AuditLogModel.find({ targetId: teacher.id })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean()
+      .exec();
+    expect(logs.map((log) => [log.action, log.metadata])).toEqual([
+      ['TEACHER_REJECTED', { previousStatus: 'PENDING' }],
+      ['TEACHER_APPROVED', { previousStatus: 'REJECTED' }],
+    ]);
+    expect(String(logs[1]?.actorId)).toBe(adminId);
+  });
+
+  it('refuses a rejected teacher whose email is not verified', async () => {
+    // Only reachable through data created outside this API; the rule must
+    // hold anyway.
+    const teacher = await registerAccount('TEACHER', { verify: false });
+    await UserModel.updateOne({ _id: teacher.id }, { teacherApprovalStatus: 'REJECTED' }).exec();
+
+    const response = await teacherApproval(teacher.id, 'APPROVED').expect(409);
+
+    expect(response.body.error.code).toBe('CONFLICT');
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('REJECTED');
+  });
+
+  it('refuses an archived rejected teacher until restored', async () => {
+    const teacher = await rejectedTeacher();
+    await accountStatus(teacher.id, 'ARCHIVED').expect(200);
+
+    await teacherApproval(teacher.id, 'APPROVED').expect(409);
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('REJECTED');
+  });
+
+  it('refuses non-admins', async () => {
+    const teacher = await rejectedTeacher();
+
+    await request(app)
+      .patch(`/api/admin/users/${teacher.id}/teacher-approval`)
+      .send({ status: 'APPROVED' })
+      .expect(401);
+    for (const cookie of [people.author, people.reader, people.reviewer]) {
+      await teacherApproval(teacher.id, 'APPROVED', cookie).expect(403);
+    }
+    // The rejected teacher cannot approve themselves either: they cannot even
+    // sign in, and a forged admin-only call without a session is a 401 above.
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('REJECTED');
+    expect(await auditCount('TEACHER_APPROVED')).toBe(0);
+  });
+
+  it('is safe under concurrent reconsiderations: one change, one audit entry', async () => {
+    const teacher = await rejectedTeacher();
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => teacherApproval(teacher.id, 'APPROVED')),
+    );
+
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(results.filter((r) => r.body.data.changed === true)).toHaveLength(1);
+    expect(await auditCount('TEACHER_APPROVED')).toBe(1);
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('APPROVED');
+  });
+
+  it('still refuses to reject an approved teacher', async () => {
+    const teacher = await rejectedTeacher();
+    await teacherApproval(teacher.id, 'APPROVED').expect(200);
+
+    await teacherApproval(teacher.id, 'REJECTED').expect(409);
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('APPROVED');
+  });
+
+  it('keeps an approval against PENDING from overriding a rejection that landed first', async () => {
+    // Compare-and-set on the prior status: the approval below was decided
+    // against PENDING, so it must not apply to a registration that has since
+    // been rejected — even though REJECTED → APPROVED is now a legal move.
+    const teacher = await registerAccount('TEACHER');
+    const { decideTeacherApproval } = await import('./user.repository.js');
+    await teacherApproval(teacher.id, 'REJECTED').expect(200);
+
+    const { Types } = await import('mongoose');
+    const stale = await decideTeacherApproval(
+      new Types.ObjectId(teacher.id),
+      'PENDING',
+      'APPROVED',
+    );
+
+    expect(stale).toBeNull();
+    expect((await stored(teacher.id))?.teacherApprovalStatus).toBe('REJECTED');
+  });
+});
+
 // --- reviewer grant / revoke --------------------------------------------------
 
 describe('reviewer management', () => {

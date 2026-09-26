@@ -83,8 +83,10 @@ approval, role or status.
 - **State is checked twice.** The service explains an invalid state with a
   `409`; the write itself is a single conditional `findOneAndUpdate` whose
   filter repeats every precondition (e.g. teacher approval matches only a
-  `PENDING`, verified, `ACTIVE` TEACHER). Concurrent duplicates therefore
-  produce one change and one audit record.
+  verified, `ACTIVE` TEACHER whose approval status is still exactly the one
+  the decision was made against — `PENDING`, or `REJECTED` when an Admin
+  reconsiders). Concurrent duplicates therefore produce one change and one
+  audit record, and a stale approval cannot override a newer rejection.
 - **Immediate effect.** Roles and status are read from the database on every
   request, so a granted, revoked or archived role takes effect on the user's
   next request, without re-login.

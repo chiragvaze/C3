@@ -257,6 +257,10 @@ management** (`/admin/users`; API: `docs/API.md` §13.1; security model:
   registrations awaiting a decision. **Approve teacher** lets them sign in
   immediately; **Reject** (confirmed) makes sign-in fail with a rejection
   message. A teacher who has not verified their email cannot be decided yet.
+  A rejected teacher (find them under **All users**) can be reversed with
+  **Reconsider & approve** (confirmed), recorded as a teacher approval in the
+  audit log. An approved teacher cannot be switched to rejected — archive the
+  account instead.
 - **Reviewers.** **Make reviewer** on an active, verified student or approved
   teacher; **Revoke reviewer** (confirmed) returns them to the role they
   registered with. A review they hold stays locked until it times out or an

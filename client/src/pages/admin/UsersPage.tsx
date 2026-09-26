@@ -58,13 +58,20 @@ const ROLE_TONE: Record<UserRole, BadgeTone> = {
   ADMIN: 'highlight',
 };
 
-type Action = 'approve' | 'reject' | 'grantReviewer' | 'revokeReviewer' | 'archive' | 'restore';
+type Action =
+  'approve' | 'reject' | 'reconsider' | 'grantReviewer' | 'revokeReviewer' | 'archive' | 'restore';
 
 /** High-impact actions ask first (docs/UI-UX.md §12). */
-const NEEDS_CONFIRMATION: ReadonlySet<Action> = new Set(['reject', 'revokeReviewer', 'archive']);
+const NEEDS_CONFIRMATION: ReadonlySet<Action> = new Set([
+  'reject',
+  'reconsider',
+  'revokeReviewer',
+  'archive',
+]);
 
 const SUCCESS_MESSAGE: Record<Action, string> = {
   approve: 'Teacher approved — they can now sign in.',
+  reconsider: 'Rejection reversed — the teacher is approved and can now sign in.',
   reject: 'Teacher registration rejected.',
   grantReviewer: 'Reviewer access granted.',
   revokeReviewer: 'Reviewer access revoked.',
@@ -75,6 +82,7 @@ const SUCCESS_MESSAGE: Record<Action, string> = {
 function runAction(user: AdminUser, action: Action) {
   switch (action) {
     case 'approve':
+    case 'reconsider':
       return userAdminApi.setTeacherApproval(user.id, 'APPROVED');
     case 'reject':
       return userAdminApi.setTeacherApproval(user.id, 'REJECTED');
@@ -88,6 +96,47 @@ function runAction(user: AdminUser, action: Action) {
       return userAdminApi.setAccountStatus(user.id, 'ACTIVE');
   }
 }
+
+type ConfirmableAction = 'reject' | 'reconsider' | 'revokeReviewer' | 'archive';
+
+const CONFIRM_COPY: Record<
+  ConfirmableAction,
+  {
+    title: string;
+    confirmLabel: string;
+    tone: 'default' | 'danger';
+    detail: (user: AdminUser) => string;
+  }
+> = {
+  archive: {
+    title: 'Archive this account?',
+    confirmLabel: 'Archive account',
+    tone: 'danger',
+    detail: () =>
+      'They are signed out everywhere and cannot sign in until an administrator restores the account. Their published articles stay in the archive under a Former Member profile.',
+  },
+  reject: {
+    title: 'Reject this teacher registration?',
+    confirmLabel: 'Reject registration',
+    tone: 'danger',
+    detail: () =>
+      'They will not be able to sign in. An administrator can reconsider and approve the registration later.',
+  },
+  reconsider: {
+    title: 'Approve this previously rejected teacher?',
+    confirmLabel: 'Approve teacher',
+    tone: 'default',
+    detail: () =>
+      'This reverses the earlier rejection: they can sign in immediately as a teacher. The change is recorded in the audit log.',
+  },
+  revokeReviewer: {
+    title: 'Revoke reviewer access?',
+    confirmLabel: 'Revoke reviewer',
+    tone: 'danger',
+    detail: (user) =>
+      `They return to their ${user.teacherApprovalStatus === 'NOT_APPLICABLE' ? 'student' : 'teacher'} role and lose access to the review queue. A review they currently hold stays locked until it times out or an administrator reassigns it.`,
+  },
+};
 
 type LoadState =
   | { status: 'loading' }
@@ -113,7 +162,10 @@ export function UsersPage() {
   const [reloadToken, setReloadToken] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<{ user: AdminUser; action: Action } | null>(null);
+  const [confirming, setConfirming] = useState<{
+    user: AdminUser;
+    action: ConfirmableAction;
+  } | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -169,7 +221,7 @@ export function UsersPage() {
   function requestAction(user: AdminUser, action: Action) {
     if (NEEDS_CONFIRMATION.has(action)) {
       setConfirmError(null);
-      setConfirming({ user, action });
+      setConfirming({ user, action: action as ConfirmableAction });
       return;
     }
     void perform(user, action, false);
@@ -294,43 +346,11 @@ export function UsersPage() {
 
       {confirming && (
         <ConfirmDialog
-          title={
-            confirming.action === 'archive'
-              ? 'Archive this account?'
-              : confirming.action === 'reject'
-                ? 'Reject this teacher registration?'
-                : 'Revoke reviewer access?'
-          }
+          title={CONFIRM_COPY[confirming.action].title}
           description={`${confirming.user.profile.fullName} (@${confirming.user.profile.username})`}
-          detail={
-            confirming.action === 'archive' ? (
-              <p>
-                They are signed out everywhere and cannot sign in until an administrator restores
-                the account. Their published articles stay in the archive under a Former Member
-                profile.
-              </p>
-            ) : confirming.action === 'reject' ? (
-              <p>
-                They will not be able to sign in, and the decision cannot be changed here
-                afterwards.
-              </p>
-            ) : (
-              <p>
-                They return to their{' '}
-                {confirming.user.teacherApprovalStatus === 'NOT_APPLICABLE' ? 'student' : 'teacher'}{' '}
-                role and lose access to the review queue. A review they currently hold stays locked
-                until it times out or an administrator reassigns it.
-              </p>
-            )
-          }
-          confirmLabel={
-            confirming.action === 'archive'
-              ? 'Archive account'
-              : confirming.action === 'reject'
-                ? 'Reject registration'
-                : 'Revoke reviewer'
-          }
-          tone="danger"
+          detail={<p>{CONFIRM_COPY[confirming.action].detail(confirming.user)}</p>}
+          confirmLabel={CONFIRM_COPY[confirming.action].confirmLabel}
+          tone={CONFIRM_COPY[confirming.action].tone}
           pending={busyId === confirming.user.id}
           error={confirmError}
           onConfirm={() => void perform(confirming.user, confirming.action, true)}
@@ -439,6 +459,21 @@ function UserRow({ user, isSelf, busy, onAction }: UserRowProps) {
                   Can be approved once the email address is verified.
                 </p>
               )}
+              {user.role === 'TEACHER' &&
+                user.teacherApprovalStatus === 'REJECTED' &&
+                user.emailVerified && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="refresh"
+                    pending={busy}
+                    onClick={() => {
+                      onAction('reconsider');
+                    }}
+                  >
+                    Reconsider &amp; approve
+                  </Button>
+                )}
 
               {user.role === 'REVIEWER' && (
                 <Button
