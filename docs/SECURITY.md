@@ -78,6 +78,22 @@ Validate MIME, extension, file signature where practical, and size. Initial form
 ## 11. Rate Limiting
 Rate-limit login, registration, verification, password reset, comments, reports, views, expensive search, and sensitive Admin APIs.
 
+**Keying.** Address-keyed limiters use `req.ip`, with production trusting
+exactly one proxy hop — never `trust proxy: true`, which would let a client
+choose its own bucket through `X-Forwarded-For`. No client-supplied header
+(`X-Forwarded-For` beyond the nearest hop, `X-Real-IP`, `True-Client-IP`,
+`CF-Connecting-IP`, `Forwarded`) can change the key; this is pinned by
+`middleware/clientIp.test.ts`. The login-by-account limiter (§22.4) and the
+admin-bootstrap limiter (§6.1) key on the account instead.
+
+**Known limitation (measured 2026-09-26, `docs/DEPLOYMENT.md` §10.1).** On the
+current Render deployment, with and without the Vercel `/api` proxy, that one
+hop is Render's own infrastructure: `req.ip` rotates among a few internal
+addresses shared by every caller. Keys are therefore non-spoofable but not
+per-client, so each address-keyed limit applies to all users together. A
+per-client address that is also non-spoofable could not be established from
+outside, and none is guessed; the options are listed in the deployment doc.
+
 ## 12. CSRF
 Because cookies are used, implement an appropriate CSRF/origin protection strategy using SameSite cookies plus CSRF/origin validation where required.
 

@@ -384,6 +384,66 @@ Every item below was checked against the current code, not assumed:
 Nothing in Phase 13's security posture was weakened to make deployment
 easier.
 
+### 10.1 Client IP and rate-limit keying (measured 2026-09-26)
+
+Every IP-keyed limiter keys on `req.ip`, and production sets
+`trust proxy` to exactly **1** hop (`server/src/app.ts`). What that yields was
+measured from outside against the live deployment, using only anonymous GETs
+to a public endpoint and reading the draft-7 `RateLimit` header: each key has
+its own 60-second counter, so the counters a client lands in reveal what the
+key is.
+
+**Proxy chain.** Direct: client → Cloudflare (Render's edge; responses carry
+`Server: cloudflare`, `CF-RAY`, `x-render-origin-server: Render`) → Render's
+routing layer → Express. Through the frontend: browser → Vercel edge
+(`x-vercel-id: bom1…`) → Cloudflare → Render → Express.
+
+**Findings.**
+
+| Test | Direct to Render | Via Vercel `/api` |
+|---|---|---|
+| Same client, repeated | spread over 2–3 counters | spread over 2–3 counters |
+| Forged `X-Forwarded-For`, fixed or rotating per request | no effect — no fresh counter per value | no effect |
+| Forged `X-Real-IP`, `True-Client-IP`, `Forwarded` | no effect | no effect |
+| Forged `CF-Connecting-IP` | `403` from Cloudflare | `403` (Vercel forwards the header; Cloudflare rejects it) |
+| Direct and Vercel requests interleaved | **share the same counter** | ← same |
+
+So `req.ip` is **not the client**. It is the address of the Render-side hop
+nearest Express — one of a few rotating infrastructure addresses, the same
+whoever the caller is. The key cannot be chosen by a client (forged headers
+never moved it), but every user shares those few counters: effectively each
+IP-keyed limit is a small multiple of its nominal value **for the whole
+site**. On a quiet college deployment this is harmless; under real load it
+could throttle legitimate users together (registration is 5/hour per counter).
+
+**Why no deeper setting is used.** A trustworthy per-client address was not
+established:
+
+- `CF-Connecting-IP` is controlled by Cloudflare (client values are refused),
+  but on the production path Cloudflare's client *is Vercel*, so it would hold
+  a Vercel address, not the user's.
+- Only Vercel knows the user's address, carried in `X-Forwarded-For`. By the
+  documented append behaviour its position differs from a direct caller's, and
+  any hop count deep enough to reach it would let a caller who bypasses Vercel
+  choose their key by forging leading `X-Forwarded-For` entries. The exact
+  header contents at Express could not be observed without deploying
+  instrumentation, which this investigation deliberately did not do.
+- `trust proxy: true` would make the key entirely client-chosen and is never
+  used.
+
+`server/src/middleware/clientIp.test.ts` pins the current setting — exactly
+one hop, forged headers ignored — so it cannot drift to `true` or a larger
+count without a failing test.
+
+**To get real per-client keys**, first establish the header chain at Express
+(a temporary, operator-enabled diagnostic that records `req.ip`, `req.ips` and
+the forwarding headers for a handful of requests, deployed deliberately), then
+choose one of: a custom domain on one site for both (`api.` + `app.`, §1
+option 2 — removes Vercel from the path, leaving Cloudflare/Render's own
+client-address header to verify), keying authenticated endpoints on the
+account instead of the address, or making the origin reachable only through
+the proxy. Each is a separate decision; none is made here.
+
 ## 11. Docker (containerized alternative)
 
 An alternative to §2's platform-native builds, for hosts that deploy a
