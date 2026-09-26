@@ -9,6 +9,11 @@ existing code already fits, wires the configuration the code was already
 built to read (`server/src/config/env.ts`), and states exactly which steps
 require an external account this repository cannot create on your behalf.
 
+The state of the live deployment — what was verified in production, the QA
+audit, known limitations and follow-ups — is in
+[`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md). Measured load-test
+results are in [`LOAD-TEST-RESULTS.md`](LOAD-TEST-RESULTS.md).
+
 ## 1. Architecture
 
 ```text

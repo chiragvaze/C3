@@ -145,6 +145,11 @@ corresponding write endpoint anywhere.
 - [x] Audit logs
 - [x] Auth/RBAC tests
 
+Which of these controls were observed on the live deployment (headers, CORS,
+CSRF origin checks, unauthenticated-access refusals, Admin bootstrap closure)
+and which remain verified by tests only is recorded in
+`docs/PRODUCTION-READINESS.md` §8 and §12.
+
 ## 22. Implemented Security Configuration (Phase 13)
 
 What the running system actually does, so an operator can verify it without

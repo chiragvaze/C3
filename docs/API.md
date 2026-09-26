@@ -370,7 +370,10 @@ GET   /api/admin/audit-logs   ?action&targetType&actorId&page&limit
 
 `GET /api/admin/users` and the three `PATCH /api/admin/users/:id/...`
 endpoints above are not implemented — see the Phase 11 report for why this
-was scoped out. `POST /api/admin/reviews/:articleId/reassign` (lock override
+was scoped out. In production this means a Teacher registration cannot be
+approved in-app (the account stays `PENDING` and cannot sign in), Reviewer
+assignment is out-of-band, and no endpoint sets `accountStatus` — see
+`docs/PRODUCTION-READINESS.md` §4 and §13. `POST /api/admin/reviews/:articleId/reassign` (lock override
 and reassignment) and the two analytics endpoints were implemented in their
 respective earlier phases and are unchanged here.
 

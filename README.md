@@ -32,6 +32,8 @@ changing code.
 | [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md) | Implementation phases and order |
 | [`docs/TESTING.md`](docs/TESTING.md) | Testing strategy, layers, and the test matrix |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production architecture, hosting, and external setup steps |
+| [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md) | Production readiness report: verified status, security audit, known limitations |
+| [`docs/LOAD-TEST-RESULTS.md`](docs/LOAD-TEST-RESULTS.md) | Measured production load-test results and how to interpret them |
 
 ---
 
@@ -368,6 +370,11 @@ on any static host (Netlify/Vercel/Cloudflare Pages — SPA fallback config for
 both is already in this repo), a long-running Node.js API on any host that
 keeps a persistent process (Render/Railway/Fly.io/a VPS — required because
 the publication scheduler runs in-process), and MongoDB Atlas.
+
+The live deployment (Vercel + Render + MongoDB Atlas + Brevo) and what has and
+has not been verified in it are recorded in
+[`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md); measured load
+results are in [`docs/LOAD-TEST-RESULTS.md`](docs/LOAD-TEST-RESULTS.md).
 
 ### Docker
 
