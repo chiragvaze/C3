@@ -1,9 +1,10 @@
 import rateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
 import type { Request, Response } from 'express';
-import { isTest } from '../config/env.js';
+import { env, isTest } from '../config/env.js';
 import { ERROR_CODES } from '../types/api.types.js';
 import { sendError } from '../utils/apiResponse.js';
 import { logger } from '../utils/logger.js';
+import { requestTag } from './requestId.js';
 
 /**
  * Rate limiting (docs/SECURITY.md §11).
@@ -17,19 +18,46 @@ import { logger } from '../utils/logger.js';
  * `enforceInTest` opts an individual limiter back in, which is how the
  * behaviour itself — the 429 status, the error envelope, the headers — is
  * covered rather than assumed (see `middleware/httpSecurity.test.ts`).
+ *
+ * Several instances (docs/SCALABILITY.md): the counters live in each process
+ * (express-rate-limit's built-in MemoryStore), so two instances behind a load
+ * balancer would each allow the full ceiling — twice the documented limit.
+ * `RATE_LIMIT_INSTANCE_COUNT` divides every ceiling by the number of instances
+ * so the total stays at or below the documented value. A shared store (e.g.
+ * Redis) replaces this later in exactly one place, `createLimiter`: pass a
+ * `store` there, prefixed with the limiter's `name`, and drop the division.
  */
 
-function handler(req: Request, res: Response): void {
-  logger.warn(`Rate limit reached for ${req.method} ${req.originalUrl}.`);
-  sendError(
-    res,
-    429,
-    ERROR_CODES.RATE_LIMITED,
-    'Too many attempts. Please wait a few minutes and try again.',
-  );
+function limitReachedHandler(name: string) {
+  return (req: Request, res: Response): void => {
+    logger.warn(
+      `${requestTag(req)}Rate limit "${name}" reached for ${req.method} ${req.originalUrl}.`,
+    );
+    sendError(
+      res,
+      429,
+      ERROR_CODES.RATE_LIMITED,
+      'Too many attempts. Please wait a few minutes and try again.',
+    );
+  };
+}
+
+/**
+ * The share of a ceiling one instance enforces while counters are per process.
+ *
+ * Rounded down, so the instances together never allow more than `limit`: an
+ * uneven spread of one client's requests across instances can only make the
+ * effective ceiling stricter, never looser. Never below 1, so a tiny limit
+ * spread over many instances still admits a request — only in that case can
+ * the total exceed `limit`, and then by at most `instanceCount`.
+ */
+export function perInstanceLimit(limit: number, instanceCount: number): number {
+  return Math.max(1, Math.floor(limit / instanceCount));
 }
 
 export function createLimiter(options: {
+  /** Identifies the limiter in logs; the key prefix once a shared store exists. */
+  name?: string;
   windowMs: number;
   limit: number;
   keyFn?: Options['keyGenerator'];
@@ -37,10 +65,13 @@ export function createLimiter(options: {
 }) {
   return rateLimit({
     windowMs: options.windowMs,
-    limit: isTest && options.enforceInTest !== true ? 10_000 : options.limit,
+    limit:
+      isTest && options.enforceInTest !== true
+        ? 10_000
+        : perInstanceLimit(options.limit, env.RATE_LIMIT_INSTANCE_COUNT),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    handler,
+    handler: limitReachedHandler(options.name ?? 'unnamed'),
     ...(options.keyFn ? { keyGenerator: options.keyFn } : {}),
   });
 }
@@ -49,10 +80,10 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 
 /** Registration: slow down bulk account creation. */
-export const registerRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+export const registerRateLimiter = createLimiter({ name: 'register', windowMs: HOUR, limit: 5 });
 
 /** Login: throttles credential stuffing from a single client address. */
-export const loginRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 10 });
+export const loginRateLimiter = createLimiter({ name: 'login', windowMs: 15 * MINUTE, limit: 10 });
 
 /**
  * Login, keyed by the account being tried rather than by the caller.
@@ -69,6 +100,7 @@ export const loginRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 10
  * unknown address is throttled exactly like a known one.
  */
 export const loginAccountRateLimiter = createLimiter({
+  name: 'login-account',
   windowMs: 15 * MINUTE,
   limit: 10,
   keyFn: loginAccountKey,
@@ -98,6 +130,7 @@ export function loginAccountKey(req: Request): string {
  * token is far too long to guess; this bounds a scripted attempt anyway.
  */
 export const adminBootstrapRateLimiter = createLimiter({
+  name: 'admin-bootstrap',
   windowMs: HOUR,
   limit: 5,
   keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
@@ -113,25 +146,42 @@ export const adminBootstrapRateLimiter = createLimiter({
  * paging and filtering a user list.
  */
 export const adminUserManagementRateLimiter = createLimiter({
+  name: 'admin-user-management',
   windowMs: 15 * MINUTE,
   limit: 120,
   keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
 });
 
 /** Password reset requests: also limits using the endpoint as a mail cannon. */
-export const passwordResetRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+export const passwordResetRateLimiter = createLimiter({
+  name: 'password-reset',
+  windowMs: HOUR,
+  limit: 5,
+});
 
 /** Token submission endpoints: bounds brute-forcing a token value. */
-export const tokenSubmissionRateLimiter = createLimiter({ windowMs: HOUR, limit: 10 });
+export const tokenSubmissionRateLimiter = createLimiter({
+  name: 'token-submission',
+  windowMs: HOUR,
+  limit: 10,
+});
 
 /** Profile edits: a normal user saves occasionally, not in bulk. */
-export const profileUpdateRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 20 });
+export const profileUpdateRateLimiter = createLimiter({
+  name: 'profile-update',
+  windowMs: 15 * MINUTE,
+  limit: 20,
+});
 
 /**
  * Username changes: each one consumes a name permanently and appends to
  * history, so the ceiling is deliberately low.
  */
-export const usernameChangeRateLimiter = createLimiter({ windowMs: HOUR, limit: 5 });
+export const usernameChangeRateLimiter = createLimiter({
+  name: 'username-change',
+  windowMs: HOUR,
+  limit: 5,
+});
 
 /**
  * Article writes, including autosave.
@@ -140,7 +190,11 @@ export const usernameChangeRateLimiter = createLimiter({ windowMs: HOUR, limit: 
  * this the highest-frequency authenticated write in the product, so the
  * ceiling is set generously above normal editing rather than left absent.
  */
-export const articleWriteRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 120 });
+export const articleWriteRateLimiter = createLimiter({
+  name: 'article-write',
+  windowMs: 5 * MINUTE,
+  limit: 120,
+});
 
 /**
  * Reviewer actions — claiming, releasing, deciding.
@@ -148,7 +202,11 @@ export const articleWriteRateLimiter = createLimiter({ windowMs: 5 * MINUTE, lim
  * Bounded so a script cannot hammer the claim endpoint to win every race, but
  * generous enough for a reviewer working through a queue.
  */
-export const reviewActionRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 60 });
+export const reviewActionRateLimiter = createLimiter({
+  name: 'review-action',
+  windowMs: 5 * MINUTE,
+  limit: 60,
+});
 
 /**
  * Publishing actions — publish, schedule, cancel, unpublish, featured.
@@ -156,7 +214,11 @@ export const reviewActionRateLimiter = createLimiter({ windowMs: 5 * MINUTE, lim
  * `docs/SECURITY.md` §11 names "sensitive Admin APIs", which these are: each
  * one changes what the public can see.
  */
-export const publishingActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 60 });
+export const publishingActionRateLimiter = createLimiter({
+  name: 'publishing-action',
+  windowMs: 15 * MINUTE,
+  limit: 60,
+});
 
 /**
  * Public article reads.
@@ -165,7 +227,11 @@ export const publishingActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE
  * client IP is the only key available. The ceiling is set well above ordinary
  * reading so a person browsing the archive is never throttled.
  */
-export const publicReadRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
+export const publicReadRateLimiter = createLimiter({
+  name: 'public-read',
+  windowMs: MINUTE,
+  limit: 120,
+});
 
 /**
  * Comment creation and editing.
@@ -174,7 +240,11 @@ export const publicReadRateLimiter = createLimiter({ windowMs: MINUTE, limit: 12
  * discussion so a conversation is never throttled, but low enough to stop a
  * script filling a thread.
  */
-export const commentRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 30 });
+export const commentRateLimiter = createLimiter({
+  name: 'comment',
+  windowMs: 5 * MINUTE,
+  limit: 30,
+});
 
 /**
  * Reporting.
@@ -182,7 +252,7 @@ export const commentRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 3
  * Also named by `docs/SECURITY.md` §11. Deliberately tight: reports feed a
  * human moderation queue, and a flood of them is itself a form of abuse.
  */
-export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
+export const reportRateLimiter = createLimiter({ name: 'report', windowMs: HOUR, limit: 20 });
 
 /**
  * Engagement toggles — article likes, reposts, bookmarks, comment likes.
@@ -198,7 +268,11 @@ export const reportRateLimiter = createLimiter({ windowMs: HOUR, limit: 20 });
  * person can produce by clicking — roughly two actions a second, sustained —
  * so the documented behaviour is unchanged for every real user.
  */
-export const engagementRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit: 600 });
+export const engagementRateLimiter = createLimiter({
+  name: 'engagement',
+  windowMs: 5 * MINUTE,
+  limit: 600,
+});
 
 /**
  * Article views — `docs/SECURITY.md` §11 names "views" explicitly.
@@ -209,7 +283,7 @@ export const engagementRateLimiter = createLimiter({ windowMs: 5 * MINUTE, limit
  * (docs/PRD.md §28, Phase 10 decision BD-3) — it only bounds how fast a
  * client discarding its analytics cookie could manufacture identities.
  */
-export const viewRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
+export const viewRateLimiter = createLimiter({ name: 'view', windowMs: MINUTE, limit: 120 });
 
 /**
  * Search — `docs/SECURITY.md` §11 names "expensive search" explicitly.
@@ -217,11 +291,15 @@ export const viewRateLimiter = createLimiter({ windowMs: MINUTE, limit: 120 });
  * Applied in addition to `publicReadRateLimiter`, only on requests that carry
  * a `q` parameter, so ordinary browsing of Explore is never throttled by it.
  */
-export const searchRateLimiter = createLimiter({ windowMs: MINUTE, limit: 30 });
+export const searchRateLimiter = createLimiter({ name: 'search', windowMs: MINUTE, limit: 30 });
 
 /**
  * Admin moderation and audit endpoints (Phase 11) — the reports queue and
  * resolution, the removal-requests queue and resolution, and the audit-log
  * viewer. `docs/SECURITY.md` §11 names "sensitive Admin APIs" explicitly.
  */
-export const moderationActionRateLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 60 });
+export const moderationActionRateLimiter = createLimiter({
+  name: 'moderation-action',
+  windowMs: 15 * MINUTE,
+  limit: 60,
+});

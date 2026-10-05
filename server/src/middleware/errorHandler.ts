@@ -4,6 +4,7 @@ import { sendError } from '../utils/apiResponse.js';
 import { ERROR_CODES } from '../types/api.types.js';
 import { isProduction } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { requestTag } from './requestId.js';
 
 /**
  * Errors thrown by `express.json` before any route runs.
@@ -46,9 +47,13 @@ export function errorHandler(
 ): void {
   if (error instanceof ApiError) {
     if (error.statusCode >= 500) {
-      logger.error(`${req.method} ${req.originalUrl} -> ${error.code}: ${error.message}`);
+      logger.error(
+        `${requestTag(req)}${req.method} ${req.originalUrl} -> ${error.code}: ${error.message}`,
+      );
     } else {
-      logger.debug(`${req.method} ${req.originalUrl} -> ${error.code}: ${error.message}`);
+      logger.debug(
+        `${requestTag(req)}${req.method} ${req.originalUrl} -> ${error.code}: ${error.message}`,
+      );
     }
 
     sendError(res, error.statusCode, error.code, error.message, error.fields);
@@ -57,13 +62,17 @@ export function errorHandler(
 
   const malformedBody = bodyParserFailure(error);
   if (malformedBody) {
-    logger.debug(`${req.method} ${req.originalUrl} -> rejected body: ${malformedBody.status}`);
+    logger.debug(
+      `${requestTag(req)}${req.method} ${req.originalUrl} -> rejected body: ${malformedBody.status}`,
+    );
     sendError(res, malformedBody.status, ERROR_CODES.VALIDATION_ERROR, malformedBody.message);
     return;
   }
 
   const internalMessage = error instanceof Error ? error.message : String(error);
-  logger.error(`Unhandled error on ${req.method} ${req.originalUrl}: ${internalMessage}`);
+  logger.error(
+    `${requestTag(req)}Unhandled error on ${req.method} ${req.originalUrl}: ${internalMessage}`,
+  );
   if (!isProduction && error instanceof Error && error.stack) {
     logger.debug(error.stack);
   }

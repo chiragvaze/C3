@@ -8,6 +8,8 @@
  * strings or other secrets to these functions (`docs/CODING-RULES.md` §18).
  */
 
+import { INSTANCE_ID } from './instance.js';
+
 const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -24,7 +26,8 @@ function shouldLog(level: LogLevel): boolean {
 }
 
 function format(level: LogLevel, message: string): string {
-  return `[${new Date().toISOString()}] ${level.toUpperCase()} ${message}`;
+  // The instance tag tells replicas apart in aggregated output.
+  return `[${new Date().toISOString()}] ${level.toUpperCase()} [${INSTANCE_ID}] ${message}`;
 }
 
 export const logger = {

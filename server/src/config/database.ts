@@ -65,9 +65,40 @@ export async function connectDatabase(): Promise<void> {
 
   registerConnectionListeners();
 
+  // One connection (pool) per process, opened once at startup and shared by
+  // every request — never per request.
   await mongoose.connect(env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10_000,
+    ...(env.MONGODB_MAX_POOL_SIZE === undefined ? {} : { maxPoolSize: env.MONGODB_MAX_POOL_SIZE }),
   });
+}
+
+/**
+ * Round-trip to MongoDB, for the readiness probe.
+ *
+ * `readyState` alone only says the driver believes it is connected; a ping
+ * proves the cluster is answering. Resolves `false` rather than throwing, and
+ * never waits longer than `timeoutMs`.
+ */
+export async function pingDatabase(timeoutMs: number): Promise<boolean> {
+  const db = mongoose.connection.db;
+  if (!isDatabaseConnected() || !db) return false;
+
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<false>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, timeoutMs);
+    timer.unref();
+  });
+
+  try {
+    return await Promise.race([db.command({ ping: 1 }).then(() => true), timedOut]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Close the connection cleanly during shutdown. */

@@ -1,0 +1,66 @@
+# Two API replicas behind a load balancer — a local rehearsal of horizontal
+# scaling (docs/SCALABILITY.md §5). Not a production deployment file, and
+# separate from docker-compose.yml, which is unchanged.
+#
+#   docker compose -f docker-compose.scale.yml up --build
+#   curl -i http://localhost:5000/ready
+#
+#                 client / curl
+#                       │  :5000
+#                 ┌─────▼─────┐
+#                 │    lb     │  nginx, round-robin
+#                 └──┬─────┬──┘
+#           ┌────────▼┐   ┌▼────────┐
+#           │ api #1  │   │ api #2  │  identical containers
+#           └────────┬┘   └┬────────┘
+#                    ▼     ▼
+#            MongoDB (MONGODB_URI from server/.env)
+#
+# As in docker-compose.yml there is no database container: MONGODB_URI in
+# server/.env is used as-is, so it must be reachable from inside a container
+# (`127.0.0.1` there is the container itself — for a MongoDB on the host use
+# `host.docker.internal`). Point it at a development database, never at
+# production data.
+
+services:
+  api:
+    build:
+      context: ./server
+    image: ccc-server:local
+    restart: unless-stopped
+    # No published port: only the load balancer talks to the replicas.
+    env_file:
+      - ./server/.env
+    environment:
+      # Rate-limit counters are per process; each replica enforces half of
+      # every ceiling so the pair together never exceeds the documented limit.
+      RATE_LIMIT_INSTANCE_COUNT: '2'
+      SHUTDOWN_TIMEOUT_SECONDS: '8'
+    deploy:
+      replicas: 2
+    # Longer than SHUTDOWN_TIMEOUT_SECONDS + the 2s hard-exit margin, so a
+    # draining replica finishes on its own instead of being SIGKILLed.
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:5000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  lb:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - '5000:8080'
+    volumes:
+      - ./docker/api-loadbalancer.nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy

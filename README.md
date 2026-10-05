@@ -91,6 +91,9 @@ Edit `server/.env` and set at minimum:
 | `PUBLISH_SCHEDULER_ENABLED` | Run the publication scheduler (default `true`; always off under `test`) |
 | `PUBLISH_SCHEDULER_INTERVAL_SECONDS` | Scheduler poll interval (default 60) |
 | `PUBLISH_MAX_SCHEDULE_DAYS` | Furthest a publication may be scheduled (default 365) |
+| `RATE_LIMIT_INSTANCE_COUNT` | Number of API instances sharing traffic (default 1) — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
+| `MONGODB_MAX_POOL_SIZE` | Optional per-instance MongoDB connection cap (driver default 100) |
+| `SHUTDOWN_TIMEOUT_SECONDS` | Drain time for in-flight requests on SIGTERM/SIGINT (default 8) |
 
 In production (`NODE_ENV=production`), the server also refuses to start with
 a placeholder `JWT_SECRET`, a non-`https` `CLIENT_URL`, `MAIL_TRANSPORT=file`,

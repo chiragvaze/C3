@@ -77,6 +77,23 @@ const envSchema = z.object({
 
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
 
+  // --- Horizontal scaling (docs/SCALABILITY.md) ---------------------------
+
+  // Upper bound on the MongoDB connections this one process opens. Unset keeps
+  // the driver default (100). With several API instances the total is
+  // instances × this value, which must stay under the cluster's limit.
+  MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(500).optional(),
+
+  // How many identical API instances share the traffic. Rate-limit counters
+  // live in each process, so every instance enforces 1/N of each ceiling —
+  // otherwise N instances would quietly allow N times the documented limit.
+  RATE_LIMIT_INSTANCE_COUNT: z.coerce.number().int().min(1).max(64).default(1),
+
+  // How long SIGTERM/SIGINT waits for in-flight requests before closing the
+  // remaining connections. Keep it below the platform's kill timeout (Docker
+  // sends SIGKILL 10 seconds after SIGTERM by default).
+  SHUTDOWN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(300).default(8),
+
   // --- Phase 1: authentication -------------------------------------------
 
   // No default. A predictable signing key would let anyone mint valid

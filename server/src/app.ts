@@ -4,6 +4,8 @@ import cookieParser from 'cookie-parser';
 import { env, isProduction } from './config/env.js';
 import { apiRouter } from './routes/index.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { getReadiness } from './modules/health/health.controller.js';
+import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { verifyOrigin } from './middleware/verifyOrigin.js';
@@ -31,6 +33,10 @@ export function createApp(): Express {
   // Behind a reverse proxy in production, trust exactly one hop so rate
   // limiting keys on the real client IP rather than the proxy's.
   if (isProduction) app.set('trust proxy', 1);
+
+  // First, so every response — including errors and 404s — carries an id that
+  // matches this instance's log lines (docs/SCALABILITY.md).
+  app.use(requestId);
 
   app.use(securityHeaders);
 
@@ -84,6 +90,10 @@ export function createApp(): Express {
   // Bare alias for infrastructure probes, matching the Phase 0 acceptance
   // criterion in docs/DEVELOPMENT-PLAN.md.
   app.use('/health', healthRouter);
+
+  // Readiness probe for a load balancer in front of several instances
+  // (docs/SCALABILITY.md). Also served as /health/ready and /api/health/ready.
+  app.get('/ready', getReadiness);
 
   app.use(notFound);
   app.use(errorHandler);

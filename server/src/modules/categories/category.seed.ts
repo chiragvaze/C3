@@ -42,6 +42,13 @@ export async function seedCategories(): Promise<{ inserted: number; existing: nu
   let inserted = 0;
   let existing = 0;
 
+  // The unique `name`/`slug` indexes are what make concurrent seeding safe, and
+  // Mongoose builds them asynchronously after connecting. On a brand-new
+  // database, several instances starting together would otherwise upsert
+  // before the indexes exist, insert duplicates — and the duplicates would
+  // then stop the unique indexes from ever being built (docs/SCALABILITY.md).
+  await CategoryModel.init();
+
   for (const [index, name] of INITIAL_CATEGORIES.entries()) {
     const slug = toSlug(name);
 

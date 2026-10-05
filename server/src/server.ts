@@ -6,51 +6,21 @@ import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 import { ensureInitialCategories } from './modules/categories/category.seed.js';
 import { reportAdminBootstrapStatus } from './modules/bootstrap/bootstrap.service.js';
 import { logger } from './utils/logger.js';
+import { createShutdown } from './utils/gracefulShutdown.js';
 
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 
 let httpServer: Server | undefined;
-let shuttingDown = false;
 
-async function shutdown(reason: string, exitCode: number): Promise<void> {
-  if (shuttingDown) return;
-  shuttingDown = true;
-
-  logger.info(`Shutting down (${reason})...`);
-
-  // Stop accepting new scheduled publications and let any tick already in
-  // progress finish before the database connection closes underneath it.
-  try {
-    await stopScheduler();
-  } catch (error) {
-    logger.error(
-      `Error while stopping the scheduler: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
-
-  if (httpServer) {
-    await new Promise<void>((resolve) => {
-      httpServer?.close(() => {
-        resolve();
-      });
-    });
-    logger.info('HTTP server closed.');
-  }
-
-  try {
-    await disconnectDatabase();
-  } catch (error) {
-    logger.error(
-      `Error while closing the database connection: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
-
-  process.exit(exitCode);
-}
+// Readiness fails first, then HTTP drains while the scheduler finishes its
+// current tick, then MongoDB closes (utils/gracefulShutdown.ts).
+const shutdown = createShutdown({
+  getServer: () => httpServer,
+  stopBackgroundWork: stopScheduler,
+  closeDatabase: disconnectDatabase,
+  exit: (code) => process.exit(code),
+  drainTimeoutMs: env.SHUTDOWN_TIMEOUT_SECONDS * 1000,
+});
 
 function registerProcessHandlers(): void {
   for (const signal of SHUTDOWN_SIGNALS) {
@@ -116,7 +86,15 @@ async function start(): Promise<void> {
   httpServer = app.listen(env.PORT, () => {
     logger.info(`CCC API listening on port ${env.PORT} (${env.NODE_ENV}).`);
     logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
+    logger.info(`Readiness check: http://localhost:${env.PORT}/ready`);
     logger.info(`Allowed CORS origin: ${env.CLIENT_URL}`);
+    // Rate-limit counters are per process (middleware/rateLimit.ts); say how
+    // each ceiling is being shared so a scaled deployment can be checked.
+    logger.info(
+      `Rate limits: per-process counters, each ceiling divided across ${String(
+        env.RATE_LIMIT_INSTANCE_COUNT,
+      )} instance(s) (RATE_LIMIT_INSTANCE_COUNT).`,
+    );
   });
 
   httpServer.on('error', (error: NodeJS.ErrnoException) => {
