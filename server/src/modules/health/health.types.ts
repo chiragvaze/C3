@@ -1,4 +1,5 @@
 import type { DatabaseStatus } from '../../config/database.js';
+import type { RedisStatus } from '../../config/redis.js';
 
 export interface HealthReport {
   status: 'ok' | 'degraded';
@@ -14,11 +15,19 @@ export interface LivenessReport {
   uptimeSeconds: number;
 }
 
-/** Readiness: whether this instance should receive traffic right now. */
+/**
+ * Readiness: whether this instance should receive traffic right now.
+ *
+ * `redis` is reported but never decides readiness: without Redis the instance
+ * still serves every request correctly (per-process rate limits, uncached
+ * reads), so taking it out of rotation would only turn a degraded service
+ * into an outage — every instance shares the same Redis.
+ */
 export type ReadinessReport =
-  | { status: 'ready'; database: 'connected' }
+  | { status: 'ready'; database: 'connected'; redis: RedisStatus }
   | {
       status: 'not_ready';
       reason: 'shutting_down' | 'database_unavailable';
       database: DatabaseStatus;
+      redis: RedisStatus;
     };

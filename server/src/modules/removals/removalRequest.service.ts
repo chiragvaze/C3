@@ -14,6 +14,7 @@ import type {
   ResolveRemovalRequestInput,
 } from './removalRequest.validation.js';
 import type { RemovalRequestDocument } from './removalRequest.model.js';
+import { invalidateDiscoveryCache } from '../discovery/discovery.cache.js';
 
 /**
  * Removal requests (docs/PRD.md §27, docs/DATABASE.md §12, Phase 11).
@@ -155,6 +156,7 @@ export async function resolveRemovalRequest(
 
   if (input.status === 'APPROVED') {
     await articleRepository.unpublishArticle({ articleId: existing.articleId, now });
+    await invalidateDiscoveryCache('removal request approved');
   }
 
   await articleRepository.clearRemovalRequested(existing.articleId);

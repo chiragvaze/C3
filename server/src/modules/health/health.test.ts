@@ -60,7 +60,7 @@ describe('readiness', () => {
       const response = await request(app).get(path).expect(200);
       expect(response.body).toEqual({
         success: true,
-        data: { status: 'ready', database: 'connected' },
+        data: { status: 'ready', database: 'connected', redis: 'disabled' },
       });
     }
   });
@@ -74,7 +74,7 @@ describe('readiness', () => {
       error: {
         code: 'SERVICE_UNAVAILABLE',
         message: 'This instance is shutting down.',
-        fields: { reason: 'shutting_down', database: 'connected' },
+        fields: { reason: 'shutting_down', database: 'connected', redis: 'disabled' },
       },
     });
   });

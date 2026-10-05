@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { connectRedis, disconnectRedis, isRedisConfigured } from './config/redis.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 import { ensureInitialCategories } from './modules/categories/category.seed.js';
 import { reportAdminBootstrapStatus } from './modules/bootstrap/bootstrap.service.js';
@@ -13,11 +14,12 @@ const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 let httpServer: Server | undefined;
 
 // Readiness fails first, then HTTP drains while the scheduler finishes its
-// current tick, then MongoDB closes (utils/gracefulShutdown.ts).
+// current tick, then MongoDB and Redis close (utils/gracefulShutdown.ts).
 const shutdown = createShutdown({
   getServer: () => httpServer,
   stopBackgroundWork: stopScheduler,
   closeDatabase: disconnectDatabase,
+  closeRedis: disconnectRedis,
   exit: (code) => process.exit(code),
   drainTimeoutMs: env.SHUTDOWN_TIMEOUT_SECONDS * 1000,
 });
@@ -57,6 +59,10 @@ async function start(): Promise<void> {
     process.exit(1);
   }
 
+  // Optional and never fatal: without Redis the API runs with per-process
+  // rate limits and no response cache (config/redis.ts).
+  await connectRedis();
+
   // A brand-new database gets the documented initial categories; an existing
   // one is left exactly as it is. Not fatal: the API is still useful without
   // them, and the failure is logged for the operator.
@@ -88,12 +94,12 @@ async function start(): Promise<void> {
     logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
     logger.info(`Readiness check: http://localhost:${env.PORT}/ready`);
     logger.info(`Allowed CORS origin: ${env.CLIENT_URL}`);
-    // Rate-limit counters are per process (middleware/rateLimit.ts); say how
-    // each ceiling is being shared so a scaled deployment can be checked.
+    // Say where rate-limit counters live so a scaled deployment can be checked.
+    const fallback = `each ceiling divided across ${String(env.RATE_LIMIT_INSTANCE_COUNT)} instance(s) (RATE_LIMIT_INSTANCE_COUNT)`;
     logger.info(
-      `Rate limits: per-process counters, each ceiling divided across ${String(
-        env.RATE_LIMIT_INSTANCE_COUNT,
-      )} instance(s) (RATE_LIMIT_INSTANCE_COUNT).`,
+      isRedisConfigured()
+        ? `Rate limits: shared through Redis; while Redis is unavailable, per-process with ${fallback}.`
+        : `Rate limits: per-process counters, ${fallback}.`,
     );
   });
 

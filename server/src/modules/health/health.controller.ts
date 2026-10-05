@@ -54,7 +54,7 @@ export function getReadiness(_req: Request, res: Response, next: NextFunction): 
         report.reason === 'shutting_down'
           ? 'This instance is shutting down.'
           : 'Database connection is not available.',
-        { reason: report.reason, database: report.database },
+        { reason: report.reason, database: report.database, redis: report.redis },
       );
     })
     .catch(next);

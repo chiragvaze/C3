@@ -1,10 +1,35 @@
 import { Types } from 'mongoose';
 import { CategoryModel, type CategoryDocument } from './category.model.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { redisKey } from '../../config/redis.js';
+import { cacheDelete, readThrough } from '../../utils/cache.js';
+import { toCategoryDto } from '../articles/article.dto.js';
+import type { CategoryDto } from '../articles/article.types.js';
+
+/**
+ * How long the public category list is cached (docs/SCALABILITY.md §Phase 2).
+ * Categories only change through the seed, which invalidates explicitly; the
+ * TTL bounds anything changed out of band, e.g. directly in the database.
+ */
+export const CATEGORY_CACHE_TTL_SECONDS = 300;
+
+const categoryCacheKey = (): string => redisKey('cache', 'categories');
 
 /** Active categories, in their configured display order. */
 export function listCategories(): Promise<CategoryDocument[]> {
   return CategoryModel.find({ isActive: true }).sort({ displayOrder: 1, name: 1 }).exec();
+}
+
+/** `GET /api/categories`: public and identical for every caller, so cached. */
+export function listPublicCategories(): Promise<CategoryDto[]> {
+  return readThrough(categoryCacheKey(), CATEGORY_CACHE_TTL_SECONDS, async () =>
+    (await listCategories()).map(toCategoryDto),
+  );
+}
+
+/** Drop the cached category list after categories change. */
+export function invalidateCategoryCache(): Promise<void> {
+  return cacheDelete(categoryCacheKey());
 }
 
 export function findCategoryById(id: Types.ObjectId): Promise<CategoryDocument | null> {

@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { getDatabaseStatus, isDatabaseConnected, pingDatabase } from '../../config/database.js';
+import { getRedisStatus } from '../../config/redis.js';
 import type { HealthReport, LivenessReport, ReadinessReport } from './health.types.js';
 
 /**
@@ -77,15 +78,22 @@ async function databaseAnswers(): Promise<boolean> {
 }
 
 export async function getReadinessReport(): Promise<ReadinessReport> {
+  const redis = getRedisStatus();
+
   if (shuttingDown) {
-    return { status: 'not_ready', reason: 'shutting_down', database: getDatabaseStatus() };
+    return { status: 'not_ready', reason: 'shutting_down', database: getDatabaseStatus(), redis };
   }
 
   // Cheap check first: a driver that knows it is disconnected needs no ping,
   // and is never masked by a cached success.
   if (!isDatabaseConnected() || !(await databaseAnswers())) {
-    return { status: 'not_ready', reason: 'database_unavailable', database: getDatabaseStatus() };
+    return {
+      status: 'not_ready',
+      reason: 'database_unavailable',
+      database: getDatabaseStatus(),
+      redis,
+    };
   }
 
-  return { status: 'ready', database: 'connected' };
+  return { status: 'ready', database: 'connected', redis };
 }

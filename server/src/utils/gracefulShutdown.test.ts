@@ -201,6 +201,32 @@ describe('graceful shutdown', () => {
     expect(h.exitCodes).toEqual([1]);
   });
 
+  it('closes Redis last — after HTTP has drained and MongoDB has closed — even if MongoDB fails', async () => {
+    harness = await startHarness();
+    const h = harness;
+
+    await createShutdown(
+      deps(h, {
+        closeDatabase: () => {
+          h.events.push('database close attempted');
+          return Promise.reject(new Error('already gone'));
+        },
+        closeRedis: () => {
+          h.events.push(`redis closed (server listening: ${String(h.server.listening)})`);
+          return Promise.resolve();
+        },
+      }),
+    )('SIGTERM', 0);
+
+    expect(h.events).toEqual([
+      'background stopped',
+      'database close attempted',
+      'redis closed (server listening: false)',
+      'exit',
+    ]);
+    expect(h.exitCodes).toEqual([0]);
+  });
+
   it('copes with a shutdown that begins before the HTTP server exists', async () => {
     harness = await startHarness();
     const h = harness;

@@ -14,6 +14,7 @@ import type {
   ReviewerAssignmentInput,
   TeacherApprovalInput,
 } from './userAdmin.validation.js';
+import { invalidateDiscoveryCache } from '../discovery/discovery.cache.js';
 
 /**
  * Admin user management (docs/API.md §13, docs/PRD.md §6.4, docs/SECURITY.md §6.2).
@@ -230,6 +231,8 @@ export async function setAccountStatus(
       ? await userRepository.archiveUser(target._id, new Date())
       : await userRepository.restoreUser(target._id);
   if (!updated) return resolveNoMatch(target._id, (user) => user.accountStatus === desired);
+  // Public article summaries show an archived author as a former member.
+  await invalidateDiscoveryCache(desired === 'ARCHIVED' ? 'author archived' : 'author restored');
 
   await audit(admin, updated._id, desired === 'ARCHIVED' ? 'USER_ARCHIVED' : 'USER_RESTORED', {
     previousStatus: target.accountStatus,

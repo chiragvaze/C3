@@ -5,6 +5,7 @@ import { ERROR_CODES } from '../types/api.types.js';
 import { sendError } from '../utils/apiResponse.js';
 import { logger } from '../utils/logger.js';
 import { requestTag } from './requestId.js';
+import { SharedRateLimitStore } from './rateLimitStore.js';
 
 /**
  * Rate limiting (docs/SECURITY.md §11).
@@ -19,14 +20,18 @@ import { requestTag } from './requestId.js';
  * behaviour itself — the 429 status, the error envelope, the headers — is
  * covered rather than assumed (see `middleware/httpSecurity.test.ts`).
  *
- * Several instances (docs/SCALABILITY.md): the counters live in each process
- * (express-rate-limit's built-in MemoryStore), so two instances behind a load
- * balancer would each allow the full ceiling — twice the documented limit.
- * `RATE_LIMIT_INSTANCE_COUNT` divides every ceiling by the number of instances
- * so the total stays at or below the documented value. A shared store (e.g.
- * Redis) replaces this later in exactly one place, `createLimiter`: pass a
- * `store` there, prefixed with the limiter's `name`, and drop the division.
+ * Several instances (docs/SCALABILITY.md): every limiter counts in Redis when
+ * it is available, so all instances share one counter per (limiter, client)
+ * and the documented ceiling holds for the whole deployment. Without Redis —
+ * not configured, or unreachable — counting falls back to each process with
+ * the ceiling divided by `RATE_LIMIT_INSTANCE_COUNT`, the Phase 1 behaviour.
+ * See `rateLimitStore.ts`.
  */
+
+export { perInstanceLimit } from './rateLimitStore.js';
+
+/** Keeps limiters created without a name in namespaces of their own. */
+let unnamedLimiters = 0;
 
 function limitReachedHandler(name: string) {
   return (req: Request, res: Response): void => {
@@ -42,36 +47,26 @@ function limitReachedHandler(name: string) {
   };
 }
 
-/**
- * The share of a ceiling one instance enforces while counters are per process.
- *
- * Rounded down, so the instances together never allow more than `limit`: an
- * uneven spread of one client's requests across instances can only make the
- * effective ceiling stricter, never looser. Never below 1, so a tiny limit
- * spread over many instances still admits a request — only in that case can
- * the total exceed `limit`, and then by at most `instanceCount`.
- */
-export function perInstanceLimit(limit: number, instanceCount: number): number {
-  return Math.max(1, Math.floor(limit / instanceCount));
-}
-
 export function createLimiter(options: {
-  /** Identifies the limiter in logs; the key prefix once a shared store exists. */
+  /** Identifies the limiter in logs and namespaces its counters in Redis. */
   name?: string;
   windowMs: number;
   limit: number;
   keyFn?: Options['keyGenerator'];
   enforceInTest?: boolean;
 }) {
+  unnamedLimiters += options.name === undefined ? 1 : 0;
+  const name = options.name ?? `unnamed-${String(unnamedLimiters)}`;
+
   return rateLimit({
     windowMs: options.windowMs,
-    limit:
-      isTest && options.enforceInTest !== true
-        ? 10_000
-        : perInstanceLimit(options.limit, env.RATE_LIMIT_INSTANCE_COUNT),
+    // The documented ceiling, for the whole deployment. The store divides it
+    // per instance only while it has to count locally.
+    limit: isTest && options.enforceInTest !== true ? 10_000 : options.limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    handler: limitReachedHandler(options.name ?? 'unnamed'),
+    handler: limitReachedHandler(name),
+    store: new SharedRateLimitStore(name, env.RATE_LIMIT_INSTANCE_COUNT),
     ...(options.keyFn ? { keyGenerator: options.keyFn } : {}),
   });
 }

@@ -139,7 +139,9 @@ misconfigured, and the production-only guards below only apply when
 | `ACCESS_TOKEN_TTL_MINUTES`, `REMEMBER_ME_TTL_DAYS`, `EMAIL_VERIFICATION_TTL_HOURS`, `PASSWORD_RESET_TTL_MINUTES` | No | Sensible defaults; tune per `docs/PRD.md` §50 if a value is finalized |
 | `REVIEW_LOCK_TIMEOUT_MINUTES` | No | Same |
 | `PUBLISH_SCHEDULER_ENABLED`, `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS` | No | Leave the scheduler on in production |
-| `RATE_LIMIT_INSTANCE_COUNT` | No (default 1) — **set it to the instance count whenever more than one API instance runs** | Rate-limit counters are per process; each instance enforces 1/N of every ceiling so the total never exceeds the documented limit (`docs/SCALABILITY.md` §4) |
+| `REDIS_URL` | No — **required to run more than one API instance with shared rate limits** | `redis://` or `rediss://` (use TLS in production); may embed a password, never logged. Unset: per-process rate limits, no cache (`docs/SCALABILITY.md` §3, §5) |
+| `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS` | No (defaults `ccc:` / 5000) | Key namespace; per-attempt connection timeout |
+| `RATE_LIMIT_INSTANCE_COUNT` | No (default 1) — **set it to the instance count whenever more than one API instance runs** | Used only while counters are per process (no Redis, or Redis unreachable): each instance then enforces 1/N of every ceiling so the total never exceeds the documented limit (`docs/SCALABILITY.md` §5.2) |
 | `MONGODB_MAX_POOL_SIZE` | No (driver default 100) | Per-instance connection cap; keep instances × value below the cluster's connection limit |
 | `SHUTDOWN_TIMEOUT_SECONDS` | No (default 8) | Drain time on SIGTERM before remaining connections are closed; keep below the platform's kill timeout |
 | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_TOKEN` | No — **unset** except during §4.1 | Set together, only to create the first administrator; the server refuses to start with just one, or a token under 32 characters. Remove both afterwards |
@@ -368,12 +370,14 @@ returns `503` when MongoDB is unreachable and `200` otherwise, with
 configuration at this path — for Render, the "Health Check Path" field in
 the Web Service settings.
 
-**Liveness and readiness** (`docs/SCALABILITY.md` §3): for a load balancer
+**Liveness and readiness** (`docs/SCALABILITY.md` §4): for a load balancer
 in front of several instances, `GET /health/live` (also
 `/api/health/live`) answers 200 whenever the process runs, and `GET /ready`
 (also `/health/ready`, `/api/health/ready`) answers 200 only when MongoDB
-answers a ping and the instance is not shutting down — 503 otherwise. The
-existing `/api/health` above is unchanged.
+answers a ping and the instance is not shutting down — 503 otherwise. It
+also reports `redis` (`disabled` / `connected` / `unavailable`), which never
+makes an instance unready (`docs/SCALABILITY.md` §4). The existing
+`/api/health` above is unchanged.
 
 Every log line carries the instance (`host:pid`), and request-scoped errors
 and rate-limit warnings carry the request id, which is also returned in the

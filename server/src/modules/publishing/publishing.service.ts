@@ -28,6 +28,7 @@ import type {
   ScheduleArticleInput,
   SetFeaturedInput,
 } from './publishing.validation.js';
+import { invalidateDiscoveryCache } from '../discovery/discovery.cache.js';
 
 /**
  * Publishing business rules (docs/PRD.md §22, docs/USER-FLOWS.md §12, §13).
@@ -109,6 +110,7 @@ export async function publishArticle(
   });
 
   if (!updated) throw raceLost();
+  await invalidateDiscoveryCache('article published');
 
   await recordAudit({
     actorId: admin._id,
@@ -151,6 +153,7 @@ export async function publishDueArticle(article: ArticleDocument, now: Date): Pr
   });
 
   if (!updated) return false;
+  await invalidateDiscoveryCache('scheduled article published');
 
   if (scheduledBy) {
     await recordAudit({
@@ -333,6 +336,7 @@ export async function unpublishArticle(
   const updated = await articleRepository.unpublishArticle({ articleId: article._id, now });
 
   if (!updated) throw raceLost();
+  await invalidateDiscoveryCache('article unpublished');
 
   await recordAudit({
     actorId: admin._id,
@@ -434,6 +438,7 @@ export async function setFeatured(
   });
 
   if (!updated) throw raceLost();
+  await invalidateDiscoveryCache(input.featured ? 'article featured' : 'article unfeatured');
 
   await recordAudit({
     actorId: user._id,

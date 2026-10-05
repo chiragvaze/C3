@@ -8,6 +8,7 @@ import { findTagBySlug } from '../tags/tag.service.js';
 import * as articleRepository from '../articles/article.repository.js';
 import { buildPublicSummaries, type PublicArticleListResult } from '../articles/article.service.js';
 import * as discoveryRepository from './discovery.repository.js';
+import { cachedDiscoveryList } from './discovery.cache.js';
 import type {
   ExploreQueryInput,
   FeaturedQueryInput,
@@ -57,8 +58,33 @@ async function resolveTagFilter(slug: string | undefined) {
 // requiring a separate "no results" code path.
 const NO_MATCH_SENTINEL = new Types.ObjectId('000000000000000000000000');
 
-/** Explore: search, category/tag filters, sorting (docs/API.md §15). */
-export async function explore(
+/**
+ * Explore: search, category/tag filters, sorting (docs/API.md §15).
+ *
+ * Browsing is cached (`discovery.cache.ts`); a text search is not — every
+ * distinct search string would be its own rarely reused entry.
+ */
+export function explore(
+  query: ExploreQueryInput,
+  viewer: UserDocument | undefined,
+): Promise<PublicArticleListResult> {
+  if (query.q && query.q.length > 0) return loadExplore(query, viewer);
+
+  return cachedDiscoveryList(
+    'explore',
+    {
+      category: query.category,
+      tag: query.tag,
+      sort: query.sort,
+      page: query.page,
+      limit: query.limit,
+    },
+    viewer,
+    (cacheViewer) => loadExplore(query, cacheViewer),
+  );
+}
+
+async function loadExplore(
   query: ExploreQueryInput,
   viewer: UserDocument | undefined,
 ): Promise<PublicArticleListResult> {
@@ -91,8 +117,20 @@ export async function explore(
   };
 }
 
-/** Public Featured browsing (docs/PRD.md §21). */
-export async function listFeatured(
+/** Public Featured browsing (docs/PRD.md §21). Cached (`discovery.cache.ts`). */
+export function listFeatured(
+  query: FeaturedQueryInput,
+  viewer: UserDocument | undefined,
+): Promise<PublicArticleListResult> {
+  return cachedDiscoveryList(
+    'featured',
+    { page: query.page, limit: query.limit },
+    viewer,
+    (cacheViewer) => loadFeatured(query, cacheViewer),
+  );
+}
+
+async function loadFeatured(
   query: FeaturedQueryInput,
   viewer: UserDocument | undefined,
 ): Promise<PublicArticleListResult> {
@@ -113,9 +151,21 @@ export async function listFeatured(
  * Trending (docs/ARCHITECTURE.md §13, Phase 9 decisions BD-2/BD-4).
  *
  * `now` is captured once here and threaded through the aggregation so a
- * single call is internally consistent.
+ * single call is internally consistent. Cached (`discovery.cache.ts`).
  */
-export async function listTrending(
+export function listTrending(
+  query: TrendingQueryInput,
+  viewer: UserDocument | undefined,
+): Promise<PublicArticleListResult> {
+  return cachedDiscoveryList(
+    'trending',
+    { page: query.page, limit: query.limit },
+    viewer,
+    (cacheViewer) => loadTrending(query, cacheViewer),
+  );
+}
+
+async function loadTrending(
   query: TrendingQueryInput,
   viewer: UserDocument | undefined,
 ): Promise<PublicArticleListResult> {

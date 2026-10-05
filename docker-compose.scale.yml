@@ -1,6 +1,6 @@
-# Two API replicas behind a load balancer — a local rehearsal of horizontal
-# scaling (docs/SCALABILITY.md §5). Not a production deployment file, and
-# separate from docker-compose.yml, which is unchanged.
+# Two API replicas behind a load balancer, sharing one Redis — a local
+# rehearsal of horizontal scaling (docs/SCALABILITY.md). Not a production
+# deployment file, and separate from docker-compose.yml, which is unchanged.
 #
 #   docker compose -f docker-compose.scale.yml up --build
 #   curl -i http://localhost:5000/ready
@@ -14,7 +14,11 @@
 #           │ api #1  │   │ api #2  │  identical containers
 #           └────────┬┘   └┬────────┘
 #                    ▼     ▼
-#            MongoDB (MONGODB_URI from server/.env)
+#                 ┌───────────┐
+#                 │   redis   │  shared rate limits + cache (no persistence)
+#                 └─────┬─────┘
+#                       ▼
+#            MongoDB (MONGODB_URI from server/.env) — the source of truth
 #
 # As in docker-compose.yml there is no database container: MONGODB_URI in
 # server/.env is used as-is, so it must be reachable from inside a container
@@ -32,12 +36,19 @@ services:
     env_file:
       - ./server/.env
     environment:
-      # Rate-limit counters are per process; each replica enforces half of
-      # every ceiling so the pair together never exceeds the documented limit.
+      # Shared rate-limit counters and cache. Overrides any REDIS_URL in .env.
+      REDIS_URL: redis://redis:6379
+      # Only used while Redis is unreachable: each replica then enforces half
+      # of every ceiling so the pair never exceeds the documented limit.
       RATE_LIMIT_INSTANCE_COUNT: '2'
       SHUTDOWN_TIMEOUT_SECONDS: '8'
     deploy:
       replicas: 2
+    depends_on:
+      # Not a hard requirement — the API runs degraded without Redis — but
+      # starting after it means the replicas begin with shared counters.
+      redis:
+        condition: service_healthy
     # Longer than SHUTDOWN_TIMEOUT_SECONDS + the 2s hard-exit margin, so a
     # draining replica finishes on its own instead of being SIGKILLed.
     stop_grace_period: 15s
@@ -53,6 +64,31 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Internal only: no published port. Nothing here needs to survive a
+    # restart (counters and cache rebuild from MongoDB), so persistence is off.
+    # The memory cap evicts only keys with a TTL — every cache and rate-limit
+    # key has one — least recently used first.
+    command:
+      [
+        'redis-server',
+        '--save',
+        '',
+        '--appendonly',
+        'no',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'volatile-lru',
+      ]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   lb:
     image: nginx:alpine

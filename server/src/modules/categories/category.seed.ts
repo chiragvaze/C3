@@ -1,6 +1,7 @@
 import { MongoServerError } from 'mongodb';
 import { CategoryModel } from './category.model.js';
 import { logger } from '../../utils/logger.js';
+import { invalidateCategoryCache } from './category.service.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
 
@@ -83,6 +84,9 @@ export async function seedCategories(): Promise<{ inserted: number; existing: nu
     if (result.upsertedCount > 0) inserted += 1;
     else existing += 1;
   }
+
+  // Another instance may already have cached the list from before this seed.
+  if (inserted > 0) await invalidateCategoryCache();
 
   logger.info(`Category seed complete: ${inserted} inserted, ${existing} already present.`);
   return { inserted, existing };

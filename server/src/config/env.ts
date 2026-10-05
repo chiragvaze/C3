@@ -84,10 +84,37 @@ const envSchema = z.object({
   // instances × this value, which must stay under the cluster's limit.
   MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(500).optional(),
 
-  // How many identical API instances share the traffic. Rate-limit counters
-  // live in each process, so every instance enforces 1/N of each ceiling —
-  // otherwise N instances would quietly allow N times the documented limit.
+  // How many identical API instances share the traffic. Only consulted when
+  // rate-limit counters are per process — Redis not configured, or Redis
+  // unreachable — where every instance then enforces 1/N of each ceiling so N
+  // instances never allow N times the documented limit. With Redis available
+  // the counters are shared and this value plays no part.
   RATE_LIMIT_INSTANCE_COUNT: z.coerce.number().int().min(1).max(64).default(1),
+
+  // --- Phase 2: Redis (docs/SCALABILITY.md) --------------------------------
+
+  // Optional. Unset: rate limits are per process (as above) and nothing is
+  // cached. Set: rate-limit counters are shared by every instance and a few
+  // public reads are cached. MongoDB stays the source of truth either way.
+  // May embed a password; it is never logged.
+  REDIS_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => value.startsWith('redis://') || value.startsWith('rediss://'),
+      'REDIS_URL must start with "redis://" or "rediss://".',
+    )
+    .optional(),
+
+  // Namespace for every key this application writes, so one Redis can be
+  // shared with other applications or environments without collisions.
+  REDIS_KEY_PREFIX: z
+    .string()
+    .regex(/^[a-z0-9_:-]{1,32}$/i, 'REDIS_KEY_PREFIX may contain letters, digits, "_", "-", ":".')
+    .default('ccc:'),
+
+  // How long one connection attempt may take before it counts as failed.
+  REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
 
   // How long SIGTERM/SIGINT waits for in-flight requests before closing the
   // remaining connections. Keep it below the platform's kill timeout (Docker

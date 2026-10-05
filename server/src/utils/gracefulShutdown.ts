@@ -13,7 +13,7 @@ import { logger } from './logger.js';
  *   3. lets in-flight requests and the scheduler's current tick finish —
  *      for at most `drainTimeoutMs`, after which lingering connections are
  *      closed so a hung request cannot hold the instance hostage;
- *   4. closes MongoDB only once nothing can still be using it;
+ *   4. closes MongoDB, then Redis, only once nothing can still be using them;
  *   5. exits.
  *
  * Each step logs and swallows its own failure: a step that throws must not
@@ -27,6 +27,8 @@ export interface ShutdownDependencies {
   /** Stop timers/jobs this process owns, waiting for any run in progress. */
   stopBackgroundWork: () => Promise<void>;
   closeDatabase: () => Promise<void>;
+  /** Shared rate-limit/cache connection; closed last. Optional: Redis is optional. */
+  closeRedis?: () => Promise<void>;
   exit: (code: number) => void;
   drainTimeoutMs: number;
 }
@@ -124,6 +126,14 @@ export function createShutdown(
       await deps.closeDatabase();
     } catch (error) {
       logger.error(`Error while closing the database connection: ${describe(error)}`);
+    }
+
+    if (deps.closeRedis) {
+      try {
+        await deps.closeRedis();
+      } catch (error) {
+        logger.error(`Error while closing the Redis connection: ${describe(error)}`);
+      }
     }
 
     clearTimeout(hardExit);

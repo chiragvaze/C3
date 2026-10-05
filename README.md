@@ -91,7 +91,9 @@ Edit `server/.env` and set at minimum:
 | `PUBLISH_SCHEDULER_ENABLED` | Run the publication scheduler (default `true`; always off under `test`) |
 | `PUBLISH_SCHEDULER_INTERVAL_SECONDS` | Scheduler poll interval (default 60) |
 | `PUBLISH_MAX_SCHEDULE_DAYS` | Furthest a publication may be scheduled (default 365) |
-| `RATE_LIMIT_INSTANCE_COUNT` | Number of API instances sharing traffic (default 1) — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
+| `REDIS_URL` | Optional Redis for shared rate limits and a short public-read cache (unset: per-process limits, no cache) — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
+| `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS` | Redis key namespace (default `ccc:`) and connection timeout (default 5000 ms) |
+| `RATE_LIMIT_INSTANCE_COUNT` | Number of API instances (default 1); divides rate limits only while counters are per process — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
 | `MONGODB_MAX_POOL_SIZE` | Optional per-instance MongoDB connection cap (driver default 100) |
 | `SHUTDOWN_TIMEOUT_SECONDS` | Drain time for in-flight requests on SIGTERM/SIGINT (default 8) |
 
