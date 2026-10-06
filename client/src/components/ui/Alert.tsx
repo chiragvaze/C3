@@ -21,7 +21,7 @@ const TONES: Record<AlertTone, { box: string; icon: IconName; iconClass: string 
     icon: 'check',
     iconClass: 'text-positive',
   },
-  info: { box: 'border-line bg-subtle text-ink', icon: 'info', iconClass: 'text-accent' },
+  info: { box: 'border-accent/20 bg-accent-soft text-ink', icon: 'info', iconClass: 'text-accent' },
   warning: {
     box: 'border-warning/30 bg-warning-soft/60 text-ink',
     icon: 'alert',
@@ -41,7 +41,7 @@ export function Alert({ tone, title, children }: AlertProps) {
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`flex gap-2.5 rounded-lg border px-3.5 py-3 text-sm ${style.box}`}
+      className={`animate-fade-in flex gap-2.5 rounded-xl border px-3.5 py-3 text-sm ${style.box}`}
     >
       <Icon name={style.icon} className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
       <div className="min-w-0 flex-1 space-y-0.5">

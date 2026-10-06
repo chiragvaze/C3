@@ -3,7 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/useAuth';
 import type { AuthUser } from '../features/auth/auth.types';
 import { Avatar } from '../components/ui/Avatar';
-import { Icon, type IconName } from '../components/ui/Icon';
+import { Badge } from '../components/ui/Badge';
+import { Icon } from '../components/ui/Icon';
+import {
+  ACCOUNT_LINKS,
+  ADMIN_LINKS,
+  REVIEWER_LINKS,
+  isAdminRole,
+  isReviewerRole,
+  profilePath,
+} from './navigation';
 
 /**
  * The account menu in the header (docs/UI-UX.md §2).
@@ -14,32 +23,15 @@ import { Icon, type IconName } from '../components/ui/Icon';
  * authorised again on the server (docs/SECURITY.md §1).
  */
 
-interface MenuLink {
-  to: string;
-  label: string;
-  icon: IconName;
-}
-
-const ACCOUNT_LINKS: readonly MenuLink[] = [
-  { to: '/dashboard/articles', label: 'My articles', icon: 'fileText' },
-  { to: '/saved', label: 'Saved', icon: 'bookmark' },
-  { to: '/dashboard/analytics', label: 'Analytics', icon: 'barChart' },
-  { to: '/settings/profile', label: 'Settings', icon: 'sliders' },
-];
-
-const REVIEWER_LINKS: readonly MenuLink[] = [
-  { to: '/reviews', label: 'Review queue', icon: 'check' },
-];
-
-const ADMIN_LINKS: readonly MenuLink[] = [
-  { to: '/admin/publishing', label: 'Publishing', icon: 'send' },
-  { to: '/admin/analytics', label: 'Platform analytics', icon: 'barChart' },
-  { to: '/admin/moderation', label: 'Moderation', icon: 'shield' },
-  { to: '/admin/users', label: 'User management', icon: 'users' },
-];
-
 const ITEM_CLASS =
-  'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink transition-colors hover:bg-subtle';
+  'group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink transition-colors duration-100 hover:bg-subtle focus-visible:bg-subtle';
+
+const ROLE_LABELS: Record<AuthUser['role'], string> = {
+  STUDENT: 'Student',
+  TEACHER: 'Teacher',
+  REVIEWER: 'Reviewer',
+  ADMIN: 'Admin',
+};
 
 export function UserMenu({ user }: { user: AuthUser }) {
   const { signOut } = useAuth();
@@ -78,8 +70,8 @@ export function UserMenu({ user }: { user: AuthUser }) {
     }
   }
 
-  const isReviewer = user.role === 'REVIEWER' || user.role === 'ADMIN';
-  const isAdmin = user.role === 'ADMIN';
+  const isReviewer = isReviewerRole(user.role);
+  const isAdmin = isAdminRole(user.role);
 
   return (
     <div ref={containerRef} className="relative">
@@ -90,11 +82,18 @@ export function UserMenu({ user }: { user: AuthUser }) {
         }}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex items-center gap-1.5 rounded-full p-0.5 pr-1.5 transition-colors hover:bg-subtle"
+        className={`flex cursor-pointer items-center gap-1.5 rounded-full border p-0.5 pr-2 transition-[border-color,background-color] duration-150 ${
+          open
+            ? 'border-line-strong bg-surface'
+            : 'border-line bg-surface/60 hover:border-line-strong hover:bg-surface'
+        }`}
       >
         <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="sm" />
         <span className="sr-only">Account menu for {user.profile.username}</span>
-        <Icon name="chevronDown" className="h-3.5 w-3.5 text-faint" />
+        <Icon
+          name="chevronDown"
+          className={`h-3.5 w-3.5 text-faint transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
       {open && (
@@ -105,27 +104,33 @@ export function UserMenu({ user }: { user: AuthUser }) {
             // keeps the menu from lingering over the next page.
             setOpen(false);
           }}
-          className="animate-rise absolute right-0 z-50 mt-2 w-60 origin-top-right rounded-xl border border-line bg-elevated p-1.5 shadow-pop"
+          className="glass animate-pop absolute right-0 z-50 mt-2.5 w-64 origin-top-right rounded-xl border p-1.5"
         >
           <Link
-            to={`/u/${encodeURIComponent(user.profile.username)}`}
+            to={profilePath(user.profile.username)}
             role="menuitem"
-            className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-subtle"
+            className="flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-subtle"
           >
             <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="md" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-ink">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink">
                 {user.profile.fullName}
               </span>
               <span className="block truncate text-xs text-muted">@{user.profile.username}</span>
             </span>
+            <Badge tone={isAdmin ? 'accent' : isReviewer ? 'positive' : 'neutral'}>
+              {ROLE_LABELS[user.role]}
+            </Badge>
           </Link>
 
           <div className="my-1.5 h-px bg-line" />
 
           {ACCOUNT_LINKS.map((link) => (
             <Link key={link.to} to={link.to} role="menuitem" className={ITEM_CLASS}>
-              <Icon name={link.icon} className="h-4 w-4 text-faint" />
+              <Icon
+                name={link.icon}
+                className="h-4 w-4 text-faint transition-colors group-hover:text-accent"
+              />
               {link.label}
             </Link>
           ))}
@@ -133,19 +138,25 @@ export function UserMenu({ user }: { user: AuthUser }) {
           {isReviewer && (
             <>
               <div className="my-1.5 h-px bg-line" />
-              <p className="px-2.5 py-1 text-xs font-medium tracking-wide text-faint uppercase">
+              <p className="px-2.5 pt-1 pb-1 font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
                 {isAdmin ? 'Administration' : 'Reviewing'}
               </p>
               {REVIEWER_LINKS.map((link) => (
                 <Link key={link.to} to={link.to} role="menuitem" className={ITEM_CLASS}>
-                  <Icon name={link.icon} className="h-4 w-4 text-faint" />
+                  <Icon
+                    name={link.icon}
+                    className="h-4 w-4 text-faint transition-colors group-hover:text-accent"
+                  />
                   {link.label}
                 </Link>
               ))}
               {isAdmin &&
                 ADMIN_LINKS.map((link) => (
                   <Link key={link.to} to={link.to} role="menuitem" className={ITEM_CLASS}>
-                    <Icon name={link.icon} className="h-4 w-4 text-faint" />
+                    <Icon
+                      name={link.icon}
+                      className="h-4 w-4 text-faint transition-colors group-hover:text-accent"
+                    />
                     {link.label}
                   </Link>
                 ))}
@@ -159,7 +170,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
             role="menuitem"
             onClick={() => void handleSignOut()}
             disabled={signingOut}
-            className={`${ITEM_CLASS} w-full disabled:opacity-60`}
+            className={`${ITEM_CLASS} disabled:opacity-60`}
           >
             <Icon name="logOut" className="h-4 w-4 text-faint" />
             {signingOut ? 'Signing out…' : 'Sign out'}

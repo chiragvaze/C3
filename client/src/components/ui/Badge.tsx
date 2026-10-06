@@ -22,15 +22,24 @@ const TONES: Record<BadgeTone, string> = {
 interface BadgeProps {
   tone?: BadgeTone;
   icon?: IconName;
+  /** A small leading dot — for live status rather than a category. */
+  dot?: boolean;
   children: ReactNode;
   className?: string;
 }
 
-export function Badge({ tone = 'neutral', icon, children, className = '' }: BadgeProps) {
+export function Badge({
+  tone = 'neutral',
+  icon,
+  dot = false,
+  children,
+  className = '',
+}: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs leading-4 font-medium whitespace-nowrap ring-1 ring-inset ${TONES[tone]} ${className}`}
     >
+      {dot && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />}
       {icon && <Icon name={icon} className="h-3 w-3" />}
       {children}
     </span>

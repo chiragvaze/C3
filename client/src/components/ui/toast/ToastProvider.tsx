@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end lg:bottom-0"
       >
         {toasts.map((toast) => {
           const style = TONE_STYLES[toast.tone];
@@ -85,7 +85,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={toast.id}
-              className={`animate-rise pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-xl border border-line bg-elevated px-4 py-3 shadow-pop ring-1 ring-inset ${style.ring}`}
+              className={`glass animate-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-4 py-3 ring-1 ring-inset ${style.ring}`}
             >
               <Icon name={style.icon} className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
 

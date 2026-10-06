@@ -158,7 +158,7 @@ export function CheckboxField({ id, label, className = '', ...inputProps }: Chec
       <input
         id={id}
         type="checkbox"
-        className="h-4 w-4 rounded border-line-strong accent-[var(--ccc-brand)]"
+        className="h-4 w-4 rounded border-line-strong accent-[var(--c3-brand)]"
         {...inputProps}
       />
       <label htmlFor={id} className="text-sm text-ink">

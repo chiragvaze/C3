@@ -84,7 +84,7 @@ function ProfileDetailsForm({ onSaved }: { onSaved: () => Promise<void> }) {
   return (
     <Card padding="lg" className="space-y-5">
       <div className="space-y-1">
-        <h2 className="font-serif text-lg font-semibold tracking-tight text-ink">Your details</h2>
+        <h2 className="font-display text-lg font-semibold tracking-tight text-ink">Your details</h2>
         <p className="text-sm text-muted">
           Name, department and bio appear on your public profile.
         </p>
@@ -183,7 +183,7 @@ function UsernameForm({ onSaved }: { onSaved: () => Promise<void> }) {
   return (
     <Card padding="lg" className="space-y-5">
       <div className="space-y-1">
-        <h2 className="font-serif text-lg font-semibold tracking-tight text-ink">Username</h2>
+        <h2 className="font-display text-lg font-semibold tracking-tight text-ink">Username</h2>
         <p className="text-sm text-muted">
           Changing this updates your profile URL. Links using your previous username keep working.
         </p>

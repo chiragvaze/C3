@@ -77,6 +77,7 @@ export function CategoriesPage() {
   return (
     <div className="space-y-8">
       <PageHeader
+        eyebrow="Discover"
         title="Categories"
         description="Follow the categories you care about and their newest articles collect in your feed."
         {...(authStatus === 'authenticated' && followedCount > 0
@@ -129,7 +130,7 @@ export function CategoriesPage() {
           {state.categories.map((category) => (
             <li
               key={category.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 ease-out-quint hover:-translate-y-0.5 hover:border-line-strong hover:shadow-raised"
             >
               <div className="min-w-0">
                 <Link

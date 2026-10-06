@@ -37,8 +37,8 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Sign in to CCC"
-      description="Use your college email address."
+      title="Welcome back"
+      description="Sign in to C3 with your college email address."
       footer={
         <>
           <p>
@@ -47,7 +47,7 @@ export function LoginPage() {
             </Link>
           </p>
           <p>
-            New to CCC?{' '}
+            New to C3?{' '}
             <Link to="/register" className="font-medium text-accent hover:underline">
               Create an account
             </Link>

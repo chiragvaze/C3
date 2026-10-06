@@ -1,28 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import * as articleApi from '../features/articles/article.api';
 import * as discoveryApi from '../features/discovery/discovery.api';
 import { ArticleCard } from '../features/articles/ArticleCard';
 import { ArticleRow } from '../features/articles/ArticleRow';
+import { ArticleTile } from '../features/articles/ArticleTile';
 import { useAuth } from '../features/auth/useAuth';
 import type { Category, PublicArticleSummary } from '../features/articles/article.types';
 import { buttonClass } from '../components/ui/buttonStyles';
 import { Icon, type IconName } from '../components/ui/Icon';
-import { Avatar } from '../components/ui/Avatar';
-import { Badge } from '../components/ui/Badge';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
 import { EmptyState } from '../components/ui/EmptyState';
-import { ArticleFeedSkeleton, Skeleton, SkeletonText } from '../components/ui/Skeleton';
+import { Reveal } from '../components/ui/Reveal';
+import {
+  ArticleFeedSkeleton,
+  ArticleTileSkeleton,
+  Skeleton,
+  SkeletonText,
+} from '../components/ui/Skeleton';
+import { HeroVisual } from './home/HeroVisual';
+import { HomeDashboard } from './home/HomeDashboard';
+import { SectionHeading } from './home/SectionHeading';
 
 /**
  * The landing page and the signed-in home (docs/UI-UX.md §3, §4, docs/PRD.md §9, §10).
  *
- * One route serves both: an anonymous visitor gets the introduction to CCC and
- * the work on offer; a signed-in reader gets straight to the content with
- * their own entry points. The section order is the documented one — Featured,
- * Trending, Latest, Categories.
+ * One route serves both: an anonymous visitor gets the introduction to C3 and
+ * the work on offer; a signed-in reader gets their own overview first. The
+ * section order is the documented one — Featured, Trending, Latest,
+ * Categories — followed, for visitors, by how publishing works.
  *
- * Everything here is public data. The health panel that used to live on this
- * page is now a banner in the shell, shown only when the API is unreachable.
+ * Everything below the overview is public data.
  */
 
 const LATEST_LIMIT = 6;
@@ -32,6 +40,7 @@ interface HomeData {
   featured: PublicArticleSummary[];
   trending: PublicArticleSummary[];
   latest: PublicArticleSummary[];
+  publishedTotal: number;
   categories: Category[];
 }
 
@@ -68,14 +77,21 @@ export function HomePage() {
         if (controller.signal.aborted) return;
         setState({
           status: 'ready',
-          data: { featured, trending, latest: latest.articles, categories },
+          data: {
+            featured,
+            trending,
+            latest: latest.articles,
+            publishedTotal: latest.total,
+            categories,
+          },
         });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         setState({
           status: 'error',
-          message: 'Could not load the latest articles. The shell above will retry the connection.',
+          message:
+            'Could not load the latest articles. The banner above will retry the connection.',
         });
       });
 
@@ -85,18 +101,11 @@ export function HomePage() {
   }, []);
 
   const signedIn = authStatus === 'authenticated' && user !== null;
+  const data = state.status === 'ready' ? state.data : null;
 
   return (
-    <div className="space-y-12 sm:space-y-16">
-      {signedIn ? (
-        <SignedInWelcome
-          name={user.profile.fullName}
-          username={user.profile.username}
-          photo={user.profile.profilePhoto}
-        />
-      ) : (
-        <Hero />
-      )}
+    <div className="space-y-16 sm:space-y-24">
+      {signedIn ? <HomeDashboard user={user} /> : <Hero data={data} />}
 
       {state.status === 'loading' && <HomeSkeleton />}
 
@@ -113,21 +122,22 @@ export function HomePage() {
         />
       )}
 
-      {state.status === 'ready' && (
+      {data && (
         <>
-          {state.data.featured.length > 0 && <FeaturedSection articles={state.data.featured} />}
+          {data.featured.length > 0 && <FeaturedSection articles={data.featured} />}
 
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
+          <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-14">
             <section aria-labelledby="latest-heading" className="min-w-0">
               <SectionHeading
                 id="latest-heading"
-                title="Latest"
+                eyebrow="Latest"
+                title="Fresh from the archive"
                 description="Newly published across the college."
                 to="/articles"
                 linkLabel="All articles"
               />
 
-              {state.data.latest.length === 0 ? (
+              {data.latest.length === 0 ? (
                 <EmptyState
                   icon="bookOpen"
                   title="No articles published yet"
@@ -142,16 +152,21 @@ export function HomePage() {
                   }
                 />
               ) : (
-                <div>
-                  {state.data.latest.map((article) => (
-                    <ArticleCard key={article.id} article={article} />
+                <div className="divide-y divide-line">
+                  {data.latest.map((article, index) => (
+                    <Reveal key={article.id} delay={Math.min(index, 4) * 50}>
+                      <ArticleCard article={article} />
+                    </Reveal>
                   ))}
                 </div>
               )}
             </section>
 
-            <aside className="space-y-8 lg:sticky lg:top-24 lg:self-start">
-              <section aria-labelledby="trending-heading">
+            <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+              <section
+                aria-labelledby="trending-heading"
+                className="rounded-xl border border-line bg-surface/70 p-4 shadow-card"
+              >
                 <SectionHeading
                   id="trending-heading"
                   title="Trending"
@@ -160,21 +175,24 @@ export function HomePage() {
                   compact
                 />
 
-                {state.data.trending.length === 0 ? (
+                {data.trending.length === 0 ? (
                   <p className="py-3 text-sm text-muted">
                     Nothing is trending yet. Trending follows reading and engagement over the last
                     two weeks.
                   </p>
                 ) : (
                   <ul>
-                    {state.data.trending.map((article, index) => (
+                    {data.trending.map((article, index) => (
                       <ArticleRow key={article.id} article={article} rank={index + 1} />
                     ))}
                   </ul>
                 )}
               </section>
 
-              <section aria-labelledby="categories-heading">
+              <section
+                aria-labelledby="categories-heading"
+                className="rounded-xl border border-line bg-surface/70 p-4 shadow-card"
+              >
                 <SectionHeading
                   id="categories-heading"
                   title="Categories"
@@ -183,15 +201,15 @@ export function HomePage() {
                   compact
                 />
 
-                {state.data.categories.length === 0 ? (
+                {data.categories.length === 0 ? (
                   <p className="py-3 text-sm text-muted">Categories appear once they are set up.</p>
                 ) : (
-                  <ul className="flex flex-wrap gap-1.5 pt-1">
-                    {state.data.categories.slice(0, 10).map((category) => (
+                  <ul className="flex flex-wrap gap-1.5 pt-2">
+                    {data.categories.slice(0, 12).map((category) => (
                       <li key={category.id}>
                         <Link
                           to={`/categories/${encodeURIComponent(category.slug)}`}
-                          className="inline-flex rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-ink"
+                          className="inline-flex rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-muted transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-accent/40 hover:text-ink"
                         >
                           {category.name}
                         </Link>
@@ -205,129 +223,99 @@ export function HomePage() {
         </>
       )}
 
-      {!signedIn && <HowItWorks />}
+      {!signedIn && (
+        <>
+          <HowItWorks />
+          <CallToAction />
+        </>
+      )}
     </div>
   );
 }
 
 /** The anonymous visitor's first impression (docs/PRD.md §9). */
-function Hero() {
+function Hero({ data }: { data: HomeData | null }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-      <div className="grid gap-8 p-6 sm:p-10 lg:grid-cols-[1.1fr_0.9fr] lg:p-12">
-        <div className="space-y-6">
-          <Badge tone="accent">Core Coding Committee</Badge>
+    <section
+      aria-labelledby="hero-heading"
+      className="relative grid items-center gap-10 pt-2 sm:pt-6 lg:grid-cols-[1.08fr_0.92fr] lg:gap-6 lg:pt-10"
+    >
+      <div className="space-y-7">
+        <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-line bg-surface/70 py-1 pr-3 pl-1.5 text-xs text-muted shadow-card">
+          <span className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[0.625rem] font-medium tracking-[0.12em] text-accent uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-positive" aria-hidden="true" />
+            C3
+          </span>
+          The Core Coding Committee's publication
+        </p>
 
-          <div className="space-y-4">
-            <h1 className="font-serif text-3xl leading-[1.1] font-semibold tracking-tight text-balance text-ink sm:text-4xl lg:text-5xl">
-              The college's writing, reviewed and published in one place.
-            </h1>
-            <p className="max-w-xl text-base leading-relaxed text-muted">
-              Students and faculty write, the committee reviews, and the best work is published for
-              everyone to read — no account needed.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            <Link to="/articles" className={buttonClass({ variant: 'primary', size: 'lg' })}>
-              Start reading
-            </Link>
-            <Link to="/register" className={buttonClass({ variant: 'secondary', size: 'lg' })}>
-              Write for CCC
-            </Link>
-          </div>
-
-          <p className="text-sm text-faint">
-            Already have an account?{' '}
-            <Link to="/login" className="font-medium text-accent hover:underline">
-              Sign in
-            </Link>
+        <div className="space-y-5">
+          <h1
+            id="hero-heading"
+            className="animate-rise text-[2.75rem] leading-[1.02] font-bold tracking-[-0.045em] text-ink [animation-delay:60ms] [animation-fill-mode:both] xs:text-5xl sm:text-6xl lg:text-[4.25rem]"
+          >
+            Write. Review.
+            <br />
+            <span className="text-gradient">Publish.</span>
+          </h1>
+          <p className="animate-rise max-w-xl text-base leading-relaxed text-muted [animation-delay:120ms] [animation-fill-mode:both] sm:text-lg">
+            Technical writing by students and faculty — peer-reviewed by the committee and published
+            to an open archive anyone can read. No account needed to start reading.
           </p>
         </div>
 
-        {/* A quiet illustration of the workflow rather than stock decoration:
-            it explains the product while filling the space. */}
-        <div className="hidden rounded-xl border border-line bg-canvas p-6 lg:block">
-          <p className="text-xs font-medium tracking-wide text-faint uppercase">
-            How an article gets here
-          </p>
-          <ol className="mt-4 space-y-4">
-            {[
-              {
-                icon: 'pen' as IconName,
-                label: 'Written',
-                detail: 'A student or teacher drafts it.',
-              },
-              {
-                icon: 'check' as IconName,
-                label: 'Reviewed',
-                detail: 'A committee reviewer reads and responds.',
-              },
-              {
-                icon: 'send' as IconName,
-                label: 'Published',
-                detail: 'An admin publishes it to the archive.',
-              },
-            ].map((step, index, steps) => (
-              <li key={step.label} className="flex gap-3">
-                <div className="flex flex-col items-center">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-accent">
-                    <Icon name={step.icon} className="h-4 w-4" />
-                  </span>
-                  {index < steps.length - 1 && <span className="mt-1 h-6 w-px bg-line" />}
-                </div>
-                <div className="pt-1">
-                  <p className="text-sm font-medium text-ink">{step.label}</p>
-                  <p className="text-xs text-muted">{step.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+        <div className="animate-rise flex flex-wrap gap-3 [animation-delay:180ms] [animation-fill-mode:both]">
+          <Link to="/articles" className={buttonClass({ variant: 'primary', size: 'lg' })}>
+            Start reading
+            <Icon name="arrowRight" className="h-4 w-4" />
+          </Link>
+          <Link to="/register" className={buttonClass({ variant: 'glass', size: 'lg' })}>
+            <Icon name="pen" className="h-4 w-4" />
+            Write for C3
+          </Link>
         </div>
+
+        <dl className="animate-rise grid max-w-md grid-cols-3 gap-4 border-t border-line pt-6 [animation-delay:240ms] [animation-fill-mode:both]">
+          <HeroStat label="Published articles">
+            {data ? (
+              <AnimatedNumber value={data.publishedTotal} />
+            ) : (
+              <Skeleton className="h-7 w-10" />
+            )}
+          </HeroStat>
+          <HeroStat label="Categories">
+            {data ? (
+              <AnimatedNumber value={data.categories.length} />
+            ) : (
+              <Skeleton className="h-7 w-10" />
+            )}
+          </HeroStat>
+          <HeroStat label="Peer-reviewed">100%</HeroStat>
+        </dl>
+
+        <p className="text-sm text-faint">
+          Already a member?{' '}
+          <Link to="/login" className="link-underline font-medium text-accent">
+            Sign in
+          </Link>
+        </p>
+      </div>
+
+      <div className="hidden lg:block">
+        <HeroVisual latest={data?.latest[0] ?? null} categories={data?.categories ?? []} />
       </div>
     </section>
   );
 }
 
-function SignedInWelcome({
-  name,
-  username,
-  photo,
-}: {
-  name: string;
-  username: string;
-  photo: string | null;
-}) {
-  const firstName = name.split(' ')[0] ?? name;
-
+function HeroStat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3">
-        <Avatar name={name} src={photo} size="lg" />
-        <div className="min-w-0">
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Welcome back, {firstName}
-          </h1>
-          <p className="truncate text-sm text-muted">
-            Signed in as{' '}
-            <Link to={`/u/${encodeURIComponent(username)}`} className="hover:text-ink">
-              @{username}
-            </Link>
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Link to="/feed" className={buttonClass({ variant: 'secondary', size: 'md' })}>
-          <Icon name="home" className="h-4 w-4" />
-          My feed
-        </Link>
-        <Link to="/write" className={buttonClass({ variant: 'primary', size: 'md' })}>
-          <Icon name="pen" className="h-4 w-4" />
-          Write
-        </Link>
-      </div>
-    </section>
+    <div className="flex flex-col-reverse gap-1">
+      <dt className="text-xs text-faint">{label}</dt>
+      <dd className="text-2xl font-semibold tracking-[-0.03em] text-ink tabular-nums">
+        {children}
+      </dd>
+    </div>
   );
 }
 
@@ -340,211 +328,206 @@ function FeaturedSection({ articles }: { articles: PublicArticleSummary[] }) {
     <section aria-labelledby="featured-heading">
       <SectionHeading
         id="featured-heading"
+        eyebrow="Editor's picks"
         title="Featured"
-        description="Chosen by the committee."
+        description="Nominated by reviewers, chosen by the committee."
         to="/featured"
         linkLabel="All featured"
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <FeaturedLead article={lead} />
+      {/* Two picks sit side by side as equals; three get a lead and a stack. */}
+      {rest.length === 1 && rest[0] ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Reveal>
+            <ArticleTile article={lead} size="lead" />
+          </Reveal>
+          <Reveal delay={80}>
+            <ArticleTile article={rest[0]} size="lead" />
+          </Reveal>
+        </div>
+      ) : (
+        <div className={`grid gap-4 ${rest.length > 0 ? 'lg:grid-cols-[1.35fr_1fr]' : ''}`}>
+          <Reveal>
+            <ArticleTile article={lead} size="lead" />
+          </Reveal>
 
-        {rest.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
-            {rest.map((article) => (
-              <Link
-                key={article.id}
-                to={`/articles/${encodeURIComponent(article.slug)}`}
-                className="group flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-5 transition-colors hover:border-line-strong hover:bg-subtle/50"
-              >
-                <div className="space-y-2">
-                  {article.category && (
-                    <p className="text-xs font-medium text-accent">{article.category.name}</p>
-                  )}
-                  <h3 className="font-serif text-base leading-snug font-semibold text-ink transition-colors group-hover:text-accent">
-                    {article.title}
-                  </h3>
-                </div>
-                {article.author && (
-                  <p className="flex items-center gap-2 text-xs text-muted">
-                    <Avatar
-                      name={article.author.fullName}
-                      src={article.author.profilePhoto}
-                      size="xs"
-                    />
-                    {article.author.fullName}
-                  </p>
-                )}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+          {rest.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+              {rest.map((article, index) => (
+                <Reveal key={article.id} delay={(index + 1) * 80}>
+                  <FeaturedCompact article={article} />
+                </Reveal>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-function FeaturedLead({ article }: { article: PublicArticleSummary }) {
+/** A featured article beside the lead: no cover, so the lead keeps the eye. */
+function FeaturedCompact({ article }: { article: PublicArticleSummary }) {
   return (
-    <Link
-      to={`/articles/${encodeURIComponent(article.slug)}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong"
-    >
-      {article.previewImageUrl ? (
-        <img
-          src={article.previewImageUrl}
-          alt=""
-          className="h-48 w-full object-cover sm:h-56"
-          loading="lazy"
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="flex h-28 items-center justify-center bg-accent-soft/60 sm:h-32"
-        >
-          <Icon name="star" className="h-8 w-8 text-accent/50" />
+    <article className="group relative flex h-full flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-5 shadow-card transition-[transform,border-color,box-shadow] duration-300 ease-out-quint hover:-translate-y-[3px] hover:border-line-strong hover:shadow-raised">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <Icon name="star" className="h-3.5 w-3.5 text-highlight" fill="currentColor" />
+          {article.category && (
+            <span className="font-mono text-[0.6875rem] font-medium tracking-[0.12em] text-accent uppercase">
+              {article.category.name}
+            </span>
+          )}
         </div>
-      )}
-
-      <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Badge tone="highlight" icon="star">
-            Featured
-          </Badge>
-          {article.category && <span>{article.category.name}</span>}
-        </div>
-
-        <h3 className="font-serif text-xl leading-snug font-semibold text-balance text-ink transition-colors group-hover:text-accent sm:text-2xl">
-          {article.title}
+        <h3 className="text-lg leading-snug font-semibold tracking-[-0.02em] text-balance text-ink">
+          <Link
+            to={`/articles/${encodeURIComponent(article.slug)}`}
+            className="transition-colors after:absolute after:inset-0 group-hover:text-accent"
+          >
+            {article.title}
+          </Link>
         </h3>
-
         {article.excerpt && (
-          <p className="line-clamp-3 text-sm leading-relaxed text-muted">{article.excerpt}</p>
-        )}
-
-        {article.author && (
-          <p className="mt-auto flex items-center gap-2 pt-1 text-xs text-muted">
-            <Avatar name={article.author.fullName} src={article.author.profilePhoto} size="xs" />
-            {article.author.fullName}
-          </p>
+          <p className="line-clamp-2 text-sm leading-relaxed text-muted">{article.excerpt}</p>
         )}
       </div>
-    </Link>
-  );
-}
-
-function SectionHeading({
-  id,
-  title,
-  description,
-  to,
-  linkLabel,
-  compact = false,
-}: {
-  id: string;
-  title: string;
-  description?: string;
-  to: string;
-  linkLabel: string;
-  compact?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-end justify-between gap-4 border-b border-line ${compact ? 'pb-2' : 'mb-5 pb-3'}`}
-    >
-      <div className="space-y-0.5">
-        <h2
-          id={id}
-          className={`font-serif font-semibold tracking-tight text-ink ${compact ? 'text-base' : 'text-xl'}`}
-        >
-          {title}
-        </h2>
-        {description && <p className="text-sm text-muted">{description}</p>}
-      </div>
-
-      <Link
-        to={to}
-        className="group flex shrink-0 items-center gap-1 pb-0.5 text-xs font-medium text-muted transition-colors hover:text-accent"
-      >
-        {linkLabel}
-        <Icon
-          name="arrowRight"
-          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-        />
-      </Link>
-    </div>
+      {article.author && (
+        <p className="flex items-center justify-between text-xs text-muted">
+          <span className="truncate">{article.author.fullName}</span>
+          <Icon
+            name="arrowUpRight"
+            className="h-4 w-4 text-faint transition-[transform,color] duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
+          />
+        </p>
+      )}
+    </article>
   );
 }
 
 /** The documented "How the publication process works" section (docs/PRD.md §9). */
 function HowItWorks() {
-  const steps = [
+  const steps: Array<{ icon: IconName; title: string; body: string }> = [
     {
-      icon: 'pen' as IconName,
+      icon: 'pen',
       title: 'Write and submit',
-      body: 'Draft in the editor, add a category and tags, then submit when it is ready. Drafts autosave.',
+      body: 'Draft in the editor, add a category and tags, then submit when it is ready. Drafts autosave as you type.',
     },
     {
-      icon: 'check' as IconName,
+      icon: 'check',
       title: 'Committee review',
       body: 'A reviewer claims your article and responds with inline notes, a decision, and room to revise.',
     },
     {
-      icon: 'bookOpen' as IconName,
+      icon: 'bookOpen',
       title: 'Published to the archive',
       body: 'Approved work is published — immediately or on a schedule — and stays part of the college archive.',
     },
   ];
 
   return (
-    <section aria-labelledby="how-it-works" className="space-y-6 border-t border-line pt-10">
-      <div className="max-w-2xl space-y-2">
-        <h2 id="how-it-works" className="font-serif text-2xl font-semibold tracking-tight text-ink">
-          How publishing works
+    <section aria-labelledby="how-it-works" className="space-y-8">
+      <div className="mx-auto max-w-2xl space-y-3 text-center">
+        <p className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
+          How it works
+        </p>
+        <h2
+          id="how-it-works"
+          className="text-3xl font-semibold tracking-[-0.035em] text-balance text-ink sm:text-4xl"
+        >
+          An editorial platform, not a blog host.
         </h2>
-        <p className="text-sm text-muted">
-          CCC is an editorial platform, not a blog host. Every published article has been through
-          the same review process.
+        <p className="text-sm leading-relaxed text-muted sm:text-base">
+          Every published article has been through the same review process — so what you read here
+          has been read carefully before.
         </p>
       </div>
 
-      <ol className="grid gap-4 sm:grid-cols-3">
+      <ol className="relative grid gap-4 md:grid-cols-3">
+        {/* The connecting line between the three steps on wide screens. */}
+        <span
+          aria-hidden="true"
+          className="absolute top-[2.6rem] right-[16%] left-[16%] hidden h-px bg-linear-to-r from-transparent via-line-strong to-transparent md:block"
+        />
         {steps.map((step, index) => (
-          <li key={step.title} className="rounded-xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <Icon name={step.icon} className="h-4 w-4" />
-              </span>
-              <span className="text-xs font-medium text-faint tabular-nums">Step {index + 1}</span>
+          <Reveal as="li" key={step.title} delay={index * 90}>
+            <div className="group relative h-full rounded-xl border border-line bg-surface p-6 shadow-card transition-[border-color,box-shadow] duration-300 hover:border-line-strong hover:shadow-raised">
+              <div className="flex items-center justify-between">
+                <span className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-elevated text-accent shadow-card transition-transform duration-300 ease-spring group-hover:-rotate-6">
+                  <Icon name={step.icon} className="h-4.5 w-4.5" />
+                </span>
+                <span className="font-mono text-xs text-faint tabular-nums">0{index + 1}</span>
+              </div>
+              <h3 className="mt-5 font-semibold tracking-tight text-ink">{step.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">{step.body}</p>
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-ink">{step.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted">{step.body}</p>
-          </li>
+          </Reveal>
         ))}
       </ol>
-
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-subtle/50 p-5">
-        <p className="min-w-0 flex-1 text-sm text-muted">
-          Registration is open to anyone with a college email address.
-        </p>
-        <Link to="/register" className={buttonClass({ variant: 'primary', size: 'md' })}>
-          Create an account
-        </Link>
-      </div>
     </section>
+  );
+}
+
+function CallToAction() {
+  return (
+    <Reveal>
+      <section
+        aria-labelledby="cta-heading"
+        className="gradient-border relative overflow-hidden rounded-2xl bg-surface/70 px-6 py-12 text-center shadow-raised sm:px-12 sm:py-16"
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-accent/20 blur-3xl"
+        />
+        <div className="relative mx-auto max-w-xl space-y-5">
+          <h2
+            id="cta-heading"
+            className="text-3xl font-semibold tracking-[-0.035em] text-balance text-ink sm:text-4xl"
+          >
+            Have something worth explaining?
+          </h2>
+          <p className="text-sm leading-relaxed text-muted sm:text-base">
+            Registration is open to anyone with a college email address. Write your first draft
+            today — the committee will help you get it ready.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
+            <Link to="/register" className={buttonClass({ variant: 'primary', size: 'lg' })}>
+              Create an account
+            </Link>
+            <Link to="/explore" className={buttonClass({ variant: 'secondary', size: 'lg' })}>
+              Explore articles
+            </Link>
+          </div>
+        </div>
+      </section>
+    </Reveal>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
-      <div className="space-y-4">
-        <Skeleton className="h-6 w-32" />
-        <ArticleFeedSkeleton rows={3} />
+    <div className="space-y-16" aria-busy="true">
+      <span className="sr-only" role="status">
+        Loading articles…
+      </span>
+      <div className="space-y-6">
+        <Skeleton className="h-8 w-40" />
+        <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+          <ArticleTileSkeleton />
+          <div className="grid gap-4">
+            <Skeleton className="h-full min-h-40 rounded-xl" />
+            <Skeleton className="h-full min-h-40 rounded-xl" />
+          </div>
+        </div>
       </div>
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-24" />
-        <SkeletonText lines={4} />
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="space-y-4">
+          <Skeleton className="h-8 w-52" />
+          <ArticleFeedSkeleton rows={3} />
+        </div>
+        <div className="space-y-4">
+          <Skeleton className="h-5 w-24" />
+          <SkeletonText lines={5} />
+        </div>
       </div>
     </div>
   );

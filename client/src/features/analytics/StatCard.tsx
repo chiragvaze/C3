@@ -1,4 +1,5 @@
 import { Icon, type IconName } from '../../components/ui/Icon';
+import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
 
 /**
  * A single headline figure on an analytics page (docs/UI-UX.md §9).
@@ -6,6 +7,9 @@ import { Icon, type IconName } from '../../components/ui/Icon';
  * Numbers are the point, so the figure is the largest thing in the card and
  * the label sits quietly above it. The glyph is decoration — it is hidden from
  * assistive technology and the label carries the meaning.
+ *
+ * Rendered as a `<div>` holding `<dt>`/`<dd>`, so a row of these goes inside a
+ * `<dl>`.
  */
 interface StatCardProps {
   label: string;
@@ -17,15 +21,28 @@ interface StatCardProps {
 
 export function StatCard({ label, value, icon, hint }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-5 shadow-card">
-      <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
-        {icon && <Icon name={icon} className="h-3.5 w-3.5 text-faint" />}
-        {label}
-      </dt>
-      <dd className="mt-2 font-serif text-3xl font-semibold text-ink tabular-nums">
-        {value.toLocaleString()}
+    <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface p-5 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-raised">
+      {/* A faint accent wash in the corner — enough to make the row feel
+          designed, not enough to compete with the figure. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-accent-soft opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+      />
+      <div className="relative flex items-start justify-between gap-3">
+        <dt className="pt-1 text-xs font-medium text-muted">{label}</dt>
+        {icon && (
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-subtle text-accent"
+          >
+            <Icon name={icon} className="h-4 w-4" />
+          </span>
+        )}
+      </div>
+      <dd className="relative mt-2 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
+        <AnimatedNumber value={value} />
       </dd>
-      {hint && <p className="mt-1 text-xs text-faint">{hint}</p>}
+      {hint && <p className="relative mt-2 text-xs text-faint">{hint}</p>}
     </div>
   );
 }

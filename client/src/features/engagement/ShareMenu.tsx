@@ -17,6 +17,8 @@ interface ShareMenuProps {
   title: string;
   /** Absolute, shareable URL for the article. */
   url: string;
+  /** `rail`: icon-only trigger, menu opens upward on phones and sideways on desktop. */
+  variant?: 'pill' | 'rail';
 }
 
 interface ShareTarget {
@@ -56,7 +58,7 @@ const TARGETS: readonly ShareTarget[] = [
   },
 ];
 
-export function ShareMenu({ title, url }: ShareMenuProps) {
+export function ShareMenu({ title, url, variant = 'pill' }: ShareMenuProps) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -113,20 +115,33 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={variant === 'rail' ? 'Share this article' : undefined}
         onClick={() => {
           setOpen((current) => !current);
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-medium text-muted transition-colors hover:border-line-strong hover:text-ink"
+        className={`inline-flex cursor-pointer items-center border font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out-quint active:scale-95 ${
+          open
+            ? 'border-accent/40 bg-accent-soft text-accent'
+            : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+        } ${
+          variant === 'rail'
+            ? 'h-10 w-10 justify-center rounded-full lg:h-11 lg:w-11 lg:rounded-xl'
+            : 'h-9 gap-1.5 rounded-full px-3.5 text-sm'
+        }`}
       >
         <Icon name="share" className="h-4 w-4" />
-        <span>Share</span>
+        {variant === 'pill' && <span>Share</span>}
       </button>
 
       {open && (
         <div
           role="menu"
           aria-label="Share this article"
-          className="animate-rise absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-line bg-elevated p-1.5 shadow-pop"
+          className={`glass animate-pop absolute z-50 w-56 rounded-xl border p-1.5 ${
+            variant === 'rail'
+              ? 'right-0 bottom-full mb-2 lg:top-0 lg:right-auto lg:bottom-auto lg:left-full lg:mb-0 lg:ml-2'
+              : 'right-0 mt-1.5'
+          }`}
         >
           <button
             type="button"
@@ -135,11 +150,12 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink transition-colors hover:bg-subtle"
           >
             <Icon
-              name={copied ? 'check' : 'externalLink'}
+              name={copied ? 'check' : 'link'}
               className={`h-4 w-4 ${copied ? 'text-positive' : 'text-faint'}`}
             />
-            {copied ? 'Link copied' : 'Copy link'}
+            <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
           </button>
+          <div className="my-1 h-px bg-line" />
 
           {TARGETS.map((target) => (
             <a
@@ -151,9 +167,13 @@ export function ShareMenu({ title, url }: ShareMenuProps) {
               onClick={() => {
                 setOpen(false);
               }}
-              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink transition-colors hover:bg-subtle"
+              className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm text-ink transition-colors hover:bg-subtle"
             >
               {target.label}
+              <Icon
+                name="arrowUpRight"
+                className="h-3.5 w-3.5 text-faint opacity-0 transition-opacity group-hover:opacity-100"
+              />
             </a>
           ))}
 

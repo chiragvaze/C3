@@ -1,4 +1,4 @@
-import { Spinner } from '../components/ui/Spinner';
+import { C3Mark } from '../components/brand/Logo';
 
 /**
  * `<Suspense>` fallback for a lazily-loaded route (Phase 15).
@@ -14,7 +14,9 @@ export function RouteFallback() {
       <span className="sr-only" role="status">
         Loading…
       </span>
-      <Spinner className="h-6 w-6 text-muted" />
+      {/* The brand mark draws itself in — and on a fast connection this never
+          has time to appear at all. */}
+      <C3Mark animated className="h-10 w-10 text-ink" />
     </div>
   );
 }

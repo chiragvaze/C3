@@ -149,6 +149,7 @@ export function MyArticlesPage() {
   return (
     <div className="space-y-8">
       <PageHeader
+        eyebrow="Your space"
         title="My articles"
         description="Everything you have written, by status."
         actions={
@@ -224,7 +225,7 @@ export function MyArticlesPage() {
       )}
 
       {state.status === 'ready' && state.articles.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        <ul className="animate-fade-in divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {state.articles.map((article) => {
             const busy = busyId === article.id;
             const summary = publicationSummary(article);
@@ -232,12 +233,16 @@ export function MyArticlesPage() {
             return (
               <li
                 key={article.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4"
+                className="flex flex-col gap-3 p-4 transition-colors duration-150 hover:bg-subtle/40 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate font-medium text-ink">{article.title}</p>
-                    <Badge tone={statusTone(article.status)}>{statusLabel(article.status)}</Badge>
+                    <p className="truncate font-semibold tracking-tight text-ink">
+                      {article.title}
+                    </p>
+                    <Badge tone={statusTone(article.status)} dot>
+                      {statusLabel(article.status)}
+                    </Badge>
                     {article.featured.isFeatured && (
                       <Badge tone="highlight" icon="star">
                         Featured

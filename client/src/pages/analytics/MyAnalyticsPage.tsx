@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as analyticsApi from '../../features/analytics/analytics.api';
 import { StatCard } from '../../features/analytics/StatCard';
+import { MetricBar } from '../../features/analytics/MetricBar';
 import type { AuthorAnalyticsResponse } from '../../features/analytics/analytics.types';
 import { ApiRequestError } from '../../services/apiClient';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -60,6 +61,9 @@ export function MyAnalyticsPage() {
 
   const totalPages = state.status === 'ready' ? Math.ceil(state.data.total / state.data.limit) : 0;
 
+  const maxViews =
+    state.status === 'ready' ? Math.max(0, ...state.data.articles.map((row) => row.views)) : 0;
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -115,7 +119,7 @@ export function MyAnalyticsPage() {
             />
           ) : (
             <section aria-labelledby="per-article-heading" className="space-y-4">
-              <h2 id="per-article-heading" className="font-serif text-lg font-semibold text-ink">
+              <h2 id="per-article-heading" className="font-display text-lg font-semibold text-ink">
                 Per article
               </h2>
 
@@ -124,7 +128,7 @@ export function MyAnalyticsPage() {
                   <caption className="sr-only">
                     Your published articles and their readership
                   </caption>
-                  <thead className="border-b border-line bg-subtle/60 text-xs tracking-wide text-muted uppercase">
+                  <thead className="border-b border-line bg-subtle/50 font-mono text-[0.6875rem] tracking-[0.08em] text-faint uppercase">
                     <tr>
                       <th scope="col" className="px-4 py-2.5 font-medium">
                         Article
@@ -148,7 +152,7 @@ export function MyAnalyticsPage() {
                   </thead>
                   <tbody className="divide-y divide-line">
                     {state.data.articles.map((row) => (
-                      <tr key={row.id}>
+                      <tr key={row.id} className="transition-colors hover:bg-subtle/50">
                         <td className="max-w-xs px-4 py-3">
                           <Link
                             to={`/articles/${encodeURIComponent(row.slug)}`}
@@ -160,8 +164,8 @@ export function MyAnalyticsPage() {
                         <td className="px-4 py-3 whitespace-nowrap text-muted">
                           {row.publishedAt ? new Date(row.publishedAt).toLocaleDateString() : '—'}
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-ink tabular-nums">
-                          {row.views.toLocaleString()}
+                        <td className="px-4 py-3 text-right">
+                          <MetricBar value={row.views} max={maxViews} />
                         </td>
                         <td className="px-4 py-3 text-right text-muted tabular-nums">
                           {row.likes}

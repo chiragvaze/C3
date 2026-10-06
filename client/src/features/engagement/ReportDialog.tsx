@@ -112,7 +112,7 @@ export function ReportDialog({ target, onClose }: ReportDialogProps) {
                 onChange={() => {
                   setReason(option);
                 }}
-                className="h-4 w-4 accent-[var(--ccc-accent)]"
+                className="h-4 w-4 accent-[var(--c3-accent)]"
               />
               {REPORT_REASON_LABELS[option]}
             </label>

@@ -27,6 +27,7 @@ export function SavedArticlesPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="Your space"
         title="Saved"
         description="Articles you have saved for later. Only you can see this list."
       />

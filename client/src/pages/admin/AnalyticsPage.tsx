@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as analyticsApi from '../../features/analytics/analytics.api';
 import { StatCard } from '../../features/analytics/StatCard';
+import { MetricBar } from '../../features/analytics/MetricBar';
 import type {
   AdminAnalyticsResponse,
   AdminOverview,
@@ -71,6 +72,9 @@ export function AdminAnalyticsPage() {
   const totalPages =
     state.status === 'ready' ? Math.ceil(state.articles.total / state.articles.limit) : 0;
 
+  const maxViews =
+    state.status === 'ready' ? Math.max(0, ...state.articles.articles.map((row) => row.views)) : 0;
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -131,14 +135,14 @@ export function AdminAnalyticsPage() {
             />
           ) : (
             <section aria-labelledby="ranked-heading" className="space-y-4">
-              <h2 id="ranked-heading" className="font-serif text-lg font-semibold text-ink">
+              <h2 id="ranked-heading" className="font-display text-lg font-semibold text-ink">
                 Articles by lifetime views
               </h2>
 
               <div className="hidden overflow-hidden rounded-xl border border-line bg-surface lg:block">
                 <table className="w-full text-left text-sm">
                   <caption className="sr-only">Articles ranked by lifetime views</caption>
-                  <thead className="border-b border-line bg-subtle/60 text-xs tracking-wide text-muted uppercase">
+                  <thead className="border-b border-line bg-subtle/50 font-mono text-[0.6875rem] tracking-[0.08em] text-faint uppercase">
                     <tr>
                       <th scope="col" className="px-4 py-2.5 font-medium">
                         Article
@@ -165,7 +169,7 @@ export function AdminAnalyticsPage() {
                   </thead>
                   <tbody className="divide-y divide-line">
                     {state.articles.articles.map((row) => (
-                      <tr key={row.id}>
+                      <tr key={row.id} className="transition-colors hover:bg-subtle/50">
                         <td className="max-w-xs px-4 py-3">
                           {row.status === 'PUBLISHED' ? (
                             <Link
@@ -182,8 +186,8 @@ export function AdminAnalyticsPage() {
                         <td className="px-4 py-3">
                           <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-ink tabular-nums">
-                          {row.views.toLocaleString()}
+                        <td className="px-4 py-3 text-right">
+                          <MetricBar value={row.views} max={maxViews} />
                         </td>
                         <td className="px-4 py-3 text-right text-muted tabular-nums">
                           {row.likes}

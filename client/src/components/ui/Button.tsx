@@ -40,6 +40,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled ?? pending}
+      aria-busy={pending || undefined}
       className={buttonClass({
         variant,
         size,

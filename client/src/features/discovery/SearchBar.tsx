@@ -68,7 +68,7 @@ export function SearchBar({ value, onChange }: SearchBarProps) {
           }}
           placeholder="Search articles, authors, tags, categories…"
           aria-describedby={draft.trim().length === 1 ? 'discovery-search-hint' : undefined}
-          className="h-11 w-full rounded-lg border border-line bg-surface pr-3 pl-10 text-sm text-ink transition-colors placeholder:text-faint hover:border-line-strong"
+          className="h-11 w-full rounded-xl border border-line bg-surface pr-3 pl-10 text-[0.9375rem] text-ink shadow-card transition-[border-color,box-shadow] duration-150 placeholder:text-faint hover:border-line-strong focus:border-accent/70 focus:ring-4 focus:ring-accent-soft focus:outline-none focus-visible:outline-none"
         />
       </div>
 

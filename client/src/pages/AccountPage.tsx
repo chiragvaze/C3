@@ -46,7 +46,7 @@ export function AccountPage() {
         <div className="flex items-center gap-4">
           <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="lg" />
           <div className="min-w-0 space-y-1">
-            <p className="truncate font-serif text-xl font-semibold text-ink">
+            <p className="truncate font-display text-xl font-semibold text-ink">
               {user.profile.fullName}
             </p>
             <div className="flex flex-wrap items-center gap-2">

@@ -1,116 +1,140 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../features/auth/useAuth';
 import { ThemeToggle } from '../features/theme/ThemeToggle';
+import { useCommandPalette } from '../features/search/useCommandPalette';
+import { modifierKeyLabel } from '../features/search/shortcut';
 import { UserMenu } from './UserMenu';
+import { MobileMenu } from './MobileMenu';
+import { Logo } from '../components/brand/Logo';
 import { Avatar } from '../components/ui/Avatar';
-import { Icon, type IconName } from '../components/ui/Icon';
-import { Button } from '../components/ui/Button';
+import { Icon } from '../components/ui/Icon';
+import { Kbd } from '../components/ui/Kbd';
 import { buttonClass } from '../components/ui/buttonStyles';
+import { useScrolled } from '../hooks/motion';
+import { DISCOVER_LINKS, FEED_LINK } from './navigation';
 
 /**
  * The application header (docs/UI-UX.md §2).
  *
- * Public discovery lives in the bar itself; everything personal is behind the
- * account menu. Below `lg` the same links move into a slide-over panel rather
- * than wrapping — a nav that wraps to three rows is what pushes a phone layout
- * sideways.
+ * A floating bar that sits flush with the page at the top and turns into a
+ * compact glass panel once the reader scrolls — the only place, with menus
+ * and the palette, where glass is used for chrome.
+ *
+ * Desktop carries discovery, search, theme, Write and the account menu.
+ * Below `lg` the bar keeps only the logo, search and a menu button; primary
+ * destinations move to the bottom tab bar and everything else to a drawer,
+ * rather than squeezing the desktop bar onto a phone.
  */
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: IconName;
-  /** Authenticated-only entries, e.g. the personalized feed. */
-  requiresAuth?: boolean;
-}
-
-const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/explore', label: 'Explore', icon: 'compass' },
-  { to: '/trending', label: 'Trending', icon: 'trending' },
-  { to: '/featured', label: 'Featured', icon: 'star' },
-  { to: '/categories', label: 'Categories', icon: 'layers' },
-  { to: '/feed', label: 'My feed', icon: 'home', requiresAuth: true },
-];
-
-function navLinkClass(isActive: boolean): string {
-  return `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-    isActive ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink'
-  }`;
-}
 
 export function AppHeader() {
   const { status, user } = useAuth();
+  const palette = useCommandPalette();
+  const scrolled = useScrolled(12);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Stable, so the drawer's focus-trap effect does not re-run on every
+  // header render (the header re-renders when the scroll state flips).
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+  }, []);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenuOpen(false);
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [menuOpen]);
-
-  const visibleItems = NAV_ITEMS.filter((item) => !item.requiresAuth || status === 'authenticated');
+  const signedIn = status === 'authenticated' && user !== null;
+  const links = signedIn ? [...DISCOVER_LINKS, FEED_LINK] : DISCOVER_LINKS;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+    <header
+      className={`sticky top-0 z-40 px-2 transition-[padding] duration-300 ease-out-quint sm:px-4 ${
+        scrolled ? 'pt-2' : 'pt-2 sm:pt-3'
+      }`}
+    >
+      <div
+        className={`mx-auto flex max-w-6xl items-center gap-2 rounded-2xl border px-2.5 transition-[height,background-color,border-color,box-shadow] duration-300 ease-out-quint sm:px-3 ${
+          scrolled ? 'glass h-13' : 'h-14 border-transparent bg-transparent shadow-none'
+        }`}
+      >
         <Link
           to="/"
-          className="flex shrink-0 items-baseline gap-2 rounded-lg px-1 py-1 transition-opacity hover:opacity-80"
+          aria-label="C3 home"
+          className="group flex shrink-0 items-center rounded-lg px-1 py-1"
         >
-          <span className="font-serif text-xl font-semibold tracking-tight text-ink">CCC</span>
-          <span className="hidden text-xs text-faint sm:inline">College publication</span>
+          <Logo
+            variant="wordmark"
+            size="md"
+            className="transition-transform duration-300 ease-spring group-hover:scale-[1.03]"
+          />
         </Link>
 
-        <nav aria-label="Main" className="ml-2 hidden items-center gap-0.5 lg:flex">
-          {visibleItems.map((item) => (
+        <nav aria-label="Main" className="ml-3 hidden items-center gap-0.5 lg:flex">
+          {links.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              className={({ isActive }) => navLinkClass(isActive)}
+              className={({ isActive }) =>
+                `relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+                  isActive
+                    ? 'bg-subtle text-ink after:absolute after:inset-x-3 after:-bottom-[7px] after:h-px after:bg-linear-to-r after:from-transparent after:via-accent after:to-transparent'
+                    : 'text-muted hover:bg-subtle/70 hover:text-ink'
+                }`
+              }
             >
               {item.label}
             </NavLink>
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5">
-          <Link
-            to="/explore"
-            aria-label="Search articles"
-            className={buttonClass({ variant: 'ghost', size: 'md', iconOnly: true })}
+        <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+          {/* Desktop: a field-shaped trigger that teaches the shortcut. */}
+          <button
+            type="button"
+            onClick={palette.open}
+            className="group hidden h-9 w-52 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface/60 px-2.5 text-sm text-faint shadow-card transition-[border-color,background-color] duration-150 hover:border-line-strong hover:bg-surface md:flex xl:w-64"
+          >
+            <Icon name="search" className="h-4 w-4" />
+            <span className="flex-1 text-left">Search C3…</span>
+            <span className="flex items-center gap-0.5">
+              <Kbd>{modifierKeyLabel()}</Kbd>
+              <Kbd>K</Kbd>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={palette.open}
+            aria-label="Search"
+            className={buttonClass({
+              variant: 'ghost',
+              size: 'md',
+              iconOnly: true,
+              className: 'md:hidden',
+            })}
           >
             <Icon name="search" className="h-4.5 w-4.5" />
-          </Link>
+          </button>
 
-          <ThemeToggle />
+          <ThemeToggle className="max-sm:hidden" />
 
           {status === 'anonymous' && (
             <>
               <Link
                 to="/login"
-                className={`hidden sm:inline-flex ${buttonClass({ variant: 'ghost', size: 'md' })}`}
+                className={`max-sm:hidden ${buttonClass({ variant: 'ghost', size: 'md' })}`}
               >
                 Sign in
               </Link>
-              <Link to="/register" className={buttonClass({ variant: 'primary', size: 'md' })}>
-                Register
+              <Link
+                to="/register"
+                className={`max-xs:hidden ${buttonClass({ variant: 'primary', size: 'md' })}`}
+              >
+                Join C3
               </Link>
             </>
           )}
 
-          {status === 'authenticated' && user && (
+          {signedIn && (
             <>
               <Link
                 to="/write"
-                className={`hidden sm:inline-flex ${buttonClass({ variant: 'primary', size: 'md' })}`}
+                className={`max-lg:hidden ${buttonClass({ variant: 'primary', size: 'md' })}`}
               >
                 <Icon name="pen" className="h-4 w-4" />
                 Write
@@ -121,118 +145,35 @@ export function AppHeader() {
             </>
           )}
 
-          <Button
-            variant="ghost"
-            size="md"
-            icon={menuOpen ? 'close' : 'menu'}
+          {/* Below `lg`: one button opens the drawer. Signed in, it shows the
+              reader's own avatar — the place a phone user expects "me". */}
+          <button
+            type="button"
             onClick={() => {
-              setMenuOpen((current) => !current);
+              setMenuOpen(true);
             }}
             aria-expanded={menuOpen}
             aria-controls="mobile-navigation"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            className="lg:hidden"
-          />
+            aria-label="Open menu"
+            className={`lg:hidden ${
+              signedIn
+                ? 'flex h-9.5 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface/60 p-0.5 pr-2 transition-colors hover:border-line-strong'
+                : buttonClass({ variant: 'ghost', size: 'md', iconOnly: true })
+            }`}
+          >
+            {signedIn ? (
+              <>
+                <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="sm" />
+                <Icon name="menu" className="h-4 w-4 text-muted" />
+              </>
+            ) : (
+              <Icon name="menu" className="h-5 w-5" />
+            )}
+          </button>
         </div>
       </div>
 
-      {menuOpen && (
-        <div
-          id="mobile-navigation"
-          className="animate-fade-in border-t border-line bg-canvas lg:hidden"
-        >
-          <nav
-            aria-label="Mobile"
-            className="mx-auto max-w-6xl space-y-1 px-4 py-3 sm:px-6"
-            onClick={() => {
-              // Any link inside the panel navigates, so the panel closes with
-              // the same click that opened the page.
-              setMenuOpen(false);
-            }}
-          >
-            {visibleItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                    isActive ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink'
-                  }`
-                }
-              >
-                <Icon name={item.icon} className="h-4 w-4" />
-                {item.label}
-              </NavLink>
-            ))}
-
-            {status === 'authenticated' && user && (
-              <>
-                <div className="my-2 h-px bg-line" />
-
-                <Link
-                  to={`/u/${encodeURIComponent(user.profile.username)}`}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-subtle"
-                >
-                  <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="sm" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-ink">
-                      {user.profile.fullName}
-                    </span>
-                    <span className="block truncate text-xs text-muted">
-                      @{user.profile.username}
-                    </span>
-                  </span>
-                </Link>
-
-                <MobileLink to="/write" icon="pen" label="Write an article" />
-                <MobileLink to="/dashboard/articles" icon="fileText" label="My articles" />
-                <MobileLink to="/saved" icon="bookmark" label="Saved" />
-                <MobileLink to="/dashboard/analytics" icon="barChart" label="Analytics" />
-                <MobileLink to="/settings/profile" icon="sliders" label="Settings" />
-
-                {(user.role === 'REVIEWER' || user.role === 'ADMIN') && (
-                  <>
-                    <div className="my-2 h-px bg-line" />
-                    <MobileLink to="/reviews" icon="check" label="Review queue" />
-                  </>
-                )}
-
-                {user.role === 'ADMIN' && (
-                  <>
-                    <MobileLink to="/admin/publishing" icon="send" label="Publishing" />
-                    <MobileLink to="/admin/analytics" icon="barChart" label="Platform analytics" />
-                    <MobileLink to="/admin/moderation" icon="shield" label="Moderation" />
-                    <MobileLink to="/admin/users" icon="users" label="User management" />
-                  </>
-                )}
-              </>
-            )}
-
-            {status === 'anonymous' && (
-              <>
-                <div className="my-2 h-px bg-line" />
-                <MobileLink to="/login" icon="user" label="Sign in" />
-              </>
-            )}
-          </nav>
-        </div>
-      )}
+      {menuOpen && <MobileMenu onClose={closeMenu} />}
     </header>
-  );
-}
-
-function MobileLink({ to, icon, label }: { to: string; icon: IconName; label: string }) {
-  return (
-    <NavLink
-      to={to}
-      className={({ isActive }) =>
-        `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-          isActive ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink'
-        }`
-      }
-    >
-      <Icon name={icon} className="h-4 w-4" />
-      {label}
-    </NavLink>
   );
 }

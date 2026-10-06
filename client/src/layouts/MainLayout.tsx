@@ -1,48 +1,97 @@
-import { Outlet } from 'react-router-dom';
+import { useEffect, useRef, type RefObject } from 'react';
+import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { AppHeader } from './AppHeader';
 import { AppFooter } from './AppFooter';
+import { MobileTabBar } from './MobileTabBar';
+import { CommandPaletteProvider } from '../features/search/CommandPaletteProvider';
 import { useApiHealth } from '../hooks/useApiHealth';
+import { prefersReducedMotion } from '../hooks/motion';
 import { Icon } from '../components/ui/Icon';
 
 /**
- * Application shell: skip link, header, content region, footer.
+ * Application shell: skip link, header, content region, footer, and the
+ * mobile tab bar.
  *
  * The content column is capped at one width for the whole product; pages that
  * need a narrower measure (an article, a sign-in form) constrain themselves
  * inside it, which is what keeps page-to-page rhythm consistent.
  */
 export function MainLayout() {
+  const mainRef = useRef<HTMLElement>(null);
+  usePageTransition(mainRef);
+
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+    <div className="flex min-h-screen flex-col text-ink">
       {/* First tab stop on every page (docs/UI-UX.md §15). */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-brand"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[80] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-brand"
       >
         Skip to content
       </a>
 
-      <AppHeader />
-      <ApiOfflineBanner />
+      <CommandPaletteProvider>
+        <AppHeader />
+        <ApiOfflineBanner />
 
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
-      >
-        <Outlet />
-      </main>
+        <main
+          ref={mainRef}
+          id="main-content"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-10 sm:px-6 sm:pt-10"
+        >
+          <Outlet />
+        </main>
 
-      <AppFooter />
+        <AppFooter />
+        <MobileTabBar />
+      </CommandPaletteProvider>
     </div>
   );
 }
 
 /**
+ * A short fade-and-lift of the content region on every page change, plus
+ * scroll-to-top on forward navigation.
+ *
+ * Done with the Web Animations API on the existing element rather than by
+ * re-keying the route tree: re-keying would remount the page, and the editor
+ * deliberately keeps one instance across its `/write` → `/write/:id` replace
+ * (see `WriteArticleRoute`). Back/forward keeps the browser's own scroll
+ * position, and replacements (which are corrections of the same page, not
+ * new pages) are left alone entirely.
+ */
+function usePageTransition(ref: RefObject<HTMLElement | null>) {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  const firstRender = useRef(true);
+
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    if (navigationType === 'REPLACE') return;
+
+    if (navigationType === 'PUSH') window.scrollTo({ top: 0, behavior: 'instant' });
+
+    const element = ref.current;
+    if (!element || prefersReducedMotion() || typeof element.animate !== 'function') return;
+
+    element.animate(
+      [
+        { opacity: 0, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }, [pathname, navigationType, ref]);
+}
+
+/**
  * Shown only when the API cannot be reached.
  *
- * The Phase 0 home page carried a health panel; the check is more useful as a
- * quiet banner that appears exactly when something is wrong, on every page
- * rather than one.
+ * The check is a quiet banner that appears exactly when something is wrong,
+ * on every page rather than one.
  */
 function ApiOfflineBanner() {
   const { state, refresh } = useApiHealth();
@@ -50,16 +99,23 @@ function ApiOfflineBanner() {
   if (state.status !== 'error') return null;
 
   return (
-    <div role="alert" className="border-b border-danger/30 bg-danger-soft/70">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:px-6">
-        <Icon name="alert" className="h-4 w-4 shrink-0 text-danger" />
-        <span className="font-medium text-ink">CCC is having trouble reaching its server.</span>
+    <div className="px-2 pt-2 sm:px-4">
+      <div
+        role="alert"
+        className="animate-pop mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm"
+      >
+        <span className="relative flex h-2 w-2 shrink-0">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-danger" />
+        </span>
+        <span className="font-medium text-ink">C3 is having trouble reaching its server.</span>
         <span className="text-muted">{state.message}</span>
         <button
           type="button"
           onClick={refresh}
-          className="ml-auto shrink-0 font-medium text-accent underline-offset-2 hover:underline"
+          className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 font-medium text-accent hover:text-accent-hover"
         >
+          <Icon name="refresh" className="h-3.5 w-3.5" />
           Retry
         </button>
       </div>

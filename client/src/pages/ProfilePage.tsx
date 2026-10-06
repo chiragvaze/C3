@@ -12,6 +12,8 @@ import { ErrorState } from '../components/ui/ErrorState';
 import { Icon } from '../components/ui/Icon';
 import { ArticleFeedSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { Tabs } from '../components/ui/Tabs';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
+import { ArticleCover } from '../features/articles/ArticleCover';
 import { ArticleCard } from '../features/articles/ArticleCard';
 import { useAuth } from '../features/auth/useAuth';
 import { safeExternalUrl } from '../utils/safeUrl';
@@ -69,16 +71,17 @@ export function ProfilePage() {
 
   if (state.status === 'loading') {
     return (
-      <div className="mx-auto max-w-3xl space-y-8" aria-busy="true">
+      <div className="mx-auto max-w-4xl space-y-10" aria-busy="true">
         <span className="sr-only" role="status">
           Loading profile…
         </span>
-        <div className="flex gap-4">
-          <Skeleton className="h-16 w-16 rounded-full" />
-          <div className="flex-1 space-y-2.5">
-            <Skeleton className="h-6 w-48" />
-            <Skeleton className="h-3.5 w-32" />
-            <Skeleton className="h-3.5 w-64" />
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <Skeleton className="h-32 w-full rounded-none sm:h-40" />
+          <div className="space-y-3 px-5 pb-6 sm:px-8">
+            <Skeleton className="-mt-12 h-24 w-24 rounded-full ring-4 ring-surface sm:h-28 sm:w-28" />
+            <Skeleton className="h-7 w-56" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-80 max-w-full" />
           </div>
         </div>
         <ArticleFeedSkeleton rows={2} />
@@ -88,11 +91,11 @@ export function ProfilePage() {
 
   if (state.status === 'missing') {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-4xl">
         <EmptyState
           icon="user"
           title="Profile not found"
-          description="No CCC member uses that username. It may have been changed — old profile links redirect automatically, so this one was probably never in use."
+          description="No C3 member uses that username. It may have been changed — old profile links redirect automatically, so this one was probably never in use."
           action={
             <Link to="/explore" className={buttonClass({ variant: 'primary', size: 'sm' })}>
               Search for people
@@ -105,7 +108,7 @@ export function ProfilePage() {
 
   if (state.status === 'error') {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-4xl">
         <ErrorState
           title="Could not load this profile"
           message={state.message}
@@ -137,85 +140,114 @@ export function ProfilePage() {
     .filter((entry): entry is readonly [string, string] => entry[1] !== undefined);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <header className="space-y-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex gap-4">
-            <Avatar name={profile.fullName} src={profile.profilePhoto} size="lg" />
+    <div className="mx-auto max-w-4xl space-y-10">
+      <header className="animate-rise overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+        {/* A cover band personalised from the username: the same person
+            always gets the same hues, nobody else's choice is involved. */}
+        <ArticleCover seed={profile.username} className="h-28 sm:h-40" />
 
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                  {profile.fullName}
-                </h1>
-                {isFormerMember && <Badge tone="neutral">Former member</Badge>}
-              </div>
+        <div className="relative px-5 pb-6 sm:px-8 sm:pb-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <Avatar
+              name={profile.fullName}
+              src={profile.profilePhoto}
+              size="xl"
+              className="-mt-12 shadow-raised ring-4 ring-surface sm:-mt-14"
+            />
 
-              <p className="text-sm text-muted">@{profile.username}</p>
-
-              <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                <li className="flex items-center gap-1.5">
-                  <Icon name="user" className="h-3.5 w-3.5" />
-                  {role === 'TEACHER' ? 'Teacher' : 'Student'}
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <Icon name="layers" className="h-3.5 w-3.5" />
-                  {profile.department}
-                </li>
-                {profile.year !== null && (
-                  <li className="flex items-center gap-1.5">
-                    <Icon name="calendar" className="h-3.5 w-3.5" />
-                    Year {profile.year}
-                  </li>
-                )}
-              </ul>
-            </div>
+            {isOwnProfile && (
+              <Link
+                to="/settings/profile"
+                className={buttonClass({ variant: 'secondary', size: 'sm' })}
+              >
+                <Icon name="edit" className="h-3.5 w-3.5" />
+                Edit profile
+              </Link>
+            )}
           </div>
 
-          {isOwnProfile && (
-            <Link
-              to="/settings/profile"
-              className={buttonClass({ variant: 'secondary', size: 'sm' })}
-            >
-              <Icon name="edit" className="h-3.5 w-3.5" />
-              Edit profile
-            </Link>
+          <div className="mt-4 space-y-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-[-0.03em] text-ink sm:text-3xl">
+                  {profile.fullName}
+                </h1>
+                <Badge tone={role === 'TEACHER' ? 'accent' : 'neutral'}>
+                  {role === 'TEACHER' ? 'Teacher' : 'Student'}
+                </Badge>
+                {isFormerMember && <Badge tone="neutral">Former member</Badge>}
+              </div>
+              <p className="font-mono text-sm text-muted">@{profile.username}</p>
+            </div>
+
+            {profile.bio && (
+              <p className="max-w-2xl text-[0.9375rem] leading-relaxed whitespace-pre-line text-ink/85">
+                {profile.bio}
+              </p>
+            )}
+
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted">
+              <li className="flex items-center gap-1.5">
+                <Icon name="layers" className="h-4 w-4 text-faint" />
+                {profile.department}
+              </li>
+              {profile.year !== null && (
+                <li className="flex items-center gap-1.5">
+                  <Icon name="calendar" className="h-4 w-4 text-faint" />
+                  Year {profile.year}
+                </li>
+              )}
+            </ul>
+
+            {socialEntries.length > 0 && (
+              <ul className="flex flex-wrap gap-2">
+                {socialEntries.map(([label, url]) => (
+                  <li key={label}>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="group inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle/60 px-2.5 py-1 text-xs font-medium text-muted transition-[border-color,color] duration-150 hover:border-accent/40 hover:text-ink"
+                    >
+                      {label}
+                      <Icon
+                        name="arrowUpRight"
+                        className="h-3 w-3 transition-transform group-hover:translate-x-px group-hover:-translate-y-px"
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <dl className="mt-6 grid max-w-sm grid-cols-2 divide-x divide-line rounded-xl border border-line bg-subtle/40">
+            <div className="flex flex-col-reverse gap-0.5 px-4 py-3">
+              <dt className="text-xs text-faint">Published</dt>
+              <dd className="text-xl font-semibold tracking-tight text-ink tabular-nums">
+                <AnimatedNumber value={articleTotal} />
+              </dd>
+            </div>
+            <div className="flex flex-col-reverse gap-0.5 px-4 py-3">
+              <dt className="text-xs text-faint">Reposts</dt>
+              <dd className="text-xl font-semibold tracking-tight text-ink tabular-nums">
+                <AnimatedNumber value={repostTotal} />
+              </dd>
+            </div>
+          </dl>
+
+          {isFormerMember && (
+            <div className="mt-5">
+              <Alert tone="info">
+                This account has been archived. Published articles remain available under their
+                original author.
+              </Alert>
+            </div>
           )}
         </div>
-
-        {profile.bio && (
-          <p className="max-w-2xl text-sm leading-relaxed whitespace-pre-line text-muted">
-            {profile.bio}
-          </p>
-        )}
-
-        {socialEntries.length > 0 && (
-          <ul className="flex flex-wrap gap-2">
-            {socialEntries.map(([label, url]) => (
-              <li key={label}>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-ink"
-                >
-                  <Icon name="externalLink" className="h-3 w-3" />
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {isFormerMember && (
-          <Alert tone="info">
-            This account has been archived. Published articles remain available under their original
-            author.
-          </Alert>
-        )}
       </header>
 
-      <div className="space-y-5 border-t border-line pt-6">
+      <div className="space-y-5">
         {/* Reposts reference the original articles and keep their authors'
             attribution (docs/PRD.md §23.2), so they get their own tab rather
             than being mixed into this author's own work. */}
@@ -230,7 +262,7 @@ export function ProfilePage() {
             ]}
           />
         ) : (
-          <h2 className="font-serif text-lg font-semibold text-ink">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">
             Published articles
             {articleTotal > 0 && (
               <span className="ml-2 text-sm font-normal text-muted tabular-nums">
@@ -272,7 +304,7 @@ export function ProfilePage() {
                   : {})}
               />
             ) : (
-              <div>
+              <div className="divide-y divide-line">
                 {articles.map((article) => (
                   <ArticleCard key={article.id} article={article} />
                 ))}
@@ -282,7 +314,7 @@ export function ProfilePage() {
         )}
 
         {tab === 'reposts' && (
-          <section aria-label="Reposted articles">
+          <section aria-label="Reposted articles" className="divide-y divide-line">
             {reposts.map((article) => (
               <ArticleCard key={`repost-${article.id}`} article={article} />
             ))}

@@ -24,6 +24,7 @@ export function TrendingPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="Last 14 days"
         title="Trending"
         description="The most read and discussed articles published in the last 14 days."
       />

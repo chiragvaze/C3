@@ -17,6 +17,8 @@ interface BookmarkButtonProps {
   bookmarked: boolean | null;
   onRequireSignIn: () => void;
   onError: (message: string) => void;
+  /** Presentation only — see `EngagementToggle`. */
+  variant?: 'pill' | 'rail';
   onChange?: (active: boolean) => void;
 }
 
@@ -26,6 +28,7 @@ export function BookmarkButton({
   onRequireSignIn,
   onError,
   onChange,
+  variant = 'pill',
 }: BookmarkButtonProps) {
   const [active, setActive] = useState(bookmarked ?? false);
   const [pending, setPending] = useState(false);
@@ -61,6 +64,7 @@ export function BookmarkButton({
       fillWhenActive
       label={active ? 'Saved' : 'Save'}
       ariaLabel={active ? 'Remove from saved articles' : 'Save this article'}
+      variant={variant}
       onClick={() => void handleClick()}
     />
   );

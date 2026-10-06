@@ -19,6 +19,7 @@ export function FeaturedPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="Editor's picks"
         title="Featured"
         description="Articles nominated by reviewers and approved by the editorial team."
       />

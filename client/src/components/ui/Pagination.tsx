@@ -1,4 +1,5 @@
 import { Button } from './Button';
+import { Icon } from './Icon';
 
 /**
  * Prev/next paging, shared by every paginated list.
@@ -49,6 +50,7 @@ export function Pagination({ page, totalPages, onChange, label = 'Pagination' }:
         }}
       >
         Next
+        <Icon name="chevronRight" className="h-3.5 w-3.5" />
       </Button>
     </nav>
   );

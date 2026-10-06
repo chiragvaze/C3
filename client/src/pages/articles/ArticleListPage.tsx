@@ -59,6 +59,7 @@ export function ArticleListPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="The archive"
         title="Articles"
         description="Published writing from across the college, newest first."
       />

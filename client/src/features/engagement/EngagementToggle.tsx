@@ -20,8 +20,19 @@ interface EngagementToggleProps {
   count?: number;
   /** Solid glyph when pressed — right for a heart or a bookmark, wrong for arrows. */
   fillWhenActive?: boolean;
+  /**
+   * `pill`: icon, label and count in a row.
+   * `rail`: icon and count only — a row in the phone action bar, a stacked
+   * column in the desktop side rail. The accessible name is unchanged.
+   */
+  variant?: 'pill' | 'rail';
   onClick: () => void;
 }
+
+const VARIANT_CLASSES = {
+  pill: 'h-9 gap-1.5 rounded-full border px-3.5 text-sm',
+  rail: 'h-10 min-w-10 justify-center gap-1.5 rounded-full border px-3 text-xs lg:h-auto lg:w-11 lg:flex-col lg:gap-1 lg:rounded-xl lg:px-0 lg:py-2.5',
+} as const;
 
 export function EngagementToggle({
   active,
@@ -32,6 +43,7 @@ export function EngagementToggle({
   ariaLabel,
   count,
   fillWhenActive = false,
+  variant = 'pill',
   onClick,
 }: EngagementToggleProps) {
   return (
@@ -41,7 +53,7 @@ export function EngagementToggle({
       aria-label={ariaLabel}
       disabled={pending}
       onClick={onClick}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+      className={`group/toggle inline-flex cursor-pointer items-center font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out-quint not-disabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant]} ${
         active
           ? 'border-accent/40 bg-accent-soft text-accent'
           : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
@@ -52,11 +64,11 @@ export function EngagementToggle({
       ) : (
         <Icon
           name={icon}
-          className="h-4 w-4"
+          className={`h-4 w-4 transition-transform duration-300 ease-spring ${active ? 'scale-110' : 'group-hover/toggle:scale-110'}`}
           {...(active && fillWhenActive ? { fill: 'currentColor' } : {})}
         />
       )}
-      <span>{label}</span>
+      {variant === 'pill' && <span>{label}</span>}
       {count !== undefined && <span className="tabular-nums">{count}</span>}
     </button>
   );

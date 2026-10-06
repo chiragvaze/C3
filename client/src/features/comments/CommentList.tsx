@@ -120,7 +120,7 @@ export function CommentList({ articleId, onCountChange }: CommentListProps) {
     <section className="space-y-5" aria-labelledby="discussion-heading">
       <h2
         id="discussion-heading"
-        className="flex items-baseline gap-2 font-serif text-xl font-semibold tracking-tight text-ink"
+        className="flex items-baseline gap-2 font-display text-xl font-semibold tracking-tight text-ink"
       >
         Discussion
         {state.status === 'ready' && (

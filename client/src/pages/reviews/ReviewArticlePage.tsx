@@ -204,7 +204,7 @@ export function ReviewArticlePage() {
       </div>
 
       <header className="space-y-2 border-b border-line pb-5">
-        <h1 className="font-serif text-2xl leading-tight font-semibold tracking-tight text-balance text-ink sm:text-3xl">
+        <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight text-balance text-ink sm:text-3xl">
           {article.title}
         </h1>
         <p className="text-sm text-muted">

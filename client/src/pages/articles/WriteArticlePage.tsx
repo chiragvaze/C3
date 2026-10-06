@@ -29,7 +29,7 @@ import { useFormErrors } from '../../features/auth/useFormErrors';
 import { ApiRequestError } from '../../services/apiClient';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { buttonClass } from '../../components/ui/buttonStyles';
+import { buttonClass, controlClass } from '../../components/ui/buttonStyles';
 import { Card } from '../../components/ui/Card';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Icon } from '../../components/ui/Icon';
@@ -360,16 +360,21 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
 
   if (load.status === 'loading') {
     return (
-      <div className="mx-auto max-w-3xl space-y-6" aria-busy="true">
+      <div className="mx-auto max-w-6xl space-y-6" aria-busy="true">
         <span className="sr-only" role="status">
           Opening the editor…
         </span>
-        <Skeleton className="h-9 w-2/3" />
-        <Skeleton className="h-10 w-full" />
-        <Card padding="lg" className="space-y-4">
-          <SkeletonText lines={4} />
-          <SkeletonText lines={3} />
-        </Card>
+        <Skeleton className="h-14 w-full rounded-xl" />
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="space-y-5">
+            <Skeleton className="h-11 w-2/3" />
+            <Card padding="lg" className="space-y-4">
+              <SkeletonText lines={4} />
+              <SkeletonText lines={3} />
+            </Card>
+          </div>
+          <Skeleton className="hidden h-72 rounded-xl xl:block" />
+        </div>
       </div>
     );
   }
@@ -392,12 +397,20 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
 
   const editable = isEditable(status, hasOpenRevision);
   const isDraft = status === 'DRAFT';
+  const saveTone =
+    saveState.status === 'error'
+      ? 'bg-danger'
+      : saveState.status === 'saving'
+        ? 'animate-pulse bg-warning'
+        : saveState.status === 'saved'
+          ? 'bg-positive'
+          : 'bg-line-strong';
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* The action bar follows the author down a long draft, so Save and
           Submit are never a scroll away (docs/UI-UX.md §7). */}
-      <div className="sticky top-16 z-30 -mx-4 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+      <div className="glass sticky top-[4.5rem] z-30 -mx-2 rounded-xl border px-3 py-2.5 sm:mx-0">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 items-center gap-2">
             <Link
@@ -407,17 +420,26 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
             >
               <Icon name="chevronLeft" className="h-4 w-4" />
             </Link>
-            <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>
-            {versionNumber > 0 && <Badge tone="neutral">Version {versionNumber}</Badge>}
-            <span
-              role="status"
-              aria-live="polite"
-              className={`hidden text-xs sm:inline ${
-                saveState.status === 'error' ? 'text-danger' : 'text-faint'
-              }`}
-            >
-              {editable ? saveLabel : ''}
-            </span>
+            <Badge tone={statusTone(status)} dot>
+              {statusLabel(status)}
+            </Badge>
+            {versionNumber > 0 && (
+              <Badge tone="neutral" className="font-mono">
+                v{versionNumber}
+              </Badge>
+            )}
+            {editable && (
+              <span
+                role="status"
+                aria-live="polite"
+                className={`hidden items-center gap-1.5 text-xs sm:flex ${
+                  saveState.status === 'error' ? 'text-danger' : 'text-faint'
+                }`}
+              >
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${saveTone}`} />
+                {saveLabel || 'All changes save automatically'}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -514,38 +536,48 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
         <p
           role="status"
           aria-live="polite"
-          className={`mt-1 text-xs sm:hidden ${
+          className={`mt-1.5 flex items-center gap-1.5 text-xs sm:hidden ${
             saveState.status === 'error' ? 'text-danger' : 'text-faint'
           }`}
         >
-          {editable ? saveLabel : ''}
+          {editable && (
+            <>
+              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${saveTone}`} />
+              {saveLabel || 'All changes save automatically'}
+            </>
+          )}
         </p>
       </div>
 
-      {errors.message && <Alert tone="error">{errors.message}</Alert>}
-      {errors.fields['title'] && <Alert tone="error">{errors.fields['title']}</Alert>}
-      {errors.fields['content'] && <Alert tone="error">{errors.fields['content']}</Alert>}
-      {workflowMessage && <Alert tone="success">{workflowMessage}</Alert>}
-      {!editable && <Alert tone="info">{readOnlyReason(status)}</Alert>}
-      {editable && status === 'CHANGES_REQUESTED' && (
-        <Alert tone="info">
-          You are editing version {versionNumber}. Resubmit when you are ready — the versions a
-          reviewer has already read stay exactly as they were.
-        </Alert>
-      )}
+      <div className="space-y-4">
+        {errors.message && <Alert tone="error">{errors.message}</Alert>}
+        {errors.fields['title'] && <Alert tone="error">{errors.fields['title']}</Alert>}
+        {errors.fields['content'] && <Alert tone="error">{errors.fields['content']}</Alert>}
+        {workflowMessage && <Alert tone="success">{workflowMessage}</Alert>}
+        {!editable && <Alert tone="info">{readOnlyReason(status)}</Alert>}
+        {editable && status === 'CHANGES_REQUESTED' && (
+          <Alert tone="info">
+            You are editing version {versionNumber}. Resubmit when you are ready — the versions a
+            reviewer has already read stay exactly as they were.
+          </Alert>
+        )}
 
-      {/* Reviewer feedback, once there is any. Renders nothing otherwise. */}
-      {articleIdRef.current !== null && !isDraft && (
-        <ReviewFeedback articleId={articleIdRef.current} />
-      )}
+        {/* Reviewer feedback, once there is any. Renders nothing otherwise. */}
+        {articleIdRef.current !== null && !isDraft && (
+          <ReviewFeedback articleId={articleIdRef.current} />
+        )}
 
-      {articleIdRef.current !== null && comparing && (
-        <VersionComparison articleId={articleIdRef.current} />
-      )}
+        {articleIdRef.current !== null && comparing && (
+          <VersionComparison articleId={articleIdRef.current} />
+        )}
+      </div>
 
       {previewing || !editable ? (
-        <article className="prose-editor max-w-2xl">
-          <h1 className="mt-0 font-serif text-3xl leading-tight font-semibold tracking-tight text-balance text-ink">
+        <article className="mx-auto max-w-[42rem] py-4">
+          <p className="mb-4 font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
+            {previewing ? 'Preview' : 'Read-only'}
+          </p>
+          <h1 className="mb-8 text-[2rem] leading-[1.1] font-bold tracking-[-0.04em] text-balance text-ink sm:text-[2.75rem]">
             {title.trim() === '' ? 'Untitled draft' : title}
           </h1>
           {/* Once the article leaves DRAFT the body is frozen, so it is shown
@@ -553,119 +585,157 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
           <ArticleContent content={initialContent} />
         </article>
       ) : (
-        <div className="space-y-6">
-          <div className="space-y-1.5">
-            <label htmlFor="title" className="sr-only">
-              Title
-            </label>
-            <input
-              id="title"
-              value={title}
-              placeholder="Article title"
-              aria-invalid={errors.fields['title'] ? true : undefined}
-              aria-describedby={errors.fields['title'] ? 'title-error' : undefined}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                schedule();
-              }}
-              className={`w-full border-0 bg-transparent px-0 font-serif text-3xl leading-tight font-semibold tracking-tight text-ink placeholder:text-faint focus:outline-none ${
-                errors.fields['title'] ? 'underline decoration-danger decoration-2' : ''
-              }`}
-            />
-            {errors.fields['title'] && (
-              <p id="title-error" className="text-xs font-medium text-danger">
-                {errors.fields['title']}
-              </p>
-            )}
-          </div>
-
-          <ArticleEditor initialContent={initialContent} onChange={handleContentChange} />
-
-          <Card padding="md" className="grid gap-6 md:grid-cols-2">
-            <SelectField
-              id="category"
-              label="Category"
-              value={categoryId}
-              error={errors.fields['categoryId']}
-              hint="Categories drive Explore, the category pages and readers' feeds."
-              onChange={(event) => {
-                setCategoryId(event.target.value);
-                schedule();
-              }}
-            >
-              <option value="">No category</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </SelectField>
-
-            <div className="space-y-1.5">
-              <label htmlFor="new-tag" className="block text-sm font-medium text-ink">
-                Tags
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="min-w-0 space-y-5">
+            {/* The visible title is an input, so the page needs its own heading. */}
+            <h1 className="sr-only">Article editor</h1>
+            <div className="space-y-1.5 px-1">
+              <label htmlFor="title" className="sr-only">
+                Title
               </label>
-
-              <div className="flex gap-2">
-                <input
-                  id="new-tag"
-                  value={newTag}
-                  placeholder="Add a tag"
-                  aria-invalid={errors.fields['name'] ? true : undefined}
-                  aria-describedby={errors.fields['name'] ? 'new-tag-error' : undefined}
-                  onChange={(event) => {
-                    setNewTag(event.target.value);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void handleAddTag();
-                    }
-                  }}
-                  className="h-10 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink transition-colors placeholder:text-faint hover:border-line-strong"
-                />
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon="plus"
-                  onClick={() => void handleAddTag()}
-                >
-                  Add
-                </Button>
-              </div>
-              {/* The tag endpoint reports its rule under `name`; without this
-                  the only feedback was the generic banner at the top. */}
-              {errors.fields['name'] && (
-                <p id="new-tag-error" className="text-xs font-medium text-danger">
-                  {errors.fields['name']}
+              <input
+                id="title"
+                value={title}
+                placeholder="Article title"
+                aria-invalid={errors.fields['title'] ? true : undefined}
+                aria-describedby={errors.fields['title'] ? 'title-error' : undefined}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  schedule();
+                }}
+                className={`w-full border-0 bg-transparent px-0 text-[1.875rem] leading-tight font-bold tracking-[-0.035em] text-ink placeholder:text-faint/70 focus:outline-none focus-visible:outline-none sm:text-[2.5rem] ${
+                  errors.fields['title'] ? 'underline decoration-danger decoration-2' : ''
+                }`}
+              />
+              {errors.fields['title'] && (
+                <p id="title-error" className="text-xs font-medium text-danger">
+                  {errors.fields['title']}
                 </p>
               )}
-
-              <ul className="flex flex-wrap gap-2 pt-1">
-                {tags.map((tag) => (
-                  <li key={tag.id}>
-                    <button
-                      type="button"
-                      aria-pressed={tagIds.includes(tag.id)}
-                      onClick={() => {
-                        toggleTag(tag.id);
-                      }}
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                        tagIds.includes(tag.id)
-                          ? 'bg-brand text-on-brand ring-brand'
-                          : 'bg-surface text-ink ring-line hover:bg-subtle'
-                      }`}
-                    >
-                      {tag.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {errors.fields['tagIds'] && (
-                <p className="text-xs font-medium text-danger">{errors.fields['tagIds']}</p>
-              )}
             </div>
-          </Card>
+
+            <ArticleEditor initialContent={initialContent} onChange={handleContentChange} />
+          </div>
+
+          <aside className="space-y-4 xl:sticky xl:top-[9.5rem] xl:self-start">
+            <Card padding="md" className="space-y-6">
+              <div className="space-y-1">
+                <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+                  Details
+                </p>
+                <p className="text-xs text-muted">
+                  How readers will find this article once it is published.
+                </p>
+              </div>
+
+              <SelectField
+                id="category"
+                label="Category"
+                value={categoryId}
+                error={errors.fields['categoryId']}
+                hint="Categories drive Explore, the category pages and readers' feeds."
+                onChange={(event) => {
+                  setCategoryId(event.target.value);
+                  schedule();
+                }}
+              >
+                <option value="">No category</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </SelectField>
+
+              <div className="space-y-1.5">
+                <label htmlFor="new-tag" className="block text-sm font-medium text-ink">
+                  Tags
+                </label>
+
+                <div className="flex gap-2">
+                  <input
+                    id="new-tag"
+                    value={newTag}
+                    placeholder="Add a tag"
+                    aria-invalid={errors.fields['name'] ? true : undefined}
+                    aria-describedby={errors.fields['name'] ? 'new-tag-error' : undefined}
+                    onChange={(event) => {
+                      setNewTag(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        void handleAddTag();
+                      }
+                    }}
+                    className={controlClass(Boolean(errors.fields['name']), 'h-9 min-w-0 flex-1')}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    icon="plus"
+                    onClick={() => void handleAddTag()}
+                  >
+                    Add
+                  </Button>
+                </div>
+                {/* The tag endpoint reports its rule under `name`; without this
+                    the only feedback was the generic banner at the top. */}
+                {errors.fields['name'] && (
+                  <p id="new-tag-error" className="text-xs font-medium text-danger">
+                    {errors.fields['name']}
+                  </p>
+                )}
+
+                <ul className="flex flex-wrap gap-1.5 pt-1.5">
+                  {tags.map((tag) => {
+                    const selected = tagIds.includes(tag.id);
+                    return (
+                      <li key={tag.id}>
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            toggleTag(tag.id);
+                          }}
+                          className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-xs transition-[background-color,color,box-shadow] duration-150 ring-1 ring-inset ${
+                            selected
+                              ? 'bg-accent-soft text-accent ring-accent/40'
+                              : 'bg-surface text-muted ring-line hover:bg-subtle hover:text-ink'
+                          }`}
+                        >
+                          {tag.name}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {errors.fields['tagIds'] && (
+                  <p className="text-xs font-medium text-danger">{errors.fields['tagIds']}</p>
+                )}
+              </div>
+            </Card>
+
+            <Card variant="outline" padding="md" className="space-y-3 bg-surface/40">
+              <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+                Writing tips
+              </p>
+              <ul className="space-y-2.5 text-xs leading-relaxed text-muted">
+                <li className="flex gap-2">
+                  <Icon name="image" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  The first image in the article becomes its cover in lists.
+                </li>
+                <li className="flex gap-2">
+                  <Icon name="list" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  Headings build the reader's table of contents.
+                </li>
+                <li className="flex gap-2">
+                  <Icon name="check" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  Submit when it is ready — a committee reviewer reads every article.
+                </li>
+              </ul>
+            </Card>
+          </aside>
         </div>
       )}
     </div>

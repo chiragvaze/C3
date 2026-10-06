@@ -24,8 +24,8 @@ interface TabsProps<T extends string> {
 
 export function Tabs<T extends string>({ items, value, onChange, label }: TabsProps<T>) {
   return (
-    <nav aria-label={label} className="-mx-1 overflow-x-auto px-1 pb-1">
-      <div className="flex w-max min-w-full gap-1.5">
+    <nav aria-label={label} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <div className="inline-flex w-max gap-1 rounded-xl border border-line bg-surface/70 p-1 shadow-card">
         {items.map((item) => {
           const active = item.value === value;
 
@@ -37,15 +37,19 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
               onClick={() => {
                 onChange(item.value);
               }}
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 ease-out-quint ${
                 active
-                  ? 'bg-brand text-on-brand'
-                  : 'bg-surface text-muted ring-1 ring-line ring-inset hover:bg-subtle hover:text-ink'
+                  ? 'bg-brand text-on-brand shadow-[inset_0_1px_0_0_rgb(255_255_255/0.16)]'
+                  : 'text-muted hover:bg-subtle hover:text-ink'
               }`}
             >
               {item.label}
               {item.count !== undefined && (
-                <span className={`tabular-nums ${active ? 'text-on-brand/70' : 'text-faint'}`}>
+                <span
+                  className={`rounded-md px-1.5 py-px text-[0.6875rem] tabular-nums ${
+                    active ? 'bg-white/15 text-on-brand' : 'bg-subtle text-faint'
+                  }`}
+                >
                   {item.count}
                 </span>
               )}

@@ -24,7 +24,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
     content: initialContent ?? undefined,
     editorProps: {
       attributes: {
-        class: 'prose-editor min-h-[26rem] px-4 py-5 focus:outline-none sm:px-6',
+        class: 'prose-editor min-h-[28rem] px-5 py-6 focus:outline-none sm:px-8 sm:py-8',
         'aria-label': 'Article body',
       },
     },
@@ -36,7 +36,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
   if (!editor) {
     return (
       <div
-        className="min-h-[26rem] animate-shimmer rounded-xl border border-line bg-subtle"
+        className="skeleton min-h-[28rem] rounded-2xl border border-line"
         role="status"
         aria-label="Loading editor"
       />
@@ -44,7 +44,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-accent/40 focus-within:shadow-raised">
       <EditorToolbar editor={editor} />
       <EditorContent editor={editor} />
 
@@ -53,7 +53,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
           role="listbox"
           aria-label="Insert block"
           style={{ top: slashMenu.top, left: slashMenu.left }}
-          className="absolute z-50 w-64 overflow-hidden rounded-xl border border-line bg-elevated p-1 shadow-pop"
+          className="glass animate-pop absolute z-50 w-64 overflow-hidden rounded-xl border p-1"
         >
           {slashMenu.items.map((item, index) => (
             <li key={item.title}>

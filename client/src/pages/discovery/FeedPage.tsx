@@ -24,6 +24,7 @@ export function FeedPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="For you"
         title="My feed"
         description="Newest articles from the categories you follow."
         actions={

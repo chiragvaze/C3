@@ -77,7 +77,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create your CCC account"
+      title="Create your C3 account"
       description="An official college email address is required."
       width="wide"
       footer={
@@ -109,7 +109,7 @@ export function RegisterPage() {
                   name="role"
                   value={option}
                   checked={role === option}
-                  className="h-4 w-4 accent-[var(--ccc-accent)]"
+                  className="h-4 w-4 accent-[var(--c3-accent)]"
                   onChange={() => {
                     setRole(option);
                   }}

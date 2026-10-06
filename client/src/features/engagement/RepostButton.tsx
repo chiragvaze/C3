@@ -18,6 +18,8 @@ interface RepostButtonProps {
   reposted: boolean | null;
   onRequireSignIn: () => void;
   onError: (message: string) => void;
+  /** Presentation only — see `EngagementToggle`. */
+  variant?: 'pill' | 'rail';
 }
 
 export function RepostButton({
@@ -26,6 +28,7 @@ export function RepostButton({
   reposted,
   onRequireSignIn,
   onError,
+  variant = 'pill',
 }: RepostButtonProps) {
   const [count, setCount] = useState(repostCount);
   const [active, setActive] = useState(reposted ?? false);
@@ -63,6 +66,7 @@ export function RepostButton({
       label={active ? 'Reposted' : 'Repost'}
       ariaLabel={active ? 'Remove your repost' : 'Repost this article'}
       count={count}
+      variant={variant}
       onClick={() => void handleClick()}
     />
   );

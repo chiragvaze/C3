@@ -21,6 +21,8 @@ interface LikeButtonProps {
   liked: boolean | null;
   onRequireSignIn: () => void;
   onError: (message: string) => void;
+  /** Presentation only — see `EngagementToggle`. */
+  variant?: 'pill' | 'rail';
 }
 
 export function LikeButton({
@@ -29,6 +31,7 @@ export function LikeButton({
   liked,
   onRequireSignIn,
   onError,
+  variant = 'pill',
 }: LikeButtonProps) {
   const [count, setCount] = useState(likeCount);
   const [active, setActive] = useState(liked ?? false);
@@ -68,6 +71,7 @@ export function LikeButton({
       label={active ? 'Liked' : 'Like'}
       ariaLabel={active ? 'Unlike this article' : 'Like this article'}
       count={count}
+      variant={variant}
       onClick={() => void handleClick()}
     />
   );

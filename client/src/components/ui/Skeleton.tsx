@@ -8,7 +8,7 @@
  */
 
 export function Skeleton({ className = 'h-4 w-full' }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-shimmer rounded-lg bg-subtle ${className}`} />;
+  return <div aria-hidden="true" className={`skeleton rounded-lg ${className}`} />;
 }
 
 /** A paragraph-shaped run of lines, the last one short like real text. */
@@ -34,7 +34,7 @@ export function SkeletonText({
 /** Matches `ArticleCard`'s layout. */
 export function ArticleCardSkeleton() {
   return (
-    <div className="flex gap-4 border-b border-line py-5 last:border-b-0">
+    <div className="flex gap-4 rounded-xl px-1 py-5 sm:gap-6">
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex items-center gap-2">
           <Skeleton className="h-6 w-6 rounded-full" />
@@ -49,14 +49,14 @@ export function ArticleCardSkeleton() {
           <Skeleton className="h-3 w-10" />
         </div>
       </div>
-      <Skeleton className="hidden h-24 w-32 rounded-lg sm:block" />
+      <Skeleton className="aspect-[4/3] w-24 shrink-0 rounded-lg sm:aspect-[16/10] sm:w-44" />
     </div>
   );
 }
 
 export function ArticleFeedSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div>
+    <div className="divide-y divide-line">
       {Array.from({ length: rows }, (_, index) => (
         <ArticleCardSkeleton key={index} />
       ))}
@@ -106,11 +106,32 @@ export function StatGridSkeleton({ cards = 4 }: { cards?: number }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {Array.from({ length: cards }, (_, index) => (
-        <div key={index} className="space-y-3 rounded-xl border border-line bg-surface p-5">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-7 w-16" />
+        <div key={index} className="space-y-4 rounded-xl border border-line bg-surface p-5">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-8 w-8 rounded-lg" />
+          </div>
+          <Skeleton className="h-8 w-20" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Matches `ArticleTile` — the grid card with a cover on top. */
+export function ArticleTileSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <Skeleton className="aspect-[16/9] w-full rounded-none" />
+      <div className="space-y-3 p-5">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-5 w-11/12" />
+        <Skeleton className="h-5 w-3/5" />
+        <div className="flex items-center gap-2 pt-2">
+          <Skeleton className="h-6 w-6 rounded-full" />
+          <Skeleton className="h-3 w-28" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -32,5 +32,11 @@ export default tseslint.config(
       'no-console': 'warn',
     },
   },
+  {
+    // Plain browser scripts served as-is from public/ (e.g. the pre-paint
+    // theme bootstrap), outside the module graph.
+    files: ['public/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+  },
   prettier,
 );

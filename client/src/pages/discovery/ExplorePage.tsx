@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as articleApi from '../../features/articles/article.api';
 import * as discoveryApi from '../../features/discovery/discovery.api';
 import { ArticleFeed, type FeedState } from '../../features/articles/ArticleFeed';
@@ -18,6 +19,9 @@ import { Button } from '../../components/ui/Button';
  * Explore (docs/UI-UX.md §2, docs/API.md §15).
  *
  * Search, category/tag filters (AND) and sorting over published articles.
+ * The initial query, category and tag are read from the URL, so tag links
+ * (`/explore?tag=rust`) and the command palette's "search all" land on a
+ * filtered page.
  * `q` under 2 characters is never sent — `SearchBar` withholds it — so the
  * server's `SEARCH_QUERY_INVALID` is never hit by ordinary typing.
  */
@@ -26,9 +30,10 @@ const PAGE_SIZE = 10;
 const MIN_QUERY_LENGTH = 2;
 
 export function ExplorePage() {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [tag, setTag] = useState('');
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [category, setCategory] = useState(() => searchParams.get('category') ?? '');
+  const [tag, setTag] = useState(() => searchParams.get('tag') ?? '');
   const [sort, setSort] = useState<ExploreSort>('latest');
   const [page, setPage] = useState(1);
 
@@ -154,11 +159,12 @@ export function ExplorePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
+        eyebrow="Discover"
         title="Explore"
         description="Search and filter published articles across the college."
       />
 
-      <div className="space-y-3">
+      <div className="glass sticky top-[4.75rem] z-20 -mx-2 space-y-3 rounded-2xl border p-3 sm:mx-0">
         <SearchBar value={query} onChange={handleQueryChange} />
 
         <div className="flex flex-wrap items-center gap-2">

@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
+import { AdminLayout } from '../layouts/AdminLayout';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
@@ -93,6 +94,16 @@ export function WriteArticleRoute() {
   return <WriteArticlePage key={session} editorSession={session} />;
 }
 
+/**
+ * Explore reads its filters from the URL once, on mount. Keying it on the
+ * query string means a new `/explore?q=…` (from a tag link or the command
+ * palette) while already on Explore starts a fresh, correctly filtered page.
+ */
+function ExploreRoute() {
+  const { search } = useLocation();
+  return <ExplorePage key={search} />;
+}
+
 /** Wraps one lazy element with the shared fallback and failure handling. */
 function lazyRoute(element: ReactNode) {
   return (
@@ -130,7 +141,7 @@ export function AppRoutes() {
         <Route path="articles/:slug" element={lazyRoute(<ArticlePage />)} />
 
         {/* Discovery (docs/UI-UX.md §2, docs/API.md §15) — all public */}
-        <Route path="explore" element={<ExplorePage />} />
+        <Route path="explore" element={<ExploreRoute />} />
         <Route path="trending" element={<TrendingPage />} />
         <Route path="featured" element={<FeaturedPage />} />
         <Route path="categories" element={<CategoriesPage />} />
@@ -167,16 +178,19 @@ export function AppRoutes() {
         {/* Publishing (docs/DEVELOPMENT-PLAN.md Phase 7). Administrators only;
             the server authorises every action again. */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
-          <Route path="admin/publishing" element={lazyRoute(<PublishingPage />)} />
-          {/* Platform analytics only (docs/PRD.md §32.3, Phase 10 decision
+          {/* The console frame: shared sub-navigation and system status. */}
+          <Route element={<AdminLayout />}>
+            <Route path="admin/publishing" element={lazyRoute(<PublishingPage />)} />
+            {/* Platform analytics only (docs/PRD.md §32.3, Phase 10 decision
               BD-11). */}
-          <Route path="admin/analytics" element={lazyRoute(<AdminAnalyticsPage />)} />
-          {/* Reports, removal requests and the audit-log viewer
+            <Route path="admin/analytics" element={lazyRoute(<AdminAnalyticsPage />)} />
+            {/* Reports, removal requests and the audit-log viewer
               (docs/DEVELOPMENT-PLAN.md Phase 11). */}
-          <Route path="admin/moderation" element={lazyRoute(<ModerationPage />)} />
-          {/* Teacher approval, reviewer grant/revoke, archive/restore
+            <Route path="admin/moderation" element={lazyRoute(<ModerationPage />)} />
+            {/* Teacher approval, reviewer grant/revoke, archive/restore
               (docs/API.md §13). */}
-          <Route path="admin/users" element={lazyRoute(<UsersPage />)} />
+            <Route path="admin/users" element={lazyRoute(<UsersPage />)} />
+          </Route>
         </Route>
 
         <Route path="forbidden" element={<ForbiddenPage />} />

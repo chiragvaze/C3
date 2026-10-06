@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import * as articleApi from '../../features/articles/article.api';
 import { ArticleContent } from '../../features/articles/editor/ArticleContent';
 import { statusLabel, statusTone } from '../../features/articles/articleStatus';
 import type { ArticleBySlugResponse, Tag } from '../../features/articles/article.types';
+import { outlineOf, readingMinutes } from '../../features/articles/readingMeta';
+import { ReadingProgress } from '../../features/articles/ReadingProgress';
+import { TableOfContents } from '../../features/articles/TableOfContents';
+import { RelatedArticles } from '../../features/articles/RelatedArticles';
 import { LikeButton } from '../../features/engagement/LikeButton';
 import { RepostButton } from '../../features/engagement/RepostButton';
 import { BookmarkButton } from '../../features/engagement/BookmarkButton';
@@ -22,15 +26,19 @@ import { buttonClass } from '../../components/ui/buttonStyles';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
+import { useToast } from '../../components/ui/toast/useToast';
 
 /**
  * The public article page (docs/UI-UX.md §6).
  *
- * Built for reading: a narrow measure, serif body type, and the engagement
- * controls kept out of the way until the end of the piece. The body is
- * rendered by `ArticleContent` from stored TipTap JSON — nothing here uses
- * `dangerouslySetInnerHTML`, so there is no HTML string for a browser to
- * execute (docs/SECURITY.md §9).
+ * Built for reading: a ~68-character measure, generous type, and the
+ * engagement controls kept to one quiet rail — a sticky column beside the text
+ * on desktop, a bottom bar on a phone. Each control is rendered exactly once,
+ * because each holds the server-confirmed state of its own toggle.
+ *
+ * The body is rendered by `ArticleContent` from stored TipTap JSON — nothing
+ * here uses `dangerouslySetInnerHTML`, so there is no HTML string for a
+ * browser to execute (docs/SECURITY.md §9).
  */
 
 type LoadState =
@@ -42,18 +50,25 @@ type LoadState =
 export function ArticlePage() {
   const { slug } = useParams<{ slug: string }>();
   const { user } = useAuth();
+  const toast = useToast();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInPrompt, setSignInPrompt] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const articleRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const handleRequireSignIn = useCallback(() => {
     // An anonymous reader is prompted to sign in rather than shown a refused
     // request (docs/USER-FLOWS.md §1).
     setSignInPrompt(true);
     setActionError(null);
-  }, []);
+    toast.show('Sign in to like, repost or save', {
+      tone: 'info',
+      description: 'Reading is open to everyone; interacting needs a C3 account.',
+    });
+  }, [toast]);
 
   useEffect(() => {
     // A route without a slug cannot match this page; the render path below
@@ -101,6 +116,10 @@ export function ArticlePage() {
     loaded !== null && (loaded.editorial === null || loaded.editorial.status === 'PUBLISHED'),
   );
 
+  const content = loaded?.article.content ?? null;
+  const outline = useMemo(() => outlineOf(content), [content]);
+  const minutes = useMemo(() => readingMinutes(content), [content]);
+
   // A route with no slug cannot resolve to an article.
   if (!slug) return <ArticleNotFound />;
 
@@ -126,159 +145,263 @@ export function ArticlePage() {
   const { article, editorial } = state.data;
   const publishedOn = article.publishedAt ? new Date(article.publishedAt) : null;
   const isOwnArticle = article.author?.id === user?.id;
+  const showOutline = outline.length >= 2;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      {/* Shown only to the author or an administrator: for anyone else the
-          article is simply published, and `editorial` is absent. */}
-      {editorial && editorial.status !== 'PUBLISHED' && (
-        <div className="mb-6">
-          <Alert tone="warning" title="Not publicly visible">
-            This article is {statusLabel(editorial.status).toLowerCase()}. You can see it because it
-            is yours or you are an administrator.
-          </Alert>
-        </div>
-      )}
+    <div className="pb-20 lg:pb-0">
+      <ReadingProgress target={articleRef} />
 
-      <article>
-        <header className="space-y-5 border-b border-line pb-7">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {article.category && (
-              <Link
-                to={`/categories/${encodeURIComponent(article.category.slug)}`}
-                className="font-medium text-accent hover:underline"
+      <div className="lg:grid lg:grid-cols-[3rem_minmax(0,42rem)_minmax(0,1fr)] lg:justify-center lg:gap-10 xl:grid-cols-[3rem_minmax(0,42rem)_14rem] xl:gap-14">
+        {/* Engagement rail: a fixed bottom bar on phones, a sticky column on
+            desktop. Like / repost / save / share (docs/UI-UX.md §6); every
+            action is authorised again on the server. */}
+        <div className="fixed inset-x-0 bottom-0 z-30 lg:static lg:z-auto lg:row-start-1">
+          <div className="border-t border-glass-line bg-glass pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:sticky lg:top-28 lg:border-0 lg:bg-transparent lg:pb-0 lg:backdrop-blur-none">
+            <div
+              role="group"
+              aria-label="Article actions"
+              className="mx-auto flex max-w-md items-center justify-between gap-2 px-4 py-2 lg:flex-col lg:justify-start lg:gap-2.5 lg:p-0"
+            >
+              <LikeButton
+                articleId={article.id}
+                likeCount={article.engagement.likeCount}
+                liked={article.viewer?.liked ?? null}
+                onRequireSignIn={handleRequireSignIn}
+                onError={setActionError}
+                variant="rail"
+              />
+              <a
+                href="#discussion"
+                aria-label={`Jump to the discussion (${String(article.engagement.commentCount)} comments)`}
+                className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted transition-[border-color,color,transform] duration-150 hover:border-line-strong hover:text-ink active:scale-95 lg:h-auto lg:w-11 lg:flex-col lg:gap-1 lg:rounded-xl lg:px-0 lg:py-2.5"
               >
-                {article.category.name}
-              </Link>
-            )}
-            {article.isFeatured && (
-              <Badge tone="highlight" icon="star">
-                Featured
-              </Badge>
-            )}
-            {editorial && (
-              <Badge tone={statusTone(editorial.status)}>{statusLabel(editorial.status)}</Badge>
-            )}
+                <Icon name="comment" className="h-4 w-4" />
+                <span className="tabular-nums">{article.engagement.commentCount}</span>
+              </a>
+              <RepostButton
+                articleId={article.id}
+                repostCount={article.engagement.repostCount}
+                reposted={article.viewer?.reposted ?? null}
+                onRequireSignIn={handleRequireSignIn}
+                onError={setActionError}
+                variant="rail"
+              />
+              <BookmarkButton
+                articleId={article.id}
+                bookmarked={article.viewer?.bookmarked ?? null}
+                onRequireSignIn={handleRequireSignIn}
+                onError={setActionError}
+                variant="rail"
+              />
+              <span aria-hidden="true" className="hidden h-px w-6 bg-line lg:block" />
+              <ShareMenu title={article.title} url={window.location.href} variant="rail" />
+            </div>
+          </div>
+        </div>
+
+        <article ref={articleRef} className="min-w-0 lg:col-start-2 lg:row-start-1">
+          {/* Shown only to the author or an administrator: for anyone else the
+              article is simply published, and `editorial` is absent. */}
+          {editorial && editorial.status !== 'PUBLISHED' && (
+            <div className="mb-6">
+              <Alert tone="warning" title="Not publicly visible">
+                This article is {statusLabel(editorial.status).toLowerCase()}. You can see it
+                because it is yours or you are an administrator.
+              </Alert>
+            </div>
+          )}
+
+          <header className="animate-rise space-y-6 pb-8">
+            <nav aria-label="Breadcrumb">
+              <ol className="flex flex-wrap items-center gap-1.5 text-xs text-faint">
+                <li>
+                  <Link to="/articles" className="transition-colors hover:text-ink">
+                    Articles
+                  </Link>
+                </li>
+                {article.category && (
+                  <>
+                    <li aria-hidden="true">
+                      <Icon name="chevronRight" className="h-3 w-3" />
+                    </li>
+                    <li>
+                      <Link
+                        to={`/categories/${encodeURIComponent(article.category.slug)}`}
+                        className="font-mono text-[0.6875rem] font-medium tracking-[0.12em] text-accent uppercase transition-colors hover:text-accent-hover"
+                      >
+                        {article.category.name}
+                      </Link>
+                    </li>
+                  </>
+                )}
+                {article.isFeatured && (
+                  <li className="ml-1">
+                    <Badge tone="highlight" icon="star">
+                      Featured
+                    </Badge>
+                  </li>
+                )}
+                {editorial && (
+                  <li className="ml-1">
+                    <Badge tone={statusTone(editorial.status)} dot>
+                      {statusLabel(editorial.status)}
+                    </Badge>
+                  </li>
+                )}
+              </ol>
+            </nav>
+
+            <h1 className="text-[2rem] leading-[1.1] font-bold tracking-[-0.04em] text-balance text-ink sm:text-[2.75rem]">
+              {article.title}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              {article.author && (
+                <Link
+                  to={`/u/${encodeURIComponent(article.author.username)}`}
+                  className="group flex items-center gap-3"
+                >
+                  <Avatar
+                    name={article.author.fullName}
+                    src={article.author.profilePhoto}
+                    size="md"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-ink transition-colors group-hover:text-accent">
+                      {article.author.fullName}
+                    </span>
+                    <span className="block text-xs text-muted">@{article.author.username}</span>
+                  </span>
+                </Link>
+              )}
+
+              {article.author?.isFormerMember && <Badge tone="neutral">Former member</Badge>}
+
+              <span aria-hidden="true" className="hidden h-8 w-px bg-line sm:block" />
+
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                {publishedOn && (
+                  <span className="flex items-center gap-1.5">
+                    <Icon name="calendar" className="h-3.5 w-3.5 text-faint" />
+                    <time dateTime={article.publishedAt ?? undefined}>
+                      {publishedOn.toLocaleDateString(undefined, {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </time>
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5">
+                  <Icon name="clock" className="h-3.5 w-3.5 text-faint" />
+                  {minutes} min read
+                </span>
+              </p>
+            </div>
+          </header>
+
+          <div
+            aria-hidden="true"
+            className="h-px bg-linear-to-r from-line-strong via-line to-transparent"
+          />
+
+          <div ref={bodyRef} className="py-10">
+            <ArticleContent content={article.content} />
           </div>
 
-          <h1 className="font-serif text-3xl leading-[1.15] font-semibold tracking-tight text-balance text-ink sm:text-4xl">
-            {article.title}
-          </h1>
+          <footer className="space-y-6 border-t border-line pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {article.tags.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {article.tags.map((tag: Tag) => (
+                    <li key={tag.id}>
+                      <Link
+                        to={`/explore?tag=${encodeURIComponent(tag.slug)}`}
+                        className="inline-flex rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-muted transition-[border-color,color] duration-150 hover:border-accent/40 hover:text-ink"
+                      >
+                        #{tag.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span />
+              )}
 
-          <div className="flex flex-wrap items-center gap-3">
+              {/* An author reporting their own article is refused by the
+                  server, so the action is not offered to them. */}
+              {article.viewer !== null && !isOwnArticle && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="flag"
+                  onClick={() => {
+                    setReporting(true);
+                  }}
+                >
+                  Report
+                </Button>
+              )}
+            </div>
+
+            {signInPrompt && (
+              <Alert tone="info">
+                <Link to="/login" className="font-medium text-accent hover:underline">
+                  Sign in
+                </Link>{' '}
+                to like, repost or save this article.
+              </Alert>
+            )}
+
+            {actionError && <Alert tone="error">{actionError}</Alert>}
+
             {article.author && (
-              <Link
-                to={`/u/${encodeURIComponent(article.author.username)}`}
-                className="group flex items-center gap-2.5"
+              <section
+                aria-label="About the author"
+                className="gradient-border relative flex flex-col gap-4 overflow-hidden rounded-2xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6"
               >
                 <Avatar
                   name={article.author.fullName}
                   src={article.author.profilePhoto}
-                  size="md"
+                  size="lg"
                 />
-                <span>
-                  <span className="block text-sm font-medium text-ink transition-colors group-hover:text-accent">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+                    Written by
+                  </p>
+                  <p className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight text-ink">
                     {article.author.fullName}
-                  </span>
-                  <span className="block text-xs text-muted">@{article.author.username}</span>
-                </span>
-              </Link>
-            )}
-
-            {article.author?.isFormerMember && <Badge tone="neutral">Former member</Badge>}
-
-            {publishedOn && (
-              <span className="flex items-center gap-1.5 text-xs text-muted">
-                <Icon name="calendar" className="h-3.5 w-3.5" />
-                <time dateTime={article.publishedAt ?? undefined}>
-                  {publishedOn.toLocaleDateString(undefined, {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                  })}
-                </time>
-              </span>
-            )}
-          </div>
-        </header>
-
-        <div className="prose-editor py-8">
-          <ArticleContent content={article.content} />
-        </div>
-
-        {article.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5 pb-6">
-            {article.tags.map((tag: Tag) => (
-              <li key={tag.id}>
+                    {article.author.isFormerMember && <Badge tone="neutral">Former member</Badge>}
+                  </p>
+                  <p className="text-sm text-muted">@{article.author.username}</p>
+                </div>
                 <Link
-                  to={`/explore?tag=${encodeURIComponent(tag.slug)}`}
-                  className="inline-flex rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-ink"
+                  to={`/u/${encodeURIComponent(article.author.username)}`}
+                  className={buttonClass({ variant: 'secondary', size: 'md' })}
                 >
-                  #{tag.name}
+                  View profile
+                  <Icon name="arrowRight" className="h-4 w-4" />
                 </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* Like / repost / save / share (docs/UI-UX.md §6). Every action is
-            authorised again on the server. */}
-        <footer className="space-y-3 border-y border-line py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <LikeButton
-              articleId={article.id}
-              likeCount={article.engagement.likeCount}
-              liked={article.viewer?.liked ?? null}
-              onRequireSignIn={handleRequireSignIn}
-              onError={setActionError}
-            />
-            <RepostButton
-              articleId={article.id}
-              repostCount={article.engagement.repostCount}
-              reposted={article.viewer?.reposted ?? null}
-              onRequireSignIn={handleRequireSignIn}
-              onError={setActionError}
-            />
-            <BookmarkButton
-              articleId={article.id}
-              bookmarked={article.viewer?.bookmarked ?? null}
-              onRequireSignIn={handleRequireSignIn}
-              onError={setActionError}
-            />
-            <ShareMenu title={article.title} url={window.location.href} />
-
-            {/* An author reporting their own article is refused by the server,
-                so the action is not offered to them. */}
-            {article.viewer !== null && !isOwnArticle && (
-              <Button
-                variant="ghost"
-                size="md"
-                icon="flag"
-                className="ml-auto"
-                onClick={() => {
-                  setReporting(true);
-                }}
-              >
-                Report
-              </Button>
+              </section>
             )}
+          </footer>
+
+          <div id="discussion" className="pt-14">
+            <CommentList articleId={article.id} />
           </div>
+        </article>
 
-          {signInPrompt && (
-            <Alert tone="info">
-              <Link to="/login" className="font-medium text-accent hover:underline">
-                Sign in
-              </Link>{' '}
-              to like, repost or save this article.
-            </Alert>
-          )}
+        {showOutline && (
+          <aside className="hidden lg:col-start-3 lg:row-start-1 xl:block">
+            <div className="sticky top-28">
+              <TableOfContents headings={outline} container={bodyRef} />
+            </div>
+          </aside>
+        )}
+      </div>
 
-          {actionError && <Alert tone="error">{actionError}</Alert>}
-        </footer>
-      </article>
-
-      <div className="pt-8">
-        <CommentList articleId={article.id} />
+      <div className="mx-auto mt-20 max-w-6xl border-t border-line pt-12">
+        <RelatedArticles articleId={article.id} categorySlug={article.category?.slug ?? null} />
       </div>
 
       {reporting && (
@@ -295,15 +418,15 @@ export function ArticlePage() {
 
 function ArticleSkeleton() {
   return (
-    <div className="mx-auto max-w-2xl" aria-busy="true">
+    <div className="mx-auto max-w-[42rem]" aria-busy="true">
       <span className="sr-only" role="status">
         Loading article…
       </span>
-      <div className="space-y-5 border-b border-line pb-7">
-        <Skeleton className="h-4 w-24" />
+      <div className="space-y-6 pb-8">
+        <Skeleton className="h-3.5 w-32" />
         <div className="space-y-3">
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-3/5" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-3/5" />
         </div>
         <div className="flex items-center gap-3">
           <Skeleton className="h-10 w-10 rounded-full" />
@@ -313,9 +436,10 @@ function ArticleSkeleton() {
           </div>
         </div>
       </div>
-      <div className="space-y-6 py-8">
+      <div className="space-y-7 border-t border-line py-10">
         <SkeletonText lines={4} />
         <SkeletonText lines={5} />
+        <Skeleton className="aspect-[16/9] w-full rounded-xl" />
         <SkeletonText lines={3} />
       </div>
     </div>

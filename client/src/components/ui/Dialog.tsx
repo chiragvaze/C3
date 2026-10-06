@@ -104,7 +104,7 @@ export function Dialog({
       {/* The backdrop is a plain click target; Escape and the Cancel button are
           the keyboard routes out, so it needs no role of its own. */}
       <div
-        className="animate-fade-in absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+        className="animate-fade-in absolute inset-0 bg-black/45 backdrop-blur-[3px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -116,11 +116,16 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`animate-rise relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-pop sm:rounded-2xl ${SIZES[size]}`}
+        className={`animate-sheet sm:animate-pop relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated pb-[env(safe-area-inset-bottom)] shadow-pop sm:rounded-2xl sm:pb-0 ${SIZES[size]}`}
       >
+        {/* A grabber on phones, where the dialog is a bottom sheet. */}
+        <span
+          aria-hidden="true"
+          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line-strong sm:hidden"
+        />
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0 space-y-1">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
+            <h2 id={titleId} className="text-base font-semibold tracking-tight text-ink">
               {title}
             </h2>
             {description && (
@@ -142,7 +147,7 @@ export function Dialog({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {footer && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-subtle/50 px-5 py-3.5">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-subtle/40 px-5 py-3.5">
             {footer}
           </div>
         )}

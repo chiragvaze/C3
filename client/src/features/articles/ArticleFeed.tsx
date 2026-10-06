@@ -67,7 +67,7 @@ export function ArticleFeed({
 
   return (
     <div className="space-y-6">
-      <div aria-label={label}>
+      <div aria-label={label} className="animate-fade-in divide-y divide-line">
         {state.articles.map((article) => (
           <ArticleCard key={article.id} article={article} />
         ))}
