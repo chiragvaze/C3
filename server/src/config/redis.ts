@@ -52,6 +52,15 @@ export function getRedis(): Redis | undefined {
   return (injected && injectedReady) || client.status === 'ready' ? client : undefined;
 }
 
+/**
+ * The client whatever its current state, for objects that bind to a
+ * connection once and outlive outages (the BullMQ producers in
+ * `jobs/queues.ts`). Callers still check `getRedis()` before each use.
+ */
+export function getRedisConnection(): Redis | undefined {
+  return client;
+}
+
 export function getRedisStatus(): RedisStatus {
   if (!isRedisConfigured()) return 'disabled';
   return getRedis() ? 'connected' : 'unavailable';

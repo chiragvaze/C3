@@ -8,6 +8,7 @@ import { ensureInitialCategories } from './modules/categories/category.seed.js';
 import { reportAdminBootstrapStatus } from './modules/bootstrap/bootstrap.service.js';
 import { logger } from './utils/logger.js';
 import { createShutdown } from './utils/gracefulShutdown.js';
+import { closeQueues } from './jobs/queues.js';
 
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 
@@ -19,7 +20,11 @@ const shutdown = createShutdown({
   getServer: () => httpServer,
   stopBackgroundWork: stopScheduler,
   closeDatabase: disconnectDatabase,
-  closeRedis: disconnectRedis,
+  // Queue producers share the Redis connection, so they close first.
+  closeRedis: async () => {
+    await closeQueues();
+    await disconnectRedis();
+  },
   exit: (code) => process.exit(code),
   drainTimeoutMs: env.SHUTDOWN_TIMEOUT_SECONDS * 1000,
 });
@@ -85,7 +90,14 @@ async function start(): Promise<void> {
 
   // Only once the database is reachable: the scheduler's first action is a
   // query, and `createApp()` deliberately does not start it.
-  startScheduler();
+  //
+  // With the job queue enabled (Phase 3) the schedule belongs to the worker
+  // process alone, so API replicas no longer poll; emails are queued too.
+  if (env.JOB_QUEUE_ENABLED) {
+    logger.info('Job queue enabled: emails are queued and scheduled jobs run in the worker.');
+  } else {
+    startScheduler();
+  }
 
   const app = createApp();
 

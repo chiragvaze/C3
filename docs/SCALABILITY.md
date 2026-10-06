@@ -18,19 +18,28 @@ Load balancer (platform proxy; nginx in docker-compose.scale.yml)
 └────────┬─────────┴─────────┬────────┘
          └─────────┬─────────┘
                    ▼
-                 Redis      shared rate-limit counters + short-lived cache (optional)
+                 Redis      rate-limit counters · short-lived cache · job queues
                    │
-                   ▼
-             MongoDB Atlas  the source of truth
+          ┌────────┴────────┐
+        queues            cache
+          │
+          ▼
+   Background worker        emails · scheduled publishing · reconciliation
+          │
+          ▼
+    MongoDB Atlas / SMTP    MongoDB is the source of truth
 ```
 
 **Redis is an optimisation and a coordination layer, never a source of
-truth.** Everything it holds can be deleted at any moment and rebuilt from
-MongoDB; nothing writes data to Redis that MongoDB does not already have.
+truth.** Counters and cache can be deleted at any moment and rebuilt from
+MongoDB. Queued jobs carry only identifiers (§8.2) — the data they act on
+lives in MongoDB — but a queued email exists nowhere else until it is sent,
+which is why the rehearsal Redis persists to disk (§10).
 
 The production deployment today runs **one** API instance (Render free tier)
-without Redis. Both phases below are opt-in: with one instance and no
-`REDIS_URL` the application behaves exactly as before.
+without Redis or a worker. All three phases are opt-in: with one instance,
+no `REDIS_URL` and `JOB_QUEUE_ENABLED=false` the application behaves exactly
+as before.
 
 ## 2. Phase 1 — horizontal API scaling (implemented)
 
@@ -221,16 +230,131 @@ the index build. Fixed by `await CategoryModel.init()` before seeding
 (reproduced 5/6 rounds before, 0/10 after). Existing databases were never
 affected.
 
-## 8. Background work
+## 8. Phase 3 — background worker (implemented)
 
-| Job | Runs | Multi-instance behaviour |
+### 8.1 Responsibilities
+
+| | API process (`server.ts`, any number) | Worker process (`worker.ts`, `npm run worker`) |
 |---|---|---|
-| Scheduled publishing | Every instance, every `PUBLISH_SCHEDULER_INTERVAL_SECONDS` | Correct: a per-article conditional update means exactly one instance publishes each article. Cost: N due-queries per interval. Now also invalidates the discovery cache |
-| Startup category seed | Every instance at boot | Correct (§7.1); invalidates the category cache when it inserts |
-| Engagement reconciliation | Operator-invoked diagnostic, never scheduled | — |
-| Verification / reset email | Inline in the request | Correct, but SMTP latency is on the request path |
+| HTTP requests | Yes | No (loopback health endpoint only) |
+| Verification / reset email | Queues `{ userId, kind }` and returns | Issues the token, renders, sends via SMTP |
+| Scheduled publishing | — | Repeating `publish-due` job |
+| Engagement reconciliation | — | Repeating `reconcile-engagement` job |
+| Starts a BullMQ `Worker` | **Never** (enforced by `jobs/apiBoundary.test.ts`) | Yes |
 
-No cron library, queue or worker exists.
+Switched by `JOB_QUEUE_ENABLED` (requires `REDIS_URL`; the server refuses to
+start otherwise), set the same on API and worker. Off — the default and
+today's production setting — keeps the pre-Phase-3 behaviour: emails inline,
+scheduler in every API process, no worker needed. **On means a worker must be
+running**, or emails and scheduled publications wait in the queue.
+
+Queue library: **BullMQ 5** on the existing Redis — Redis-native (no new
+infrastructure), pinned to the same `ioredis` the API already uses, with the
+needed primitives built in: retries with backoff, deduplication, repeating
+job schedulers, stalled-job recovery. No other queue system exists.
+
+### 8.2 Jobs
+
+| Queue | Job | Payload | Created by | Concurrency |
+|---|---|---|---|---|
+| `email` | `auth-email` | `{ userId, kind: 'verification' \| 'password-reset' }` | API: registration, forgot-password | 2 |
+| `publishing` | `publish-due` | `{}` | Worker job scheduler `publish-due-articles`, every `PUBLISH_SCHEDULER_INTERVAL_SECONDS` (60 s) | 1 |
+| `analytics` | `reconcile-engagement` | `{}` | Worker job scheduler `reconcile-engagement-counters`, every `ENGAGEMENT_RECONCILE_INTERVAL_MINUTES` (60 min) | 1 |
+
+Keys: `ccc:bull:<queue>:…`. Payloads hold no email address, token, password
+or secret — validated by a strict schema; anything else fails as
+unrecoverable. Failure reasons stored with a job are reduced to the error
+class and SMTP codes, because SMTP server replies often quote the recipient
+address.
+
+**Email.** The raw verification/reset token can't travel through Redis (it
+would then hold live links), so the request no longer issues it. The worker
+loads the user, re-checks eligibility (still `ACTIVE`; for verification,
+still unverified — otherwise the job completes as `skipped`), invalidates
+older unused tokens of that kind, issues a fresh one with the **full**
+lifetime, and sends. The API's responses never claimed delivery and still
+don't: registration says "check your college email"; forgot-password now
+says "we will email it a password reset link" (it used to say "has been
+sent", which was not guaranteed even before Phase 3). If the job cannot be
+queued — Redis unreachable — the API issues and sends inline exactly as
+before, so no email is lost.
+
+**Publishing.** The worker runs the unchanged `publishScheduledArticles`
+(same query, same per-article conditional `SCHEDULED → PUBLISHED` update,
+same audit record, same discovery-cache invalidation). API replicas no
+longer poll at all. Times are stored and compared as UTC instants; nothing
+about timezones changed.
+
+**Reconciliation.** Walks every published article (200 ids per page) through
+the unchanged `reconcileArticleCounters`. It always measures and logs drift;
+it writes only with `ENGAGEMENT_RECONCILE_APPLY=true` — the opt-in the
+service was designed with (Phase 10 BD-9). Before Phase 3 it was never
+scheduled at all.
+
+### 8.3 Retry, backoff, time limits, retention
+
+| Queue | Attempts | Backoff | Per-attempt limit | Kept when done | Kept when failed |
+|---|---|---|---|---|---|
+| `email` | 5 | exponential: 30 s, 1 min, 2 min, 4 min (~7.5 min) | 60 s (SMTP itself: connect 10 s, greeting 10 s, socket 30 s) | 24 h / 1,000 jobs | 7 days / 5,000 |
+| `publishing` | 3 | exponential: 5 s, 10 s | 2 min | last 100 | 7 days / 1,000 |
+| `analytics` | 3 | exponential: 60 s, 2 min | 15 min | last 50 | 7 days / 500 |
+
+Not retried (failed at once as `UnrecoverableError`): an invalid payload or
+unknown job name, and permanent SMTP rejections (5xx, invalid envelope).
+Retried: connection errors, timeouts, SMTP 4xx, MongoDB errors. After the
+last attempt the job stays in the failed set — the record of the final
+failure — and the worker logs `failed permanently`.
+
+### 8.4 Idempotency and duplicates
+
+- **Email:** every attempt invalidates the user's earlier unused tokens of
+  that kind before issuing its own, so after any number of retries,
+  duplicates or a crash-and-redeliver, exactly one link works — the newest.
+  Requests are also deduplicated per (kind, user) while a job is pending, so
+  repeated clicks queue one email. A redelivered job can send a second email;
+  only its link works.
+- **Publishing:** an article is published only by the conditional update that
+  requires it to still be `SCHEDULED` and due, so two ticks (two workers, a
+  retry, a duplicate job) publish it exactly once with one audit record
+  (verified, including concurrently).
+- **Reconciliation:** measuring writes nothing; correcting `$set`s the
+  measured values (never `$inc`), so a second run or a retry after a partial
+  run changes nothing further.
+
+### 8.5 Failure behaviour
+
+| Failure | Effect |
+|---|---|
+| Redis unreachable (API) | Emails are sent inline instead of queued; rate limits and cache degrade as in §5–§6 |
+| Redis unreachable (worker) | Worker stays up, logs once, health → 503; BullMQ reconnects and resumes; nothing is lost from a persisted Redis |
+| MongoDB unreachable | The attempt fails and is retried with backoff; counters are never half-written |
+| SMTP unreachable | Retried 5 times over ~7.5 min; a permanent 5xx fails at once |
+| Worker crashes mid-job | Its job lock expires; another worker (or the restarted one) re-runs it as a stalled job within ~30–60 s |
+| API crashes after queuing | The job is already in Redis; the worker processes it |
+| Worker missing while `JOB_QUEUE_ENABLED=true` | Emails and scheduled publications wait in the queue — a deployment error. The worker itself refuses to start without `REDIS_URL` and `JOB_QUEUE_ENABLED=true` |
+
+### 8.6 Worker scaling
+
+**Several workers are safe.** BullMQ hands each job to one worker at a time
+under a lock; schedules are upserted by fixed id, so N workers keep one
+schedule each (verified with two); and every job is idempotent (§8.4). One
+worker is enough for this workload; a second adds availability.
+
+### 8.7 Observability
+
+Worker logs: startup, MongoDB and Redis connection state (transitions only),
+schedule registration, every job's completion, each retry (`attempt n/N
+failed; will retry`), final failures, stalled jobs, and shutdown — job ids,
+never payload contents. `GET http://127.0.0.1:5001/health` (loopback only,
+`WORKER_HEALTH_PORT`) returns 200 while Redis, MongoDB and all three workers
+are up, else 503, with per-queue completed / retried / failed counts.
+
+### 8.8 Other background work
+
+| Work | Runs | Notes |
+|---|---|---|
+| Startup category seed | Every API instance at boot | Concurrent-safe (§7.1); invalidates the category cache |
+| In-process scheduler (`jobs/scheduler.ts`) | API, only when `JOB_QUEUE_ENABLED=false` | The unchanged pre-Phase-3 path |
 
 ## 9. Graceful shutdown and logging
 
@@ -246,6 +370,14 @@ On SIGTERM/SIGINT (`server/src/utils/gracefulShutdown.ts`):
 4. MongoDB closes, then Redis, then the process exits; a hard exit 2 s after
    the drain deadline guards against a step that never settles.
 
+The worker uses the same sequence: its BullMQ workers stop taking jobs and
+active jobs finish (up to `SHUTDOWN_TIMEOUT_SECONDS`; 45 in the compose file,
+above the SMTP timeouts), then MongoDB, the queue connection and Redis close.
+A job still running at the deadline is re-run later as a stalled job.
+Verified with `docker stop` on two workers: `Workers stopped.`, `MongoDB
+connection closed.`, `Queue connection closed.`, `Redis connection closed.`,
+`Shutdown complete.`, exit code 0.
+
 Verified with a real `docker stop` (SIGTERM to PID 1) on both replicas:
 the logs show draining, `HTTP server closed.`, `MongoDB connection closed.`,
 `Redis connection closed.`, `Shutdown complete.` in that order, exit code 0.
@@ -255,20 +387,33 @@ rate-limit warnings carry the request id, also returned as `X-Request-Id`.
 Redis connection state is logged on transitions only (connected / degraded),
 never per retry, and never with the URL.
 
-## 10. Running two replicas with Redis locally
+## 10. Running the stack locally
 
-`docker-compose.scale.yml` runs `redis` (internal only, no persistence,
-128 MB with `volatile-lru` eviction — every cache and rate-limit key has a
-TTL), two identical `api` replicas with `REDIS_URL=redis://redis:6379` and
-`RATE_LIMIT_INSTANCE_COUNT=2` (the outage fallback), and `lb` (nginx).
-`docker-compose.yml` and `npm run dev` are unchanged.
+`docker-compose.scale.yml` runs:
+
+- `redis` — internal only, 128 MB. **Phase 3 changed two Phase 2 settings**,
+  both for the queues: append-only persistence on a volume (queued emails
+  must survive a Redis restart) and `noeviction`, which BullMQ requires
+  (evicting a job's lock key would let a running job run twice). Cache and
+  rate-limit keys still expire through their TTLs; if the cap is ever
+  reached, writes fail and the API falls back as when Redis is down.
+- two `api` replicas with `REDIS_URL`, `JOB_QUEUE_ENABLED=true` and
+  `RATE_LIMIT_INSTANCE_COUNT=2` (the outage fallback);
+- `worker` — the same image running `node dist/worker.js`,
+  `SHUTDOWN_TIMEOUT_SECONDS=45`, health-checked on its loopback port;
+- `lb` (nginx).
+
+`docker-compose.yml` and `npm run dev` are unchanged; to try the queue
+outside Docker, run `npm run dev:worker` next to `npm run dev` with
+`REDIS_URL` and `JOB_QUEUE_ENABLED=true`.
 
 ```bash
 docker compose -f docker-compose.scale.yml up --build
 curl -i http://localhost:5000/ready
-docker compose -f docker-compose.scale.yml logs lb      # upstream= shows which replica served each request
-docker compose -f docker-compose.scale.yml stop redis   # degraded mode; /ready stays 200 with "redis":"unavailable"
-docker compose -f docker-compose.scale.yml stop api     # graceful drain
+docker compose -f docker-compose.scale.yml logs -f worker           # job lifecycle
+docker compose -f docker-compose.scale.yml up -d --scale worker=2   # a second worker
+docker compose -f docker-compose.scale.yml stop redis               # degraded mode
+docker compose -f docker-compose.scale.yml stop worker              # graceful drain
 ```
 
 `MONGODB_URI` in `server/.env` must be reachable from inside a container and
@@ -277,22 +422,35 @@ must point at a development database, not production.
 ## 11. Current scalability level and remaining limitations
 
 **Ready for a small number of identical API instances behind a load
-balancer**, with shared rate limits and cached public reads, **once Redis is
-provisioned** in the target environment (not yet done for production).
+balancer**, with shared rate limits, cached public reads and background work
+off the request path, **once Redis and a worker are provisioned** in the
+target environment (neither is done for production yet).
 
 Remaining limitations:
 
-- **Production has no Redis yet.** Running more than one instance there
-  requires provisioning a Redis (with TLS — `rediss://`) and setting
-  `REDIS_URL`; until then the Phase 1 per-process division applies.
+- **Production has no Redis and no worker yet.** Enabling Phases 2–3 there
+  means provisioning a persistent Redis with `noeviction` (TLS —
+  `rediss://`), deploying the worker as its own service (e.g. a Render
+  Background Worker running `npm run worker`), and setting `REDIS_URL` and
+  `JOB_QUEUE_ENABLED=true` on both. Until then the pre-Phase-3 behaviour
+  applies unchanged.
 - During a Redis outage rate limits fall back to per-process counting, which
   relies on `RATE_LIMIT_INSTANCE_COUNT` being correct and is uneven per
   client (stricter, never looser).
 - Redis itself is a single node in the rehearsal; a managed Redis with
   failover is a deployment decision.
 - Cached pages show engagement counts up to 30 s old (§6.3).
-- Email is sent inline in the request; the scheduler's due-query runs on
-  every instance.
+- Email delivery is at-least-once: a job redelivered after a worker crash,
+  or an SMTP reply lost after the server accepted the message, can send a
+  second email (only its link works).
+- Publication is still accurate to one tick (60 s): the schedule is a poll,
+  not a per-article delayed job.
+- With the queue enabled, a crashed job waits ~30–60 s for stalled-job
+  recovery.
+- Engagement reconciliation only measures unless
+  `ENGAGEMENT_RECONCILE_APPLY=true`.
+- Failed jobs are visible through the worker logs, its health counts and
+  Redis; there is no queue dashboard.
 - Adding a load balancer *in front of* the platform proxy adds a hop;
   `trust proxy: 1` must be re-evaluated for such a topology. In the local
   rehearsal (`NODE_ENV=development`, `trust proxy` off) every client shares
@@ -305,6 +463,6 @@ Remaining limitations:
 |---|---|---|
 | 1 (done) | Horizontal API scaling | Stateless instances, readiness/liveness, graceful drain, instance/request ids |
 | 2 (done) | Redis | Shared rate limiting, cached discovery and categories, invalidation |
-| 3 | Background queue / workers | Verification and password-reset email off the request path with retries; scheduled publishing on a single worker; scheduled engagement reconciliation |
+| 3 (done) | Background queue / workers | Email off the request path with retries; scheduled publishing and engagement reconciliation in the worker |
 | 4 | CDN / WAF / load balancing | Edge rate limiting and bot protection; revisit `trust proxy` hop count for the final topology |
 | 5 | Advanced observability | Structured JSON logs, metrics (request rate, latency, 429s, cache hit rate, pool usage), tracing keyed on the request id |

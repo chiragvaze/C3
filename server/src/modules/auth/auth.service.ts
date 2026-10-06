@@ -1,5 +1,4 @@
 import { MongoServerError } from 'mongodb';
-import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
 import { logger } from '../../utils/logger.js';
@@ -8,17 +7,12 @@ import {
   simulatePasswordVerification,
   verifyPassword,
 } from '../../utils/password.js';
-import { generateToken } from '../../utils/tokens.js';
 import { signSessionToken, type SessionKind } from '../../utils/jwt.js';
 import * as userRepository from '../users/user.repository.js';
 import { toSelfUser } from '../users/user.dto.js';
 import type { UserDocument } from '../users/user.model.js';
 import * as tokenRepository from './authToken.repository.js';
-import {
-  sendPasswordResetEmail,
-  sendQuietly,
-  sendVerificationEmail,
-} from '../email/email.service.js';
+import { requestAuthEmail } from './authEmail.service.js';
 import type {
   ForgotPasswordInput,
   LoginInput,
@@ -29,10 +23,6 @@ import type {
 import type { LoginResult, RegistrationResult, VerificationResult } from './auth.types.js';
 
 const MONGO_DUPLICATE_KEY = 11000;
-
-function minutesFromNow(minutes: number): Date {
-  return new Date(Date.now() + minutes * 60 * 1000);
-}
 
 /**
  * Register a Student or Teacher (docs/USER-FLOWS.md §2, §3).
@@ -88,28 +78,12 @@ export async function registerUser(input: RegisterInput): Promise<RegistrationRe
     throw error;
   }
 
-  await issueVerificationEmail(user);
+  await requestAuthEmail(user, 'verification');
 
   return {
     user: toSelfUser(user),
     requiresAdminApproval: isTeacher,
   };
-}
-
-async function issueVerificationEmail(user: UserDocument): Promise<void> {
-  // Any earlier link stops working as soon as a new one is issued.
-  await tokenRepository.invalidateTokensForUser(user._id, 'EMAIL_VERIFICATION');
-
-  const { rawToken, tokenHash } = generateToken();
-
-  await tokenRepository.createAuthToken({
-    userId: user._id,
-    type: 'EMAIL_VERIFICATION',
-    tokenHash,
-    expiresAt: minutesFromNow(env.EMAIL_VERIFICATION_TTL_HOURS * 60),
-  });
-
-  await sendQuietly(sendVerificationEmail(user.email, rawToken), 'verification');
 }
 
 /**
@@ -244,18 +218,9 @@ export async function requestPasswordReset(input: ForgotPasswordInput): Promise<
   // Archived accounts cannot sign in, so there is nothing to reset.
   if (user.accountStatus !== 'ACTIVE') return;
 
-  await tokenRepository.invalidateTokensForUser(user._id, 'PASSWORD_RESET');
-
-  const { rawToken, tokenHash } = generateToken();
-
-  await tokenRepository.createAuthToken({
-    userId: user._id,
-    type: 'PASSWORD_RESET',
-    tokenHash,
-    expiresAt: minutesFromNow(env.PASSWORD_RESET_TTL_MINUTES),
-  });
-
-  await sendQuietly(sendPasswordResetEmail(user.email, rawToken), 'password reset');
+  // Token issuance and delivery: inline, or queued for the worker
+  // (authEmail.service.ts). Either way the response below is unchanged.
+  await requestAuthEmail(user, 'password-reset');
 }
 
 /** Complete password recovery using a single-use token. */

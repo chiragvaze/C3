@@ -27,6 +27,12 @@ export class SmtpTransport implements EmailTransport {
       port: env.SMTP_PORT,
       secure: env.SMTP_SECURE,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
+      // Bounded well below the email job's 60 s limit (jobs/queues.ts), so a
+      // stuck server fails the attempt — and the queue retries it — instead
+      // of hanging. Nodemailer's defaults allow up to 10 minutes.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
     });
   }
 

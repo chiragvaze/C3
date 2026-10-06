@@ -141,6 +141,9 @@ misconfigured, and the production-only guards below only apply when
 | `PUBLISH_SCHEDULER_ENABLED`, `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS` | No | Leave the scheduler on in production |
 | `REDIS_URL` | No — **required to run more than one API instance with shared rate limits** | `redis://` or `rediss://` (use TLS in production); may embed a password, never logged. Unset: per-process rate limits, no cache (`docs/SCALABILITY.md` §3, §5) |
 | `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS` | No (defaults `ccc:` / 5000) | Key namespace; per-attempt connection timeout |
+| `JOB_QUEUE_ENABLED` | No (default `false`) — **`true` only together with a deployed worker** | `true` (requires `REDIS_URL`): the API queues verification/reset emails and runs no scheduler; the worker (`npm run worker`) sends them and runs scheduled jobs. Set identically on API and worker (`docs/SCALABILITY.md` §8) |
+| `WORKER_HEALTH_PORT` | Worker only (default 5001; 0 disables) | Loopback-only health endpoint |
+| `ENGAGEMENT_RECONCILE_ENABLED`, `ENGAGEMENT_RECONCILE_INTERVAL_MINUTES`, `ENGAGEMENT_RECONCILE_APPLY` | Worker only (defaults `true` / 60 / `false`) | Scheduled counter reconciliation; measures drift, corrects only when `APPLY=true` |
 | `RATE_LIMIT_INSTANCE_COUNT` | No (default 1) — **set it to the instance count whenever more than one API instance runs** | Used only while counters are per process (no Redis, or Redis unreachable): each instance then enforces 1/N of every ceiling so the total never exceeds the documented limit (`docs/SCALABILITY.md` §5.2) |
 | `MONGODB_MAX_POOL_SIZE` | No (driver default 100) | Per-instance connection cap; keep instances × value below the cluster's connection limit |
 | `SHUTDOWN_TIMEOUT_SECONDS` | No (default 8) | Drain time on SIGTERM before remaining connections are closed; keep below the platform's kill timeout |
@@ -330,6 +333,16 @@ the existing in-process scheduler requires no external cron, no additional
 endpoint, and no code change. It restarts safely (state lives entirely in
 MongoDB, `docs/ARCHITECTURE.md` §10) and multiple instances cannot
 double-publish (atomic conditional update per article).
+
+**Optional background worker (Phase 3, `docs/SCALABILITY.md` §8).** Not
+enabled in the current deployment. To move emails and scheduled jobs off
+the API: provision a persistent Redis with `maxmemory-policy noeviction`
+(TLS, `rediss://`), add a second service from the same repository running
+`npm run worker` (on Render, a *Background Worker* with the same build
+command and environment as the API), and set `REDIS_URL` and
+`JOB_QUEUE_ENABLED=true` on **both** services. Deploy the worker before (or
+together with) the API change — an API with the queue enabled and no worker
+leaves emails and scheduled publications waiting in Redis.
 
 ## 8. Backups and recovery
 

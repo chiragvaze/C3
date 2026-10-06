@@ -93,6 +93,8 @@ Edit `server/.env` and set at minimum:
 | `PUBLISH_MAX_SCHEDULE_DAYS` | Furthest a publication may be scheduled (default 365) |
 | `REDIS_URL` | Optional Redis for shared rate limits and a short public-read cache (unset: per-process limits, no cache) — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
 | `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS` | Redis key namespace (default `ccc:`) and connection timeout (default 5000 ms) |
+| `JOB_QUEUE_ENABLED` | `true` queues emails and moves scheduled jobs to the worker (`npm run worker` / `npm run dev:worker`); requires `REDIS_URL` and a running worker (default `false`) — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
+| `WORKER_HEALTH_PORT`, `ENGAGEMENT_RECONCILE_*` | Worker only: health port (default 5001) and scheduled counter reconciliation (hourly, measure-only by default) |
 | `RATE_LIMIT_INSTANCE_COUNT` | Number of API instances (default 1); divides rate limits only while counters are per process — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
 | `MONGODB_MAX_POOL_SIZE` | Optional per-instance MongoDB connection cap (driver default 100) |
 | `SHUTDOWN_TIMEOUT_SECONDS` | Drain time for in-flight requests on SIGTERM/SIGINT (default 8) |

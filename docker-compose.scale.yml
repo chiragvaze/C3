@@ -1,6 +1,7 @@
-# Two API replicas behind a load balancer, sharing one Redis — a local
-# rehearsal of horizontal scaling (docs/SCALABILITY.md). Not a production
-# deployment file, and separate from docker-compose.yml, which is unchanged.
+# Two API replicas behind a load balancer, sharing one Redis, plus a
+# background worker — a local rehearsal of horizontal scaling
+# (docs/SCALABILITY.md). Not a production deployment file, and separate from
+# docker-compose.yml, which is unchanged.
 #
 #   docker compose -f docker-compose.scale.yml up --build
 #   curl -i http://localhost:5000/ready
@@ -15,7 +16,11 @@
 #           └────────┬┘   └┬────────┘
 #                    ▼     ▼
 #                 ┌───────────┐
-#                 │   redis   │  shared rate limits + cache (no persistence)
+#                 │   redis   │  rate limits + cache + job queues
+#                 └─────┬─────┘
+#                       ▼
+#                 ┌───────────┐
+#                 │  worker   │  emails, scheduled publishing, reconciliation
 #                 └─────┬─────┘
 #                       ▼
 #            MongoDB (MONGODB_URI from server/.env) — the source of truth
@@ -42,6 +47,9 @@ services:
       # of every ceiling so the pair never exceeds the documented limit.
       RATE_LIMIT_INSTANCE_COUNT: '2'
       SHUTDOWN_TIMEOUT_SECONDS: '8'
+      # Emails are queued and scheduled jobs run only in `worker` below; the
+      # API replicas run no scheduler.
+      JOB_QUEUE_ENABLED: 'true'
     deploy:
       replicas: 2
     depends_on:
@@ -65,25 +73,67 @@ services:
       start_period: 20s
       retries: 3
 
+  # Same image as `api`, different entry point: processes the email,
+  # publishing and analytics queues and owns the repeating schedules. Safe to
+  # scale (`--scale worker=2`): each job goes to one worker at a time and
+  # every job is idempotent (docs/SCALABILITY.md).
+  worker:
+    image: ccc-server:local
+    restart: unless-stopped
+    command: ['node', 'dist/worker.js']
+    env_file:
+      - ./server/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      JOB_QUEUE_ENABLED: 'true'
+      # Lets an in-flight email (SMTP timeouts ≤ 30 s) or tick finish on
+      # SIGTERM before remaining jobs are left for the next worker.
+      SHUTDOWN_TIMEOUT_SECONDS: '45'
+    depends_on:
+      redis:
+        condition: service_healthy
+      # Built by `api`; started after it so the image exists.
+      api:
+        condition: service_started
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:5001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # Internal only: no published port. Nothing here needs to survive a
-    # restart (counters and cache rebuild from MongoDB), so persistence is off.
-    # The memory cap evicts only keys with a TTL — every cache and rate-limit
-    # key has one — least recently used first.
+    # Internal only: no published port.
+    # - Append-only persistence: queued emails exist only here until a worker
+    #   sends them, so they must survive a Redis restart. (Counters and cache
+    #   need no persistence; they rebuild from MongoDB.)
+    # - noeviction, as BullMQ requires: evicting a job's lock key would let a
+    #   running job be processed twice. Every cache and rate-limit key still
+    #   expires through its own TTL; if the cap is reached, writes fail and
+    #   the API falls back exactly as when Redis is down.
     command:
       [
         'redis-server',
+        '--appendonly',
+        'yes',
         '--save',
         '',
-        '--appendonly',
-        'no',
         '--maxmemory',
         '128mb',
         '--maxmemory-policy',
-        'volatile-lru',
+        'noeviction',
       ]
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -100,3 +150,6 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+volumes:
+  redis-data:

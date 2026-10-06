@@ -50,6 +50,10 @@ describe('SmtpTransport', () => {
       port: 587,
       secure: false,
       auth: { user: 'ccc-app', pass: 'a-smtp-password' },
+      // Phase 3: bounded below the email job's 60 s limit (jobs/queues.ts).
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
     });
   });
 

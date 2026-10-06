@@ -116,6 +116,26 @@ const envSchema = z.object({
   // How long one connection attempt may take before it counts as failed.
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
 
+  // --- Phase 3: background jobs (docs/SCALABILITY.md) -----------------------
+
+  // Off (the default): emails are sent inside the request and every API
+  // process runs the publication scheduler — the pre-Phase-3 behaviour, which
+  // needs no worker. On: the API queues emails in Redis and runs no scheduler;
+  // a separate worker process (`npm run worker`) must be deployed to send
+  // them and to run scheduled jobs. Requires REDIS_URL.
+  JOB_QUEUE_ENABLED: booleanFlagSchema.default(false),
+
+  // Worker-only: loopback port for the worker's health endpoint (0 disables).
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(5001),
+
+  // Worker-only: scheduled engagement-counter reconciliation
+  // (modules/analytics/reconciliation.service.ts).
+  ENGAGEMENT_RECONCILE_ENABLED: booleanFlagSchema.default(true),
+  ENGAGEMENT_RECONCILE_INTERVAL_MINUTES: z.coerce.number().int().min(5).max(10_080).default(60),
+  // Measuring drift is always safe; writing the measured values back stays
+  // opt-in, exactly as the reconciliation service was designed (Phase 10 BD-9).
+  ENGAGEMENT_RECONCILE_APPLY: booleanFlagSchema.default(false),
+
   // How long SIGTERM/SIGINT waits for in-flight requests before closing the
   // remaining connections. Keep it below the platform's kill timeout (Docker
   // sends SIGKILL 10 seconds after SIGTERM by default).
@@ -246,6 +266,16 @@ const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx
 
   // Half a bootstrap configuration is always a mistake: the endpoint would
   // stay closed while the operator believes it is open, or the reverse.
+  // A queue with nowhere to live would silently swallow every email and
+  // scheduled publication.
+  if (value.JOB_QUEUE_ENABLED && value.REDIS_URL === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JOB_QUEUE_ENABLED'],
+      message: 'JOB_QUEUE_ENABLED=true requires REDIS_URL.',
+    });
+  }
+
   if (Boolean(value.ADMIN_BOOTSTRAP_EMAIL) !== Boolean(value.ADMIN_BOOTSTRAP_TOKEN)) {
     const missing = value.ADMIN_BOOTSTRAP_EMAIL ? 'ADMIN_BOOTSTRAP_TOKEN' : 'ADMIN_BOOTSTRAP_EMAIL';
     ctx.addIssue({

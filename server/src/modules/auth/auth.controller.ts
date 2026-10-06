@@ -80,7 +80,10 @@ export function forgotPassword(req: Request, res: Response, next: NextFunction):
       // Identical response whether or not the address is registered
       // (docs/SECURITY.md §4).
       sendSuccess(res, {
-        message: 'If an account exists for that address, a password reset link has been sent.',
+        // "Will email", not "has been sent": with the job queue the link is
+        // only queued at this point, and even inline delivery can fail
+        // without the response revealing it (docs/SECURITY.md §4).
+        message: 'If an account exists for that address, we will email it a password reset link.',
       });
     })
     .catch(next);
