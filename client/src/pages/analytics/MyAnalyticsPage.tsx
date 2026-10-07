@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import * as analyticsApi from '../../features/analytics/analytics.api';
 import { StatCard } from '../../features/analytics/StatCard';
+import {
+  EngagementChart,
+  PublishingActivity,
+  TopContent,
+} from '../../features/analytics/AnalyticsCharts';
+import type { AnalyticsRow } from '../../features/analytics/analytics.types';
+import { countLabel } from '../../features/analytics/countLabel';
 import { MetricBar } from '../../features/analytics/MetricBar';
 import type { AuthorAnalyticsResponse } from '../../features/analytics/analytics.types';
 import { ApiRequestError } from '../../services/apiClient';
@@ -20,11 +27,55 @@ import { Icon } from '../../components/ui/Icon';
  * from the session. View counts appear here and nowhere public
  * (docs/PRD.md §4).
  *
- * The per-article breakdown is a table on a wide screen and a stack of cards
- * on a narrow one: six numeric columns cannot be read on a phone.
+ * Read top to bottom it answers four questions: how am I doing overall (the
+ * headline figures), which recent articles do people interact with
+ * (engagement), what is read most (top content), and how steadily am I
+ * publishing (activity). The full per-article breakdown follows — a table on
+ * a wide screen and a stack of cards on a narrow one.
+ *
+ * The charts read one larger page of the same endpoint (the author's 50 most
+ * recent published articles); the API has totals and per-article figures but
+ * no history, so no figure here claims a change over time it cannot show. The
+ * one trend — articles published in the last 30 days — is counted from real
+ * publication dates.
  */
 
 const PAGE_SIZE = 10;
+/** The endpoint's maximum page size, used for the charts. */
+const OVERVIEW_SIZE = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function Panel({
+  id,
+  eyebrow,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
+    >
+      <header className="space-y-1">
+        <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-accent uppercase">
+          {eyebrow}
+        </p>
+        <h2 id={id} className="text-lg font-semibold tracking-tight text-ink">
+          {title}
+        </h2>
+        <p className="text-sm text-muted">{description}</p>
+      </header>
+      {children}
+    </section>
+  );
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -35,6 +86,25 @@ export function MyAnalyticsPage() {
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  // The chart rows: one fetch per visit, independent of the table's paging.
+  const [overview, setOverview] = useState<{ rows: AnalyticsRow[]; total: number } | null>(null);
+  const [now] = useState(() => new Date());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    analyticsApi
+      .fetchOwnAnalytics({ page: 1, limit: OVERVIEW_SIZE }, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setOverview({ rows: data.articles, total: data.total });
+      })
+      .catch(() => {
+        // The charts are an addition; the headline figures and table still load.
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [reloadToken]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,6 +133,14 @@ export function MyAnalyticsPage() {
 
   const maxViews =
     state.status === 'ready' ? Math.max(0, ...state.data.articles.map((row) => row.views)) : 0;
+
+  // Newest first, so the last 30 days are always inside the overview page
+  // unless more than 50 were published in a month.
+  const recentCount =
+    overview?.rows.filter(
+      (row) =>
+        row.publishedAt && now.getTime() - new Date(row.publishedAt).getTime() <= 30 * DAY_MS,
+    ).length ?? 0;
 
   return (
     <div className="space-y-8">
@@ -94,17 +172,81 @@ export function MyAnalyticsPage() {
 
       {state.status === 'ready' && (
         <>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Views"
               value={state.data.totals.totalViews}
               icon="eye"
-              hint="Deduplicated per reader per day"
+              hint={
+                state.data.totals.publishedArticles > 0
+                  ? `≈ ${Math.round(state.data.totals.totalViews / state.data.totals.publishedArticles).toLocaleString()} per article`
+                  : 'Deduplicated per reader per day'
+              }
             />
-            <StatCard label="Likes" value={state.data.totals.totalLikes} icon="heart" />
-            <StatCard label="Comments" value={state.data.totals.totalComments} icon="comment" />
-            <StatCard label="Reposts" value={state.data.totals.totalReposts} icon="repost" />
+            <StatCard
+              label="Likes"
+              value={state.data.totals.totalLikes}
+              icon="heart"
+              // Per article, not "% of views": views are de-duplicated per reader
+              // per day and likes are not tied to a counted view, so that ratio
+              // can exceed 100% and would read as an error.
+              hint={
+                state.data.totals.publishedArticles > 0
+                  ? `≈ ${Math.round(state.data.totals.totalLikes / state.data.totals.publishedArticles).toLocaleString()} per article`
+                  : 'Across all your articles'
+              }
+            />
+            <StatCard
+              label="Comments · reposts"
+              value={state.data.totals.totalComments + state.data.totals.totalReposts}
+              icon="comment"
+              hint={`${countLabel(state.data.totals.totalComments, 'comment')}, ${countLabel(state.data.totals.totalReposts, 'repost')}`}
+            />
+            <StatCard
+              label="Articles"
+              value={state.data.totals.publishedArticles}
+              icon="fileText"
+              {...(recentCount > 0
+                ? { trend: `${String(recentCount)} in the last 30 days` }
+                : { hint: 'Published' })}
+            />
           </dl>
+
+          {overview && overview.rows.length > 0 && (
+            <>
+              <Panel
+                id="engagement-heading"
+                eyebrow="Engagement"
+                title="How readers respond"
+                description="Likes, comments and reposts on your most recent articles."
+              >
+                <EngagementChart rows={overview.rows} />
+              </Panel>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <Panel
+                  id="top-heading"
+                  eyebrow="Top content"
+                  title="Most read"
+                  description={
+                    overview.total > overview.rows.length
+                      ? `Ranked by views among your ${String(overview.rows.length)} most recent articles.`
+                      : 'Your articles ranked by views.'
+                  }
+                >
+                  <TopContent rows={overview.rows} />
+                </Panel>
+                <Panel
+                  id="activity-heading"
+                  eyebrow="Activity"
+                  title="Publishing rhythm"
+                  description="Articles published each month."
+                >
+                  <PublishingActivity rows={overview.rows} now={now} />
+                </Panel>
+              </div>
+            </>
+          )}
 
           {state.data.articles.length === 0 ? (
             <EmptyState
@@ -120,7 +262,7 @@ export function MyAnalyticsPage() {
           ) : (
             <section aria-labelledby="per-article-heading" className="space-y-4">
               <h2 id="per-article-heading" className="font-display text-lg font-semibold text-ink">
-                Per article
+                All articles
               </h2>
 
               <div className="hidden overflow-hidden rounded-xl border border-line bg-surface md:block">

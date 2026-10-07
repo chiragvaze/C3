@@ -23,9 +23,18 @@ export function AnimatedNumber({ value, className }: { value: number; className?
     if (!element || !animate) return;
 
     let frame = 0;
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
+
+      // Animation frames pause whenever the page is not painting (a
+      // background tab, a minimised window). The count must still land on the
+      // real figure, so a timer guarantees the final value regardless.
+      settle = setTimeout(() => {
+        cancelAnimationFrame(frame);
+        setDisplay(value);
+      }, DURATION_MS + 60);
 
       const start = performance.now();
       const tick = (now: number) => {
@@ -42,6 +51,7 @@ export function AnimatedNumber({ value, className }: { value: number; className?
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      clearTimeout(settle);
     };
   }, [value, animate]);
 

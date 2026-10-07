@@ -141,6 +141,7 @@ export function Dialog({
             icon="close"
             onClick={onClose}
             aria-label="Close dialog"
+            className="pointer-coarse:h-11 pointer-coarse:w-11"
           />
         </div>
 

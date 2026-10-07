@@ -46,7 +46,7 @@ export function ArticleCard({ article }: { article: PublicArticleSummary }) {
                 <li key={tag.id}>
                   <Link
                     to={`/explore?tag=${encodeURIComponent(tag.slug)}`}
-                    className="relative z-10 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] text-faint transition-colors hover:bg-subtle hover:text-ink"
+                    className="hit-area relative z-10 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] text-faint transition-colors hover:bg-subtle hover:text-ink"
                   >
                     #{tag.name}
                   </Link>
@@ -81,7 +81,7 @@ export function ArticleMeta({ article }: { article: PublicArticleSummary }) {
       {article.author && (
         <Link
           to={`/u/${encodeURIComponent(article.author.username)}`}
-          className="relative z-10 flex items-center gap-2 font-medium text-ink transition-colors hover:text-accent"
+          className="hit-area relative z-10 flex items-center gap-2 font-medium text-ink transition-colors hover:text-accent"
         >
           <Avatar name={article.author.fullName} src={article.author.profilePhoto} size="xs" />
           {article.author.fullName}
@@ -96,7 +96,7 @@ export function ArticleMeta({ article }: { article: PublicArticleSummary }) {
           </span>
           <Link
             to={`/categories/${encodeURIComponent(article.category.slug)}`}
-            className="relative z-10 transition-colors hover:text-ink"
+            className="hit-area relative z-10 transition-colors hover:text-ink"
           >
             {article.category.name}
           </Link>

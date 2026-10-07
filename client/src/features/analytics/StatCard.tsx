@@ -17,9 +17,15 @@ interface StatCardProps {
   icon?: IconName;
   /** A short line under the figure, e.g. what the number covers. */
   hint?: string;
+  /**
+   * A real, computed change — e.g. "2 in the last 30 days". Shown with an up
+   * arrow. Only pass one that the data actually supports; there is no
+   * historical series behind most figures, so most cards have none.
+   */
+  trend?: string;
 }
 
-export function StatCard({ label, value, icon, hint }: StatCardProps) {
+export function StatCard({ label, value, icon, hint, trend }: StatCardProps) {
   return (
     <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface p-5 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-raised">
       {/* A faint accent wash in the corner — enough to make the row feel
@@ -42,6 +48,12 @@ export function StatCard({ label, value, icon, hint }: StatCardProps) {
       <dd className="relative mt-2 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
         <AnimatedNumber value={value} />
       </dd>
+      {trend && (
+        <p className="relative mt-2 flex items-center gap-1 text-xs font-medium text-positive">
+          <Icon name="arrowUp" className="h-3 w-3" strokeWidth={2.2} />
+          {trend}
+        </p>
+      )}
       {hint && <p className="relative mt-2 text-xs text-faint">{hint}</p>}
     </div>
   );

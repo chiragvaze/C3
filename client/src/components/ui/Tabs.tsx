@@ -37,7 +37,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
               onClick={() => {
                 onChange(item.value);
               }}
-              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 ease-out-quint ${
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 pointer-coarse:h-11 pointer-coarse:px-4 text-xs font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 ease-out-quint ${
                 active
                   ? 'bg-brand text-on-brand shadow-[inset_0_1px_0_0_rgb(255_255_255/0.16)]'
                   : 'text-muted hover:bg-subtle hover:text-ink'
@@ -47,7 +47,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
               {item.count !== undefined && (
                 <span
                   className={`rounded-md px-1.5 py-px text-[0.6875rem] tabular-nums ${
-                    active ? 'bg-white/15 text-on-brand' : 'bg-subtle text-faint'
+                    active ? 'bg-white/15 text-on-brand' : 'bg-subtle text-muted'
                   }`}
                 >
                   {item.count}

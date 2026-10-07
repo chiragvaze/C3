@@ -45,6 +45,7 @@ export function MobileTabBar() {
 
   return (
     <nav
+      data-chrome="tabbar"
       aria-label="Primary"
       className="glass fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
@@ -105,23 +106,27 @@ function TabItem({ tab }: { tab: Tab }) {
         to={tab.to}
         {...(tab.end ? { end: true } : {})}
         className={({ isActive }) =>
-          `relative flex h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors ${
+          `relative flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors ${
             isActive ? 'text-ink' : 'text-faint hover:text-muted'
           }`
         }
       >
         {({ isActive }) => (
           <>
-            {isActive && (
-              <span
-                aria-hidden="true"
-                className="absolute top-0 h-0.5 w-6 rounded-full bg-accent shadow-[0_0_10px_var(--c3-accent)]"
+            {/* The active tab's glyph sits in a soft pill — a clear "you are
+                here" that does not rely on colour alone. */}
+            <span
+              aria-hidden="true"
+              className={`flex h-7 w-12 items-center justify-center rounded-full transition-[background-color,transform] duration-200 ease-out-quint ${
+                isActive ? 'bg-accent-soft' : 'scale-90'
+              }`}
+            >
+              <Icon
+                name={tab.icon ?? 'home'}
+                className={`h-5 w-5 ${isActive ? 'text-accent' : ''}`}
+                {...(isActive ? { strokeWidth: 2 } : {})}
               />
-            )}
-            <Icon
-              name={tab.icon ?? 'home'}
-              className={`h-5 w-5 ${isActive ? 'text-accent' : ''}`}
-            />
+            </span>
             {tab.label}
           </>
         )}

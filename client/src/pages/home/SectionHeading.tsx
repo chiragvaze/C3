@@ -43,7 +43,7 @@ export function SectionHeading({
       {to && linkLabel && (
         <Link
           to={to}
-          className="group flex shrink-0 items-center gap-1 rounded-md pb-1 text-xs font-medium text-muted transition-colors hover:text-accent"
+          className="group hit-area flex shrink-0 items-center gap-1 rounded-md pb-1 text-xs font-medium text-muted transition-colors hover:text-accent"
         >
           {linkLabel}
           <Icon

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { controlClass } from '../../components/ui/buttonStyles';
 
 /**
  * Write a comment or a reply.
@@ -73,9 +74,7 @@ export function CommentForm({
           setContent(event.target.value);
           setError(null);
         }}
-        className={`w-full rounded-lg border bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink transition-colors placeholder:text-faint ${
-          tooLong ? 'border-danger' : 'border-line hover:border-line-strong'
-        }`}
+        className={controlClass(tooLong, 'block resize-y py-2.5 leading-relaxed')}
       />
 
       <div className="flex items-center justify-between gap-3">

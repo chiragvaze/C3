@@ -409,14 +409,21 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* The action bar follows the author down a long draft, so Save and
-          Submit are never a scroll away (docs/UI-UX.md §7). */}
-      <div className="glass sticky top-[4.5rem] z-30 -mx-2 rounded-xl border px-3 py-2.5 sm:mx-0">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex min-w-0 items-center gap-2">
+          Submit are never a scroll away (docs/UI-UX.md §7). It is always one
+          row: on a phone the actions scroll sideways under the status rather
+          than stacking into a bar that eats half the screen. */}
+      <div className="glass sticky top-[4.5rem] z-30 -mx-2 rounded-xl border px-2 py-2 sm:mx-0 sm:px-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               to="/dashboard/articles"
               aria-label="Back to my articles"
-              className={buttonClass({ variant: 'ghost', size: 'sm', iconOnly: true })}
+              className={buttonClass({
+                variant: 'ghost',
+                size: 'sm',
+                iconOnly: true,
+                className: 'pointer-coarse:h-11 pointer-coarse:w-11',
+              })}
             >
               <Icon name="chevronLeft" className="h-4 w-4" />
             </Link>
@@ -432,17 +439,36 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
               <span
                 role="status"
                 aria-live="polite"
-                className={`hidden items-center gap-1.5 text-xs sm:flex ${
+                className={`flex items-center gap-1.5 text-xs ${
                   saveState.status === 'error' ? 'text-danger' : 'text-faint'
                 }`}
               >
-                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${saveTone}`} />
-                {saveLabel || 'All changes save automatically'}
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-300 ${saveTone} ${
+                    saveState.status === 'saving' ? 'animate-pulse' : ''
+                  }`}
+                />
+                {/* On a phone the dot alone carries the state; the words are
+                    still announced. */}
+                <span className="max-md:sr-only">
+                  {saveLabel || 'All changes save automatically'}
+                </span>
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar -my-1 flex min-w-0 items-center gap-2 overflow-x-auto py-1 [mask-image:linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)] sm:[mask-image:none]">
+            <span aria-hidden="true" className="w-1 shrink-0 sm:hidden" />
+            {editable && !previewing && (
+              <a
+                href="#article-details"
+                className={`xl:hidden ${buttonClass({ variant: 'ghost', size: 'sm' })}`}
+              >
+                <Icon name="sliders" className="h-3.5 w-3.5" />
+                Details
+              </a>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -530,23 +556,6 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
             )}
           </div>
         </div>
-
-        {/* On a phone the save state moves under the buttons rather than
-            competing with them for the same row. */}
-        <p
-          role="status"
-          aria-live="polite"
-          className={`mt-1.5 flex items-center gap-1.5 text-xs sm:hidden ${
-            saveState.status === 'error' ? 'text-danger' : 'text-faint'
-          }`}
-        >
-          {editable && (
-            <>
-              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${saveTone}`} />
-              {saveLabel || 'All changes save automatically'}
-            </>
-          )}
-        </p>
       </div>
 
       <div className="space-y-4">
@@ -617,7 +626,10 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
             <ArticleEditor initialContent={initialContent} onChange={handleContentChange} />
           </div>
 
-          <aside className="space-y-4 xl:sticky xl:top-[9.5rem] xl:self-start">
+          <aside
+            id="article-details"
+            className="scroll-mt-36 space-y-4 xl:sticky xl:top-[9.5rem] xl:self-start"
+          >
             <Card padding="md" className="space-y-6">
               <div className="space-y-1">
                 <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
@@ -698,7 +710,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
                           onClick={() => {
                             toggleTag(tag.id);
                           }}
-                          className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-xs transition-[background-color,color,box-shadow] duration-150 ring-1 ring-inset ${
+                          className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-xs transition-[background-color,color,box-shadow] duration-150 ring-1 ring-inset pointer-coarse:py-2 ${
                             selected
                               ? 'bg-accent-soft text-accent ring-accent/40'
                               : 'bg-surface text-muted ring-line hover:bg-subtle hover:text-ink'

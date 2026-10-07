@@ -15,9 +15,21 @@ interface RevealProps {
   delay?: number;
   className?: string;
   as?: 'div' | 'section' | 'li';
+  /**
+   * The entrance, by role: `up` (default) for ordinary sections, `scale` for
+   * featured content, `blur` for hero-level copy, `left` for editorial
+   * sections that read across. All are opacity + transform (+ a short blur).
+   */
+  variant?: 'up' | 'scale' | 'blur' | 'left';
 }
 
-export function Reveal({ children, delay = 0, className, as: Tag = 'div' }: RevealProps) {
+export function Reveal({
+  children,
+  delay = 0,
+  className,
+  as: Tag = 'div',
+  variant = 'up',
+}: RevealProps) {
   const ref = useRef<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
@@ -52,6 +64,7 @@ export function Reveal({ children, delay = 0, className, as: Tag = 'div' }: Reve
       }}
       className={className}
       style={style}
+      data-reveal-variant={variant === 'up' ? undefined : variant}
     >
       {children}
     </Tag>

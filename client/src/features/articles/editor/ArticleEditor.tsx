@@ -44,7 +44,7 @@ export function ArticleEditor({ initialContent, onChange }: ArticleEditorProps) 
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-accent/40 focus-within:shadow-raised">
+    <div className="overflow-clip rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-accent/40 focus-within:shadow-raised">
       <EditorToolbar editor={editor} />
       <EditorContent editor={editor} />
 

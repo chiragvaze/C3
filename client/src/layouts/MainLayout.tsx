@@ -72,7 +72,15 @@ function usePageTransition(ref: RefObject<HTMLElement | null>) {
     }
     if (navigationType === 'REPLACE') return;
 
-    if (navigationType === 'PUSH') window.scrollTo({ top: 0, behavior: 'instant' });
+    if (navigationType === 'PUSH') {
+      try {
+        // `instant` overrides the stylesheet's smooth scrolling for a page change.
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } catch {
+        // An engine that rejects the `instant` value still gets to the top.
+        window.scrollTo(0, 0);
+      }
+    }
 
     const element = ref.current;
     if (!element || prefersReducedMotion() || typeof element.animate !== 'function') return;

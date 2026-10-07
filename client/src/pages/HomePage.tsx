@@ -18,7 +18,10 @@ import {
   Skeleton,
   SkeletonText,
 } from '../components/ui/Skeleton';
+import { C3Mark } from '../components/brand/Logo';
 import { HeroVisual } from './home/HeroVisual';
+import { IdentitySection } from './home/IdentitySection';
+import { ECOSYSTEM } from './home/ecosystem';
 import { HomeDashboard } from './home/HomeDashboard';
 import { SectionHeading } from './home/SectionHeading';
 
@@ -169,7 +172,7 @@ export function HomePage() {
               >
                 <SectionHeading
                   id="trending-heading"
-                  title="Trending"
+                  title="Trending in C3"
                   to="/trending"
                   linkLabel="See all"
                   compact
@@ -225,6 +228,7 @@ export function HomePage() {
 
       {!signedIn && (
         <>
+          <IdentitySection />
           <HowItWorks />
           <CallToAction />
         </>
@@ -233,41 +237,55 @@ export function HomePage() {
   );
 }
 
-/** The anonymous visitor's first impression (docs/PRD.md §9). */
+/**
+ * The anonymous visitor's first impression (docs/PRD.md §9).
+ *
+ * Built to be understood in a glance: what C3 is (the headline), who it is for
+ * and what happens to your writing (one sentence), what to do next (two
+ * buttons), and the ecosystem itself drawn beside it — or, on a phone, as a
+ * single row of stages under the buttons.
+ */
 function Hero({ data }: { data: HomeData | null }) {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="relative grid items-center gap-10 pt-2 sm:pt-6 lg:grid-cols-[1.08fr_0.92fr] lg:gap-6 lg:pt-10"
+      className="relative grid items-center gap-10 pt-2 sm:pt-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:pt-8"
     >
-      <div className="space-y-7">
-        <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-line bg-surface/70 py-1 pr-3 pl-1.5 text-xs text-muted shadow-card">
-          <span className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[0.625rem] font-medium tracking-[0.12em] text-accent uppercase">
-            <span className="h-1.5 w-1.5 rounded-full bg-positive" aria-hidden="true" />
+      <div className="min-w-0 space-y-7">
+        <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-line bg-surface/70 py-1 pr-3 pl-1 text-xs text-muted shadow-card">
+          <span className="flex items-center gap-1.5 rounded-full bg-accent-soft py-0.5 pr-2 pl-1 font-mono text-[0.625rem] font-medium tracking-[0.12em] text-accent uppercase">
+            <C3Mark animated className="h-4 w-4 text-ink" />
             C3
           </span>
-          The Core Coding Committee's publication
+          Core Coding Committee
         </p>
 
         <div className="space-y-5">
           <h1
             id="hero-heading"
-            className="animate-rise text-[2.75rem] leading-[1.02] font-bold tracking-[-0.045em] text-ink [animation-delay:60ms] [animation-fill-mode:both] xs:text-5xl sm:text-6xl lg:text-[4.25rem]"
+            className="animate-blur-in text-[2.6rem] leading-[1.02] font-bold tracking-[-0.045em] text-ink [animation-delay:60ms] [animation-fill-mode:both] xs:text-5xl sm:text-6xl lg:text-[4.1rem]"
           >
             Write. Review.
             <br />
-            <span className="text-gradient">Publish.</span>
+            Publish. <span className="text-gradient">Grow.</span>
           </h1>
-          <p className="animate-rise max-w-xl text-base leading-relaxed text-muted [animation-delay:120ms] [animation-fill-mode:both] sm:text-lg">
-            Technical writing by students and faculty — peer-reviewed by the committee and published
-            to an open archive anyone can read. No account needed to start reading.
+          <p className="animate-blur-in max-w-xl text-base leading-relaxed text-muted [animation-delay:160ms] [animation-fill-mode:both] sm:text-lg">
+            The college's home for technical writing. Students and faculty publish what they build —
+            every article is peer-reviewed by the committee, then kept in an open archive anyone can
+            read.
           </p>
         </div>
 
-        <div className="animate-rise flex flex-wrap gap-3 [animation-delay:180ms] [animation-fill-mode:both]">
-          <Link to="/articles" className={buttonClass({ variant: 'primary', size: 'lg' })}>
+        <div className="animate-rise flex flex-wrap gap-3 [animation-delay:240ms] [animation-fill-mode:both]">
+          <Link
+            to="/articles"
+            className={buttonClass({ variant: 'primary', size: 'lg', className: 'group' })}
+          >
             Start reading
-            <Icon name="arrowRight" className="h-4 w-4" />
+            <Icon
+              name="arrowRight"
+              className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+            />
           </Link>
           <Link to="/register" className={buttonClass({ variant: 'glass', size: 'lg' })}>
             <Icon name="pen" className="h-4 w-4" />
@@ -275,7 +293,9 @@ function Hero({ data }: { data: HomeData | null }) {
           </Link>
         </div>
 
-        <dl className="animate-rise grid max-w-md grid-cols-3 gap-4 border-t border-line pt-6 [animation-delay:240ms] [animation-fill-mode:both]">
+        <PipelineStrip />
+
+        <dl className="animate-rise grid max-w-md grid-cols-3 gap-4 border-t border-line pt-6 [animation-delay:320ms] [animation-fill-mode:both]">
           <HeroStat label="Published articles">
             {data ? (
               <AnimatedNumber value={data.publishedTotal} />
@@ -302,9 +322,37 @@ function Hero({ data }: { data: HomeData | null }) {
       </div>
 
       <div className="hidden lg:block">
-        <HeroVisual latest={data?.latest[0] ?? null} categories={data?.categories ?? []} />
+        <HeroVisual latest={data?.latest[0] ?? null} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The ecosystem as one line of stages, for screens without room for the
+ * orbit. Scrolls sideways on the narrowest phones rather than shrinking the
+ * labels below legibility.
+ */
+function PipelineStrip() {
+  return (
+    <ol
+      aria-label="How C3 works"
+      className="animate-rise no-scrollbar -mx-4 flex snap-x scroll-px-4 items-center gap-1.5 overflow-x-auto px-4 [animation-delay:280ms] [animation-fill-mode:both] lg:hidden"
+    >
+      {ECOSYSTEM.map((stage, index) => (
+        <li key={stage.key} className="flex shrink-0 snap-start items-center gap-1.5">
+          <span className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 py-1 pr-2.5 pl-1 text-xs font-medium text-ink shadow-card">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
+              <Icon name={stage.icon} className="h-3.5 w-3.5" />
+            </span>
+            {stage.label}
+          </span>
+          {index < ECOSYSTEM.length - 1 && (
+            <span aria-hidden="true" className="h-px w-3 bg-line-strong" />
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -338,16 +386,16 @@ function FeaturedSection({ articles }: { articles: PublicArticleSummary[] }) {
       {/* Two picks sit side by side as equals; three get a lead and a stack. */}
       {rest.length === 1 && rest[0] ? (
         <div className="grid gap-4 md:grid-cols-2">
-          <Reveal>
+          <Reveal variant="scale">
             <ArticleTile article={lead} size="lead" />
           </Reveal>
-          <Reveal delay={80}>
+          <Reveal variant="scale" delay={80}>
             <ArticleTile article={rest[0]} size="lead" />
           </Reveal>
         </div>
       ) : (
         <div className={`grid gap-4 ${rest.length > 0 ? 'lg:grid-cols-[1.35fr_1fr]' : ''}`}>
-          <Reveal>
+          <Reveal variant="scale">
             <ArticleTile article={lead} size="lead" />
           </Reveal>
 
@@ -469,7 +517,7 @@ function HowItWorks() {
 
 function CallToAction() {
   return (
-    <Reveal>
+    <Reveal variant="blur">
       <section
         aria-labelledby="cta-heading"
         className="gradient-border relative overflow-hidden rounded-2xl bg-surface/70 px-6 py-12 text-center shadow-raised sm:px-12 sm:py-16"

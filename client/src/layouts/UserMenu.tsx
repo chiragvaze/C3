@@ -104,7 +104,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
             // keeps the menu from lingering over the next page.
             setOpen(false);
           }}
-          className="glass animate-pop absolute right-0 z-50 mt-2.5 w-64 origin-top-right rounded-xl border p-1.5"
+          className="popover animate-pop absolute right-0 z-50 mt-2.5 w-64 origin-top-right rounded-xl border p-1.5"
         >
           <Link
             to={profilePath(user.profile.username)}

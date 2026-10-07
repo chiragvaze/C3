@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 
 /**
  * The C3 mark and its lockups.
@@ -20,11 +20,28 @@ const SEGMENTS = [
   'M10.55 7.61A10 10 0 0 1 23.07 8.93',
 ] as const;
 
+/**
+ * Where each segment starts its entrance from: a few units outward along the
+ * direction of its own midpoint, so the three arrive from three sides and
+ * close in on the node.
+ */
+const ASSEMBLE_FROM = [
+  { dx: '0.5px', dy: '5px' },
+  { dx: '-5px', dy: '0px' },
+  { dx: '0.5px', dy: '-5px' },
+] as const;
+
 interface MarkProps {
   className?: string;
   /** `brand` uses the indigo→cyan gradient; `mono` inherits `currentColor`. */
   tone?: 'brand' | 'mono';
-  /** Draws the segments in once on mount. For the hero and loading states. */
+  /**
+   * Assembles the mark once on mount: Core, Coding and Committee rotate in
+   * around the centre, then the Community node lands with a single halo.
+   * ~850ms in total. For brand moments only — the loading screen, the hero,
+   * the auth pages and the header's first paint. Reduced motion skips straight
+   * to the final frame (the global rule in index.css).
+   */
   animated?: boolean;
   /** Accessible name. Omit when a visible "C3" sits beside the mark. */
   title?: string;
@@ -47,6 +64,7 @@ export function C3Mark({
       role={title ? 'img' : undefined}
       aria-hidden={title ? undefined : true}
       focusable="false"
+      overflow="visible"
     >
       {title && <title>{title}</title>}
       {tone === 'brand' && (
@@ -66,26 +84,45 @@ export function C3Mark({
         </defs>
       )}
 
-      {SEGMENTS.map((d, index) => (
-        <path
-          key={d}
-          d={d}
-          stroke={stroke}
-          strokeWidth={4.6}
-          strokeLinecap="butt"
-          {...(animated
-            ? {
-                pathLength: 1,
-                strokeDasharray: 1,
-                style: {
-                  ['--c3-draw-length' as string]: 1,
-                  strokeDashoffset: 1,
-                  animation: `draw 620ms var(--ease-out-quint) ${String(120 + index * 110)}ms forwards`,
-                },
-              }
-            : {})}
+      {SEGMENTS.map((d, index) => {
+        const from = ASSEMBLE_FROM[index] ?? ASSEMBLE_FROM[0];
+        return (
+          <path
+            key={d}
+            d={d}
+            stroke={stroke}
+            strokeWidth={4.6}
+            strokeLinecap="butt"
+            style={
+              animated
+                ? ({
+                    '--c3-dx': from.dx,
+                    '--c3-dy': from.dy,
+                    transformOrigin: '16px 16px',
+                    opacity: 0,
+                    animation: `c3-segment-in 560ms var(--ease-out-quint) ${String(index * 90)}ms forwards`,
+                  } as CSSProperties)
+                : undefined
+            }
+          />
+        );
+      })}
+
+      {animated && (
+        <circle
+          cx="16"
+          cy="16"
+          r="3.1"
+          fill="none"
+          stroke="var(--c3-accent)"
+          strokeWidth={0.8}
+          style={{
+            transformOrigin: '16px 16px',
+            opacity: 0,
+            animation: 'c3-halo 700ms var(--ease-out-quint) 600ms forwards',
+          }}
         />
-      ))}
+      )}
 
       <circle
         cx="16"
@@ -97,7 +134,7 @@ export function C3Mark({
             ? {
                 transformOrigin: '16px 16px',
                 opacity: 0,
-                animation: 'core-in 420ms var(--ease-spring) 520ms forwards',
+                animation: 'c3-node-in 380ms var(--ease-out-quint) 470ms forwards',
               }
             : undefined
         }

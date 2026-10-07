@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import * as articleApi from '../../features/articles/article.api';
 import * as analyticsApi from '../../features/analytics/analytics.api';
 import * as discoveryApi from '../../features/discovery/discovery.api';
+import * as categoryFollowApi from '../../features/categories/categoryFollow.api';
 import type { AuthUser } from '../../features/auth/auth.types';
 import type { ArticleSummary, PublicArticleSummary } from '../../features/articles/article.types';
 import type { AnalyticsTotals } from '../../features/analytics/analytics.types';
@@ -17,6 +18,8 @@ import { Skeleton, StatGridSkeleton } from '../../components/ui/Skeleton';
 import { buttonClass } from '../../components/ui/buttonStyles';
 import { isAdminRole, isReviewerRole, profilePath } from '../../layouts/navigation';
 import { SectionHeading } from './SectionHeading';
+import { ContinueReading } from './ContinueReading';
+import { InterestsOnboarding } from './InterestsOnboarding';
 
 /**
  * The signed-in reader's overview at the top of the home page
@@ -36,6 +39,11 @@ interface Overview {
   mine: { articles: ArticleSummary[]; total: number } | null;
   totals: AnalyticsTotals | null;
   feed: PublicArticleSummary[];
+  /**
+   * How many categories the reader follows. With none, the server's feed is
+   * simply Latest (Phase 9 decision BD-7), and the section says so.
+   */
+  following: number;
 }
 
 function greeting(now: Date): string {
@@ -48,6 +56,8 @@ function greeting(now: Date): string {
 export function HomeDashboard({ user }: { user: AuthUser }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [now] = useState(() => new Date());
+  // Bumped after onboarding follows topics, so the feed reflects them at once.
+  const [feedToken, setFeedToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,10 +75,14 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
         .fetchFeed({ limit: 3 }, controller.signal)
         .then((result) => result.articles)
         .catch(() => []),
+      categoryFollowApi
+        .fetchFollowedCategories(controller.signal)
+        .then((result) => result.categories.length)
+        .catch(() => 0),
     ])
-      .then(([mine, totals, feed]) => {
+      .then(([mine, totals, feed, following]) => {
         if (controller.signal.aborted) return;
-        setOverview({ mine, totals, feed });
+        setOverview({ mine, totals, feed, following });
       })
       .catch(() => {
         // Each request already degrades to empty above.
@@ -78,6 +92,27 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
       controller.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (feedToken === 0) return;
+    const controller = new AbortController();
+    discoveryApi
+      .fetchFeed({ limit: 3 }, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setOverview((current) =>
+          current
+            ? { ...current, feed: result.articles, following: Math.max(1, current.following) }
+            : current,
+        );
+      })
+      .catch(() => {
+        // The previous feed stays on screen.
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [feedToken]);
 
   const firstName = user.profile.fullName.split(' ')[0] ?? user.profile.fullName;
 
@@ -172,10 +207,17 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
         </nav>
       </section>
 
+      <InterestsOnboarding
+        userId={user.id}
+        onFollowed={() => {
+          setFeedToken((token) => token + 1);
+        }}
+      />
+
       <section aria-labelledby="overview-heading">
         <SectionHeading
           id="overview-heading"
-          eyebrow="Overview"
+          eyebrow="Your activity"
           title="Your writing"
           to="/dashboard/analytics"
           linkLabel="Full analytics"
@@ -185,7 +227,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
           <StatGridSkeleton cards={4} />
         ) : (
           // A sideways-scrolling strip on phones, a grid from `sm`.
-          <dl className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&>*]:w-[70%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto">
+          <dl className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&>*]:w-[70%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto">
             <StatCard
               label="Published"
               value={overview.totals?.publishedArticles ?? 0}
@@ -256,6 +298,8 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
         </section>
       )}
 
+      <ContinueReading userId={user.id} />
+
       {overview === null ? (
         <div className="space-y-4">
           <Skeleton className="h-7 w-40" />
@@ -270,8 +314,10 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
           <section aria-labelledby="for-you-heading">
             <SectionHeading
               id="for-you-heading"
-              eyebrow="For you"
-              title="From the topics you follow"
+              eyebrow={overview.following > 0 ? 'Recommended for you' : 'Latest on C3'}
+              title={
+                overview.following > 0 ? 'From the topics you follow' : 'Fresh from the committee'
+              }
               to="/feed"
               linkLabel="Open my feed"
             />

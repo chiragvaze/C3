@@ -115,7 +115,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   }
 
   const itemClass = (active: boolean) =>
-    `flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-semibold transition-[background-color,color] duration-100 ${
+    `flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-semibold transition-[background-color,color] duration-100 pointer-coarse:h-11 pointer-coarse:min-w-11 ${
       active ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-subtle hover:text-ink'
     }`;
 
@@ -123,7 +123,9 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="no-scrollbar flex items-center gap-0.5 overflow-x-auto border-b border-line bg-surface/95 px-2 py-1.5 backdrop-blur-sm"
+      // Sticks under the editor's action bar while a long draft scrolls, so
+      // formatting is never a scroll away; scrolls sideways on a phone.
+      className="no-scrollbar sticky top-[7.9rem] z-20 flex items-center gap-0.5 overflow-x-auto border-b border-line bg-surface/95 px-2 py-1.5 backdrop-blur-sm"
     >
       {buttons.map((button) => (
         <span key={button.title} className="flex shrink-0 items-center gap-0.5">

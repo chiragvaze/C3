@@ -158,10 +158,10 @@ export function CheckboxField({ id, label, className = '', ...inputProps }: Chec
       <input
         id={id}
         type="checkbox"
-        className="h-4 w-4 rounded border-line-strong accent-[var(--c3-brand)]"
+        className="h-4 w-4 rounded border-line-strong accent-[var(--c3-brand)] pointer-coarse:h-6 pointer-coarse:w-6"
         {...inputProps}
       />
-      <label htmlFor={id} className="text-sm text-ink">
+      <label htmlFor={id} className="text-sm text-ink pointer-coarse:py-2.5">
         {label}
       </label>
     </div>

@@ -43,7 +43,10 @@ export function AppHeader() {
 
   return (
     <header
-      className={`sticky top-0 z-40 px-2 transition-[padding] duration-300 ease-out-quint sm:px-4 ${
+      data-chrome="header"
+      // A fixed outer height: the bar shrinks inside it on scroll, so the page
+      // below never moves when it does (no scroll-triggered layout shift).
+      className={`sticky top-0 z-40 h-16 px-2 transition-[padding] duration-300 ease-out-quint sm:h-[4.25rem] sm:px-4 ${
         scrolled ? 'pt-2' : 'pt-2 sm:pt-3'
       }`}
     >
@@ -57,9 +60,12 @@ export function AppHeader() {
           aria-label="C3 home"
           className="group flex shrink-0 items-center rounded-lg px-1 py-1"
         >
+          {/* The header mounts once per visit, so the mark assembles on the
+              first paint only — never again on navigation. */}
           <Logo
             variant="wordmark"
             size="md"
+            animated
             className="transition-transform duration-300 ease-spring group-hover:scale-[1.03]"
           />
         </Link>
@@ -157,7 +163,7 @@ export function AppHeader() {
             aria-label="Open menu"
             className={`lg:hidden ${
               signedIn
-                ? 'flex h-9.5 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface/60 p-0.5 pr-2 transition-colors hover:border-line-strong'
+                ? 'flex h-9.5 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface/60 p-0.5 pr-2 transition-colors hover:border-line-strong pointer-coarse:h-11 pointer-coarse:pr-2.5'
                 : buttonClass({ variant: 'ghost', size: 'md', iconOnly: true })
             }`}
           >

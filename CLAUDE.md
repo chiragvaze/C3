@@ -409,7 +409,9 @@ Use the documented UI/UX system:
 
 -   hybrid editorial + modern social style
 -   professional college-oriented interface
--   desktop-first scope
+-   mobile-first responsive design, progressively enhanced for tablet
+    and desktop (`docs/UI-UX.md` §16) — never desktop-only, never
+    squeezed down from a desktop layout
 -   light/dark mode
 -   subtle college branding
 -   CCC as the primary brand

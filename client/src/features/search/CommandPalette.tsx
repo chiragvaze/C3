@@ -48,8 +48,26 @@ import {
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 180;
 
-type Group = 'Articles' | 'People' | 'Categories' | 'Go to' | 'Actions';
-const GROUP_ORDER: readonly Group[] = ['Articles', 'People', 'Categories', 'Go to', 'Actions'];
+type Group = 'Articles' | 'People' | 'Categories' | 'Actions' | 'Navigation';
+const GROUP_ORDER: readonly Group[] = ['Articles', 'People', 'Categories', 'Actions', 'Navigation'];
+
+/**
+ * Typed prefixes narrow the palette, the way developer tools do:
+ * `>` commands only, `@` people only, `#` categories only.
+ */
+type Scope = 'all' | 'commands' | 'people' | 'categories';
+const SCOPES: ReadonlyArray<{ prefix: string; scope: Exclude<Scope, 'all'>; label: string }> = [
+  { prefix: '>', scope: 'commands', label: 'Commands' },
+  { prefix: '@', scope: 'people', label: 'People' },
+  { prefix: '#', scope: 'categories', label: 'Categories' },
+];
+
+function parseQuery(query: string): { scope: Scope; term: string } {
+  const match = SCOPES.find((entry) => query.startsWith(entry.prefix));
+  return match
+    ? { scope: match.scope, term: query.slice(1).trim() }
+    : { scope: 'all', term: query.trim() };
+}
 
 interface PaletteItem {
   id: string;
@@ -82,8 +100,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [remote, setRemote] = useState<Remote>({ status: 'idle' });
   const [categories, setCategories] = useState<Category[]>(categoryCache ?? []);
 
-  const trimmed = query.trim();
-  const searching = trimmed.length >= MIN_QUERY;
+  const { scope, term: trimmed } = parseQuery(query);
+  const scopeLabel = SCOPES.find((entry) => entry.scope === scope)?.label ?? null;
+  // Remote search runs for a plain query or an `@people` one; commands and
+  // categories are matched locally and never touch the network.
+  const searching = trimmed.length >= MIN_QUERY && (scope === 'all' || scope === 'people');
 
   const go = useCallback(
     (to: string) => {
@@ -128,14 +149,17 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     if (!searching) return;
 
     const controller = new AbortController();
+    const peopleOnly = scope === 'people';
     const timer = setTimeout(() => {
       Promise.all([
+        peopleOnly
+          ? Promise.resolve([])
+          : discoveryApi
+              .fetchExplore({ q: trimmed, limit: 5 }, controller.signal)
+              .then((result) => result.articles)
+              .catch(() => []),
         discoveryApi
-          .fetchExplore({ q: trimmed, limit: 5 }, controller.signal)
-          .then((result) => result.articles)
-          .catch(() => []),
-        discoveryApi
-          .searchUsers(trimmed, { limit: 4 }, controller.signal)
+          .searchUsers(trimmed, { limit: peopleOnly ? 8 : 4 }, controller.signal)
           .then((result) => result.users)
           .catch(() => []),
       ])
@@ -153,7 +177,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searching, trimmed]);
+  }, [searching, trimmed, scope]);
 
   const commands = useMemo<PaletteItem[]>(() => {
     const signedIn = status === 'authenticated' && user !== null;
@@ -167,115 +191,89 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
     const navigation: PaletteItem[] = links.map((link) => ({
       id: `go:${link.to}`,
-      group: 'Go to',
+      group: 'Navigation',
       label: link.label,
       icon: link.icon,
+      hint: link.to,
       keywords: link.to,
       run: () => {
         go(link.to);
       },
     }));
 
+    const action = (
+      id: string,
+      label: string,
+      icon: IconName,
+      keywords: string,
+      run: () => void,
+      hint?: string,
+    ): PaletteItem => ({
+      id,
+      group: 'Actions',
+      label,
+      icon,
+      keywords,
+      run,
+      ...(hint ? { hint } : {}),
+    });
+
+    const actions: PaletteItem[] = signedIn
+      ? [
+          action('act:write', 'Write an article', 'pen', 'new draft compose editor create', () => {
+            go('/write');
+          }),
+          action('act:saved', 'View bookmarks', 'bookmark', 'saved bookmarks reading list', () => {
+            go('/saved');
+          }),
+          action(
+            'act:profile',
+            'Open my profile',
+            'user',
+            'profile me account portfolio',
+            () => {
+              go(profilePath(user.profile.username));
+            },
+            `@${user.profile.username}`,
+          ),
+          action('act:analytics', 'View my analytics', 'barChart', 'stats views readership', () => {
+            go('/dashboard/analytics');
+          }),
+        ]
+      : [
+          action('act:login', 'Sign in', 'logIn', 'login account', () => {
+            go('/login');
+          }),
+          action('act:register', 'Create an account', 'userPlus', 'register sign up join', () => {
+            go('/register');
+          }),
+        ];
+
+    actions.push(
+      action('act:theme-light', 'Switch to light theme', 'sun', 'appearance mode', () => {
+        setPreference('light');
+        onClose();
+      }),
+      action('act:theme-dark', 'Switch to dark theme', 'moon', 'appearance mode', () => {
+        setPreference('dark');
+        onClose();
+      }),
+      action('act:theme-system', 'Use system theme', 'monitor', 'appearance mode auto', () => {
+        setPreference('system');
+        onClose();
+      }),
+    );
+
     if (signedIn) {
-      navigation.push({
-        id: 'go:profile',
-        group: 'Go to',
-        label: 'Your profile',
-        icon: 'user',
-        hint: `@${user.profile.username}`,
-        run: () => {
-          go(profilePath(user.profile.username));
-        },
-      });
+      actions.push(
+        action('act:signout', 'Sign out', 'logOut', 'logout', () => {
+          onClose();
+          void signOut().then(() => navigate('/', { replace: true }));
+        }),
+      );
     }
 
-    const actions: PaletteItem[] = [
-      ...(signedIn
-        ? [
-            {
-              id: 'act:write',
-              group: 'Actions' as const,
-              label: 'Write a new article',
-              icon: 'pen' as IconName,
-              keywords: 'new draft compose editor',
-              run: () => {
-                go('/write');
-              },
-            },
-          ]
-        : [
-            {
-              id: 'act:login',
-              group: 'Actions' as const,
-              label: 'Sign in',
-              icon: 'logIn' as IconName,
-              keywords: 'login account',
-              run: () => {
-                go('/login');
-              },
-            },
-            {
-              id: 'act:register',
-              group: 'Actions' as const,
-              label: 'Create an account',
-              icon: 'userPlus' as IconName,
-              keywords: 'register sign up join',
-              run: () => {
-                go('/register');
-              },
-            },
-          ]),
-      {
-        id: 'act:theme-light',
-        group: 'Actions',
-        label: 'Switch to light theme',
-        icon: 'sun',
-        keywords: 'appearance mode',
-        run: () => {
-          setPreference('light');
-          onClose();
-        },
-      },
-      {
-        id: 'act:theme-dark',
-        group: 'Actions',
-        label: 'Switch to dark theme',
-        icon: 'moon',
-        keywords: 'appearance mode',
-        run: () => {
-          setPreference('dark');
-          onClose();
-        },
-      },
-      {
-        id: 'act:theme-system',
-        group: 'Actions',
-        label: 'Use system theme',
-        icon: 'monitor',
-        keywords: 'appearance mode auto',
-        run: () => {
-          setPreference('system');
-          onClose();
-        },
-      },
-      ...(signedIn
-        ? [
-            {
-              id: 'act:signout',
-              group: 'Actions' as const,
-              label: 'Sign out',
-              icon: 'logOut' as IconName,
-              keywords: 'logout',
-              run: () => {
-                onClose();
-                void signOut().then(() => navigate('/', { replace: true }));
-              },
-            },
-          ]
-        : []),
-    ];
-
-    return [...navigation, ...actions];
+    return [...actions, ...navigation];
   }, [status, user, go, onClose, setPreference, signOut, navigate]);
 
   const items = useMemo<PaletteItem[]>(() => {
@@ -283,16 +281,19 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const matches = (text: string) => text.toLowerCase().includes(needle);
 
     const localCommands =
-      needle === ''
-        ? commands
-        : commands.filter((item) => matches(item.label) || matches(item.keywords ?? ''));
+      scope === 'people' || scope === 'categories'
+        ? []
+        : needle === ''
+          ? commands
+          : commands.filter((item) => matches(item.label) || matches(item.keywords ?? ''));
 
+    // `#` lists every category; a plain query shows the few that match.
     const categoryItems: PaletteItem[] =
-      needle === ''
+      scope === 'people' || scope === 'commands' || (scope === 'all' && needle === '')
         ? []
         : categories
             .filter((category) => matches(category.name))
-            .slice(0, 4)
+            .slice(0, scope === 'categories' ? 20 : 4)
             .map((category) => ({
               id: `cat:${category.id}`,
               group: 'Categories',
@@ -337,7 +338,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
     const all = [...remoteItems, ...categoryItems, ...localCommands];
 
-    if (searching) {
+    if (searching && scope === 'all') {
       all.push({
         id: 'act:search-all',
         group: 'Actions',
@@ -351,7 +352,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
     // Stable visual grouping; the flat order is what the arrow keys walk.
     return GROUP_ORDER.flatMap((group) => all.filter((item) => item.group === group));
-  }, [commands, categories, remote, searching, trimmed, go]);
+  }, [commands, categories, remote, searching, scope, trimmed, go]);
 
   const activeIndex = items.length === 0 ? -1 : Math.min(active, items.length - 1);
   const activeId = activeIndex >= 0 ? `${listId}-option-${String(activeIndex)}` : undefined;
@@ -414,10 +415,15 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label="Search C3"
         onKeyDown={handleKeyDown}
-        className="glass animate-pop relative flex max-h-[min(36rem,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border shadow-pop"
+        className="animate-pop relative flex max-h-[min(36rem,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-glass-line bg-elevated/95 shadow-pop backdrop-blur-xl"
       >
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Icon name="search" className="h-4.5 w-4.5 shrink-0 text-faint" />
+          {scopeLabel && (
+            <span className="animate-pop shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 font-mono text-[0.625rem] font-medium tracking-[0.1em] text-accent uppercase">
+              {scopeLabel}
+            </span>
+          )}
           <input
             ref={inputRef}
             type="text"
@@ -427,16 +433,18 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             aria-activedescendant={activeId}
             aria-autocomplete="list"
             aria-label="Search articles, people, categories and commands"
-            placeholder="Search articles, people, or jump to…"
+            placeholder="Search C3, or type > @ # to narrow…"
             value={query}
             onChange={(event) => {
               const next = event.target.value;
               setQuery(next);
               setActive(0);
               // Show the loading state from the event, not from the effect.
-              setRemote(
-                next.trim().length >= MIN_QUERY ? { status: 'loading' } : { status: 'idle' },
-              );
+              const parsed = parseQuery(next);
+              const remoteSearch =
+                parsed.term.length >= MIN_QUERY &&
+                (parsed.scope === 'all' || parsed.scope === 'people');
+              setRemote(remoteSearch ? { status: 'loading' } : { status: 'idle' });
             }}
             autoComplete="off"
             spellCheck={false}
@@ -462,6 +470,28 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           aria-label="Results"
           className="min-h-0 flex-1 overflow-y-auto p-2"
         >
+          {scope === 'all' && trimmed === '' && (
+            <div className="mx-1 mt-1 mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-xs text-faint">
+              <span>Narrow with</span>
+              {SCOPES.map((entry) => (
+                <button
+                  key={entry.prefix}
+                  type="button"
+                  onClick={() => {
+                    setQuery(entry.prefix);
+                    setActive(0);
+                    setRemote({ status: 'idle' });
+                    inputRef.current?.focus();
+                  }}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-subtle hover:text-ink"
+                >
+                  <Kbd>{entry.prefix}</Kbd>
+                  {entry.label.toLowerCase()}
+                </button>
+              ))}
+            </div>
+          )}
+
           {GROUP_ORDER.map((group) => {
             const groupItems = items.filter((item) => item.group === group);
             if (groupItems.length === 0) return null;
@@ -488,7 +518,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                         if (!selected) setActive(index);
                       }}
                       onClick={item.run}
-                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors duration-100 ${
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors duration-100 pointer-coarse:py-3 ${
                         selected ? 'bg-accent-soft text-ink' : 'text-muted'
                       }`}
                     >
@@ -546,7 +576,15 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               </p>
             )}
 
-          {!searching && trimmed.length === 1 && (
+          {!loading && items.length === 0 && !searching && trimmed.length !== 1 && (
+            <p className="px-3 py-6 text-center text-sm text-muted">
+              {scope === 'people'
+                ? 'Type at least two letters of a name or username.'
+                : `Nothing matches “${trimmed}”.`}
+            </p>
+          )}
+
+          {!searching && trimmed.length === 1 && (scope === 'all' || scope === 'people') && (
             <p className="px-3 pt-1 pb-2 text-xs text-faint">
               Keep typing — article and people search starts at 2 characters.
             </p>
@@ -568,6 +606,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               <Icon name="cornerDownLeft" className="h-3 w-3" />
             </Kbd>
             open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>Esc</Kbd>
+            close
           </span>
           <span className="ml-auto flex items-center gap-1.5 font-mono">
             <span className="h-1.5 w-1.5 rounded-full bg-positive" aria-hidden="true" />

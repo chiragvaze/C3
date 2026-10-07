@@ -71,7 +71,8 @@ college community where:
 -   Build a searchable college publication archive.
 -   Highlight high-quality and popular articles.
 -   Support both student and faculty authors.
--   Provide a polished desktop-first user experience.
+-   Provide a polished, mobile-first responsive user experience that is
+    progressively enhanced for tablet and desktop.
 
 ------------------------------------------------------------------------
 
@@ -83,7 +84,8 @@ The following are intentionally excluded from the first version:
 -   Direct messaging/chat.
 -   Push notifications.
 -   Email notifications other than authentication-related emails.
--   Mobile-first/responsive implementation.
+-   Native mobile apps (the web app itself is mobile-first and responsive —
+    see §34).
 -   Video uploads.
 -   PDF/DOCX article attachments.
 -   Article galleries.
@@ -1116,7 +1118,8 @@ Initial navigation:
 
 ## 33. Navigation
 
-Desktop-first primary navigation:
+Primary navigation (the full header on desktop; on phones a bottom tab
+bar plus a menu panel — see `UI-UX.md` §16):
 
 -   Home
 -   Explore
@@ -1177,10 +1180,14 @@ Persist user preference.
 
 ### Responsive Scope
 
-MVP is desktop-first/desktop-only.
+C3 uses a mobile-first responsive design strategy with progressive
+enhancement for tablet and desktop. Every screen works from 320px wide
+upwards without horizontal scrolling; layouts are built for the phone first
+and gain columns, rails and sticky aids as space allows. `UI-UX.md` §16 holds
+the detailed rules.
 
-The architecture should remain clean enough to support responsive/mobile
-development later.
+(This supersedes the original desktop-first MVP scope, at the product
+owner's direction during the UI/UX redesign.)
 
 ------------------------------------------------------------------------
 
@@ -1829,7 +1836,6 @@ The MVP is considered functionally complete when:
 
 Potential post-MVP features:
 
--   Responsive/mobile UI.
 -   PWA/mobile app.
 -   Email notifications.
 -   Push notifications.
@@ -1905,8 +1911,8 @@ during technical implementation:
 
 ## 51. Summary
 
-CCC is planned as a **professional, desktop-first college publication
-platform** built with the MERN stack and TypeScript.
+CCC is planned as a **professional, mobile-first responsive college
+publication platform** built with the MERN stack and TypeScript.
 
 The MVP combines:
 

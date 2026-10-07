@@ -37,7 +37,8 @@ const SIZES: Record<ButtonSize, string> = {
 
 const ICON_SIZES: Record<ButtonSize, string> = {
   sm: 'h-8 w-8',
-  md: 'h-9.5 w-9.5',
+  // Thumb-sized on touch screens (44px), cursor-sized elsewhere.
+  md: 'h-9.5 w-9.5 pointer-coarse:h-11 pointer-coarse:w-11',
   lg: 'h-11 w-11',
 };
 

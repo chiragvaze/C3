@@ -54,7 +54,7 @@ export function AuthShell({
         />
 
         <div className="relative space-y-10">
-          <Logo variant="lockup" size="md" />
+          <Logo variant="lockup" size="md" animated />
           <div className="space-y-3">
             <p className="text-3xl leading-tight font-bold tracking-[-0.04em] text-ink">
               Where the college
@@ -81,7 +81,7 @@ export function AuthShell({
       <div className={`mx-auto w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <div className="mb-6 flex justify-center lg:hidden">
           <Link to="/" aria-label="C3 home" className="rounded-lg">
-            <Logo variant="wordmark" size="lg" />
+            <Logo variant="wordmark" size="lg" animated />
           </Link>
         </div>
 

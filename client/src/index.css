@@ -84,6 +84,9 @@
   --animate-pop: pop var(--duration-normal) var(--ease-spring);
   --animate-sheet: sheet var(--duration-slow) var(--ease-out-quint);
   --animate-shimmer: shimmer 1.8s ease-in-out infinite;
+  --animate-blur-in: blur-in 600ms var(--ease-out-quint);
+  --animate-zoom-in: zoom-in var(--duration-slow) var(--ease-out-quint);
+  --animate-bump: bump 360ms var(--ease-spring);
 }
 
 /* Tokens Tailwind turns into utilities (`rounded-xl`, `ease-spring`). */
@@ -315,6 +318,19 @@ body::after {
   backdrop-filter: blur(16px) saturate(150%);
 }
 
+/*
+ * Menus and small panels that open from chrome: a solid surface, not glass.
+ * A translucent panel nested inside a blurred bar (a menu in the header, the
+ * reading bar or the phone action bar) cannot blur the page behind it — the
+ * bar is its backdrop root — so the article text would show through, sharp.
+ * Solid is also simply more legible for a list of choices.
+ */
+@utility popover {
+  background-color: var(--c3-elevated);
+  border-color: var(--c3-line-strong);
+  box-shadow: var(--c3-glass-highlight), var(--c3-shadow-lg);
+}
+
 /* A one-pixel gradient edge for the few panels that deserve emphasis. */
 @utility gradient-border {
   position: relative;
@@ -365,6 +381,51 @@ body::after {
   &:hover,
   &:focus-visible {
     background-size: 100% 1px;
+  }
+}
+
+/*
+ * A soft highlight that follows the pointer across a surface (positions come
+ * from `usePointerGlow`). Only shown on hover-capable devices, and it fades
+ * in rather than snapping. Used on two or three brand surfaces, not on lists.
+ */
+@utility pointer-glow {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      22rem circle at var(--gx, 50%) var(--gy, 0%),
+      oklch(from var(--c3-accent) l c h / 0.12),
+      transparent 60%
+    );
+    transition: opacity var(--duration-slow) var(--ease-out-quint);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::after {
+      opacity: 1;
+    }
+  }
+}
+
+/*
+ * A bigger tap target for a small secondary link (a category, "See all", a
+ * tag) on touch screens only: an invisible pseudo-element extends the hit
+ * area vertically, so nothing moves and desktop is untouched. Vertical only,
+ * so neighbouring links in a row never overlap.
+ */
+@utility hit-area {
+  @media (pointer: coarse) {
+    position: relative;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -0.5rem 0;
+    }
   }
 }
 
@@ -462,23 +523,104 @@ body::after {
   }
 }
 
-@keyframes draw {
+/*
+ * The mark assembling: the three segments (Core, Coding, Committee) arrive
+ * from just outside their final position and rotate into the ring, then the
+ * node (Community) lands at the centre. ~850ms end to end — see `C3Mark`.
+ */
+@keyframes c3-segment-in {
   from {
-    stroke-dashoffset: var(--c3-draw-length, 30);
+    opacity: 0;
+    transform: translate(var(--c3-dx, 0), var(--c3-dy, 0)) rotate(-38deg);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes c3-node-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes c3-halo {
+  from {
+    opacity: 0.5;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+/* One-shot stroke draw for the ecosystem paths on the home page. */
+@keyframes trace {
+  from {
+    stroke-dashoffset: 1;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes core-in {
+@keyframes blur-in {
   from {
     opacity: 0;
-    transform: scale(0.4);
+    filter: blur(8px);
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
   }
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* A tick of confirmation on a toggle that just turned on (like, save). */
+@keyframes bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.32);
+  }
+  100% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 
@@ -496,10 +638,28 @@ body::after {
 [data-reveal='shown'] {
   opacity: 1;
   transform: none;
+  filter: none;
   transition:
-    opacity 520ms var(--ease-out-quint),
-    transform 520ms var(--ease-out-quint);
+    opacity 400ms var(--ease-out-quint),
+    transform 400ms var(--ease-out-quint),
+    filter 400ms var(--ease-out-quint);
   transition-delay: var(--reveal-delay, 0ms);
+}
+
+/*
+ * The four reveal variants — one language, used by role:
+ * `up` for ordinary sections, `scale` for featured content, `blur` for hero
+ * copy, `left` for the editorial sections that read left to right.
+ */
+[data-reveal='pending'][data-reveal-variant='scale'] {
+  transform: scale(0.965);
+}
+[data-reveal='pending'][data-reveal-variant='blur'] {
+  filter: blur(6px);
+  transform: translateY(8px);
+}
+[data-reveal='pending'][data-reveal-variant='left'] {
+  transform: translateX(-18px);
 }
 
 /* Lighter motion on touch devices: shorter distance, shorter time. */
@@ -525,6 +685,7 @@ body::after {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -533,6 +694,7 @@ body::after {
   [data-reveal='pending'] {
     opacity: 1;
     transform: none;
+    filter: none;
   }
 }
 
@@ -547,7 +709,7 @@ body::after {
  */
 .prose-editor {
   font-family: var(--font-sans);
-  font-size: 1.0625rem;
+  font-size: calc(1.0625rem * var(--c3-read-scale, 1));
   line-height: 1.8;
   color: var(--c3-ink);
   overflow-wrap: break-word;
@@ -555,7 +717,7 @@ body::after {
 
 @media (min-width: 640px) {
   .prose-editor {
-    font-size: 1.125rem;
+    font-size: calc(1.125rem * var(--c3-read-scale, 1));
   }
 }
 
@@ -672,6 +834,14 @@ body::after {
   font-weight: 650;
 }
 
+/*
+ * Code keeps its lines: it scrolls sideways rather than wrapping mid-token.
+ * Specific enough to beat ProseMirror's own injected `pre-wrap`.
+ */
+.prose-editor.ProseMirror pre {
+  white-space: pre;
+}
+
 /* Placeholder shown in an empty editor. */
 .prose-editor p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
@@ -685,4 +855,70 @@ body::after {
 .prose-editor.ProseMirror:focus-visible,
 .prose-editor .ProseMirror:focus-visible {
   outline: none;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Reading view                                                              */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * Extras the public article page layers over the shared body styles: images
+ * open in a viewer, code blocks get a header strip for their language and a
+ * copy button (rendered by `ArticleBodyTools`, positioned over the strip).
+ */
+[data-reading-body] .prose-editor img {
+  cursor: zoom-in;
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out-quint),
+    border-color var(--duration-normal) var(--ease-out-quint);
+}
+@media (hover: hover) {
+  [data-reading-body] .prose-editor img:hover {
+    border-color: var(--c3-line-strong);
+    box-shadow: var(--c3-shadow-md);
+  }
+}
+[data-reading-body] .prose-editor pre {
+  position: relative;
+  padding-top: 2.85rem;
+  background:
+    linear-gradient(var(--c3-line), var(--c3-line)) 0 2.1rem / 100% 1px no-repeat,
+    linear-gradient(var(--c3-subtle), var(--c3-subtle)) 0 0 / 100% 2.1rem no-repeat,
+    var(--c3-elevated);
+}
+
+/*
+ * Reading mode: the product's chrome steps aside and only the text remains.
+ * Everything marked `data-chrome` (header, footer, tab bar) and every
+ * `data-reading-aside` on the article page is hidden; the compact reading bar
+ * stays, because it holds the way back out.
+ */
+html[data-reading-mode] [data-chrome],
+html[data-reading-mode] [data-reading-aside] {
+  display: none !important;
+}
+html[data-reading-mode] body::before {
+  opacity: 0.4;
+}
+
+/*
+ * Once the compact reading bar takes over (see `ReadingBar`), the site header
+ * slides out of its way. `visibility` flips after the slide, so the hidden
+ * header also leaves the tab order.
+ */
+[data-chrome='header'] {
+  transition:
+    padding var(--duration-slow) var(--ease-out-quint),
+    transform var(--duration-slow) var(--ease-out-quint),
+    opacity var(--duration-slow) var(--ease-out-quint),
+    visibility 0s;
+}
+html[data-reading-bar] [data-chrome='header'] {
+  transform: translateY(-110%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--duration-slow) var(--ease-out-quint),
+    opacity var(--duration-slow) var(--ease-out-quint),
+    visibility 0s linear var(--duration-slow);
 }

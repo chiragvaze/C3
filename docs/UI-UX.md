@@ -1,7 +1,7 @@
 # CCC — UI/UX Specification
 
 **Design:** Hybrid editorial + modern social  
-**Scope:** Desktop-first MVP
+**Scope:** Mobile-first responsive MVP (progressively enhanced for tablet and desktop — see §16)
 
 ## 1. Principles
 - Articles are the visual priority.
@@ -154,15 +154,31 @@ choice is light, dark, or follow-the-system (the default), stored in
 Semantic HTML, keyboard navigation, focus states, labels, contrast, alt text, heading hierarchy, accessible dialogs.
 
 ## 16. Responsive Scope
-Desktop-first MVP. Avoid architecture that blocks future responsive/mobile work.
+C3 uses a **mobile-first responsive design strategy with progressive
+enhancement for tablet and desktop** (decided by the product owner during the
+UI/UX redesign; it supersedes the earlier desktop-first baseline).
 
-Phase 12 went further than this baseline at the product owner's direction: every
-screen is now laid out for phone, tablet and desktop rather than only kept
-unblocked for later. Navigation collapses into a panel below `lg`, dialogs
-become bottom sheets on a phone, and the data tables (analytics, the audit log)
-re-render as stacked cards below `md` instead of scrolling sideways. Desktop
-remains the primary target — `PRD.md` §4 still excludes a mobile-first
-implementation — but no screen is desktop-only.
+What that means in practice — and what a change must not regress:
+
+- **Base styles target the phone.** Unprefixed utilities describe the narrow
+  layout; `sm:`/`md:`/`lg:`/`xl:` add to it for wider screens. A new screen is
+  built narrow first, then enhanced — not built wide and squeezed down.
+- **Supported widths: 320px and up**, with no horizontal page scrolling at any
+  width. Content that genuinely needs width (code blocks, the contribution
+  grid, chip rows) scrolls inside its own container instead.
+- **Navigation:** below `lg`, a bottom tab bar plus a menu panel; the full
+  header navigation from `lg`. The article page and the editor bring their own
+  bars on a phone, and the tab bar steps aside for them.
+- **Touch:** important controls are at least ~44×44px on touch screens
+  (`pointer-coarse:` sizing), without enlarging cursor-sized desktop controls.
+  Nothing is reachable only by hover.
+- **Fixed bars respect safe areas** (`env(safe-area-inset-bottom)`), and page
+  content is padded so fixed bars never cover it.
+- **Dialogs become bottom sheets on a phone**, and wide data tables (analytics,
+  the audit log) re-render as stacked cards below `md` rather than scrolling
+  sideways.
+- Desktop is a first-class *enhancement*, not the baseline: side rails, sticky
+  tables of contents and multi-column layouts appear only where there is room.
 
 ## 17. Branding
 CCC is primary. College branding is subtle. Final name/logo/colors remain replaceable.

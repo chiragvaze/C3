@@ -1,5 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { OutlineHeading } from './readingMeta';
+import { Icon } from '../../components/ui/Icon';
+import { prefersReducedMotion } from '../../hooks/motion';
+
+/** Script-driven scrolls ignore the stylesheet, so honour reduced motion here. */
+function scrollBehavior(): ScrollBehavior {
+  return prefersReducedMotion() ? 'auto' : 'smooth';
+}
 
 /**
  * "On this page" for a long article.
@@ -13,9 +20,11 @@ interface TableOfContentsProps {
   headings: OutlineHeading[];
   /** The element that contains the rendered article body. */
   container: RefObject<HTMLElement | null>;
+  /** How far through the article the reader is, 0–100. */
+  percent?: number;
 }
 
-export function TableOfContents({ headings, container }: TableOfContentsProps) {
+export function TableOfContents({ headings, container, percent }: TableOfContentsProps) {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -50,7 +59,7 @@ export function TableOfContents({ headings, container }: TableOfContentsProps) {
   function jumpTo(index: number) {
     const element = container.current?.querySelectorAll<HTMLElement>('h1, h2, h3')[index];
     if (!element) return;
-    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    element.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     setActive(index);
   }
 
@@ -58,8 +67,11 @@ export function TableOfContents({ headings, container }: TableOfContentsProps) {
 
   return (
     <nav aria-label="On this page" className="space-y-3">
-      <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+      <p className="flex items-center justify-between font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
         On this page
+        {percent !== undefined && (
+          <span className="tracking-normal text-muted tabular-nums">{percent}%</span>
+        )}
       </p>
       <ol className="relative space-y-0.5 border-l border-line">
         {headings.map((heading, index) => {
@@ -86,6 +98,18 @@ export function TableOfContents({ headings, container }: TableOfContentsProps) {
           );
         })}
       </ol>
+      {percent !== undefined && percent > 15 && (
+        <button
+          type="button"
+          onClick={() => {
+            window.scrollTo({ top: 0, behavior: scrollBehavior() });
+          }}
+          className="animate-fade-in flex cursor-pointer items-center gap-1.5 pt-1 text-xs text-faint transition-colors hover:text-ink"
+        >
+          <Icon name="arrowUp" className="h-3.5 w-3.5" />
+          Back to top
+        </button>
+      )}
     </nav>
   );
 }

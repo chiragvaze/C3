@@ -8,6 +8,11 @@ export interface ToastOptions {
   tone?: ToastTone;
   /** Optional second line with the detail. */
   description?: string;
+  /**
+   * How long it stays, in ms. Defaults by tone: confirmations are quick,
+   * errors linger long enough to be read. Hovering or focusing pauses it.
+   */
+  duration?: number;
 }
 
 export interface ToastApi {

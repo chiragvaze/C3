@@ -101,7 +101,7 @@ export function CategoryPage() {
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
         eyebrow={
-          <Link to="/categories" className="hover:text-ink">
+          <Link to="/categories" className="hit-area hover:text-ink">
             Categories
           </Link>
         }

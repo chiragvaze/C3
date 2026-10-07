@@ -39,7 +39,10 @@ const SECTIONS: ReadonlyArray<{
 
 export function AppFooter() {
   return (
-    <footer className="relative mt-20 border-t border-line bg-surface/50 pb-24 lg:pb-0">
+    <footer
+      data-chrome="footer"
+      className="relative mt-20 border-t border-line bg-surface/50 pb-24 lg:pb-0"
+    >
       {/* A hairline of brand light along the top edge. */}
       <div
         aria-hidden="true"

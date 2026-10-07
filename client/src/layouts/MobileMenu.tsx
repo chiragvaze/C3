@@ -200,7 +200,7 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
                     onClick={() => {
                       setPreference(theme.value);
                     }}
-                    className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition-colors pointer-coarse:h-11 ${
                       selected
                         ? 'bg-brand text-on-brand'
                         : 'text-muted hover:bg-subtle hover:text-ink'
