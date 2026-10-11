@@ -18,7 +18,14 @@ interface ToolbarButton {
  * Every control maps to a TipTap command, so the toolbar and the slash menu
  * can only produce the same allow-listed node and mark types.
  */
-export function EditorToolbar({ editor }: { editor: Editor }) {
+export function EditorToolbar({
+  editor,
+  onInsertImage,
+}: {
+  editor: Editor;
+  /** Opens the image dialog at the current cursor position. */
+  onInsertImage?: () => void;
+}) {
   const buttons: ToolbarButton[] = [
     {
       label: 'B',
@@ -158,6 +165,19 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       >
         <Icon name="link" className="h-4 w-4" />
       </button>
+
+      {onInsertImage && (
+        <button
+          type="button"
+          title="Insert image"
+          aria-label="Insert image"
+          onClick={onInsertImage}
+          className={`${itemClass(false)} shrink-0 gap-1.5 px-2`}
+        >
+          <Icon name="image" className="h-4 w-4" />
+          <span className="hidden text-xs font-medium sm:inline">Image</span>
+        </button>
+      )}
 
       <span className="ml-auto hidden shrink-0 items-center gap-1.5 pl-3 text-[0.6875rem] text-faint md:flex">
         Type

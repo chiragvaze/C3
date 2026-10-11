@@ -28,7 +28,7 @@ import { SectionHeading } from './home/SectionHeading';
 /**
  * The landing page and the signed-in home (docs/UI-UX.md §3, §4, docs/PRD.md §9, §10).
  *
- * One route serves both: an anonymous visitor gets the introduction to C3 and
+ * One route serves both: an anonymous visitor gets the introduction to Core Coding Club and
  * the work on offer; a signed-in reader gets their own overview first. The
  * section order is the documented one — Featured, Trending, Latest,
  * Categories — followed, for visitors, by how publishing works.
@@ -144,7 +144,7 @@ export function HomePage() {
                 <EmptyState
                   icon="bookOpen"
                   title="No articles published yet"
-                  description="The committee publishes work here once it has been reviewed. Check back soon — or write the first one."
+                  description="Work is published here once it has been reviewed. Check back soon — or write the first one."
                   action={
                     <Link
                       to={signedIn ? '/write' : '/register'}
@@ -172,7 +172,7 @@ export function HomePage() {
               >
                 <SectionHeading
                   id="trending-heading"
-                  title="Trending in C3"
+                  title="Trending on Core Coding Club"
                   to="/trending"
                   linkLabel="See all"
                   compact
@@ -240,7 +240,7 @@ export function HomePage() {
 /**
  * The anonymous visitor's first impression (docs/PRD.md §9).
  *
- * Built to be understood in a glance: what C3 is (the headline), who it is for
+ * Built to be understood in a glance: what Core Coding Club is (the headline), who it is for
  * and what happens to your writing (one sentence), what to do next (two
  * buttons), and the ecosystem itself drawn beside it — or, on a phone, as a
  * single row of stages under the buttons.
@@ -257,7 +257,7 @@ function Hero({ data }: { data: HomeData | null }) {
             <C3Mark animated className="h-4 w-4 text-ink" />
             C3
           </span>
-          Core Coding Committee
+          Core Coding Club
         </p>
 
         <div className="space-y-5">
@@ -271,8 +271,8 @@ function Hero({ data }: { data: HomeData | null }) {
           </h1>
           <p className="animate-blur-in max-w-xl text-base leading-relaxed text-muted [animation-delay:160ms] [animation-fill-mode:both] sm:text-lg">
             The college's home for technical writing. Students and faculty publish what they build —
-            every article is peer-reviewed by the committee, then kept in an open archive anyone can
-            read.
+            every article is peer-reviewed by club reviewers, then kept in an open archive anyone
+            can read.
           </p>
         </div>
 
@@ -336,7 +336,7 @@ function Hero({ data }: { data: HomeData | null }) {
 function PipelineStrip() {
   return (
     <ol
-      aria-label="How C3 works"
+      aria-label="How Core Coding Club works"
       className="animate-rise no-scrollbar -mx-4 flex snap-x scroll-px-4 items-center gap-1.5 overflow-x-auto px-4 [animation-delay:280ms] [animation-fill-mode:both] lg:hidden"
     >
       {ECOSYSTEM.map((stage, index) => (
@@ -378,7 +378,7 @@ function FeaturedSection({ articles }: { articles: PublicArticleSummary[] }) {
         id="featured-heading"
         eyebrow="Editor's picks"
         title="Featured"
-        description="Nominated by reviewers, chosen by the committee."
+        description="Nominated by reviewers, chosen by the editors."
         to="/featured"
         linkLabel="All featured"
       />
@@ -462,7 +462,7 @@ function HowItWorks() {
     },
     {
       icon: 'check',
-      title: 'Committee review',
+      title: 'Peer review',
       body: 'A reviewer claims your article and responds with inline notes, a decision, and room to revise.',
     },
     {
@@ -535,7 +535,7 @@ function CallToAction() {
           </h2>
           <p className="text-sm leading-relaxed text-muted sm:text-base">
             Registration is open to anyone with a college email address. Write your first draft
-            today — the committee will help you get it ready.
+            today — club reviewers will help you get it ready.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-1">
             <Link to="/register" className={buttonClass({ variant: 'primary', size: 'lg' })}>

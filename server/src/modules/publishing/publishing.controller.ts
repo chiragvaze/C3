@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from '../../middleware/authenticate.js';
 import * as publishingService from './publishing.service.js';
 import {
   adminArticleListSchema,
+  publishableListSchema,
   publishingListSchema,
   type ScheduleArticleInput,
   type SetFeaturedInput,
@@ -116,6 +117,22 @@ export function listAdminArticles(req: Request, res: Response, next: NextFunctio
 
   publishingService
     .listAdminArticles(parsed.data)
+    .then((result) => {
+      sendSuccess(res, result);
+    })
+    .catch(next);
+}
+
+/** GET /api/reviews/publishable */
+export function listPublishable(req: Request, res: Response, next: NextFunction): void {
+  const parsed = publishableListSchema.safeParse(req.query);
+  if (!parsed.success) {
+    next(ApiError.validation('Invalid query parameters.'));
+    return;
+  }
+
+  publishingService
+    .listPublishable(parsed.data)
     .then((result) => {
       sendSuccess(res, result);
     })

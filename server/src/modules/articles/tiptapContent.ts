@@ -54,8 +54,8 @@ const ALLOWED_NODES: Record<string, readonly string[]> = {
   codeBlock: ['language'],
   horizontalRule: [],
   hardBreak: [],
-  // Retained so stored documents remain valid once uploads exist; there is no
-  // insertion path in this phase.
+  // Inserted by the editor from an upload (`POST /api/media/images`). `title`
+  // is the visible caption; both it and `alt` are plain text.
   image: ['src', 'alt', 'title'],
 };
 

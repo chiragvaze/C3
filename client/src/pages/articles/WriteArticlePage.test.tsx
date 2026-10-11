@@ -114,8 +114,19 @@ async function editorBody(): Promise<HTMLElement> {
 // The route lazy-loads the page, and with it TipTap. Import it once up front
 // so the first test's one-second `findBy` budget measures the page rather than
 // a cold module load — which, on a busy machine, sometimes took longer.
+//
+// Then mount the page once and throw it away. The first ProseMirror editor and
+// the first React render in a file cost ~1.5 s of one-time warm-up, which used
+// to be charged to whichever test ran first and occasionally pushed it past
+// the 5 s per-test limit. Hooks have their own time budget; the tests now time
+// only their own work.
 beforeAll(async () => {
   await import('./WriteArticlePage');
+  api.fetchCategories.mockResolvedValue({ categories: CATEGORIES });
+  api.fetchTags.mockResolvedValue({ tags: [] });
+  const warmUp = renderEditor('/write');
+  await editorBody();
+  warmUp.unmount();
 });
 
 beforeEach(() => {

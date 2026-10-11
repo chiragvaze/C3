@@ -554,9 +554,14 @@ describe('listing users', () => {
           'id',
           'lastLoginAt',
           'profile',
+          // Reviewer publishing permission (docs/SECURITY.md §6.3).
+          'publishing',
           'role',
           'teacherApprovalStatus',
         ].sort(),
+      );
+      expect(Object.keys(user['publishing'] as object).sort()).toEqual(
+        ['canPublish', 'grantedAt', 'grantedBy'].sort(),
       );
     }
     const raw = JSON.stringify(response.body);
@@ -631,8 +636,16 @@ describe('audit', () => {
     }
     expect(logs.slice(0, 5).every((log) => String(log.targetId) === teacher.id)).toBe(true);
     expect(logs[1]?.metadata).toEqual({ previousRole: 'TEACHER', newRole: 'REVIEWER' });
-    expect(logs[2]?.metadata).toEqual({ previousRole: 'REVIEWER', newRole: 'TEACHER' });
-    expect(logs[3]?.metadata).toEqual({ previousStatus: 'ACTIVE' });
+    expect(logs[2]?.metadata).toEqual({
+      previousRole: 'REVIEWER',
+      newRole: 'TEACHER',
+      // The account held no publishing permission, so none ended.
+      publishingPermissionRevoked: false,
+      // …and it had scheduled nothing that needed withdrawing.
+      withdrawnSchedules: [],
+    });
+    expect(logs[3]?.metadata).toEqual({ previousStatus: 'ACTIVE', withdrawnSchedules: [] });
+    expect(logs[4]?.metadata).toEqual({ previousStatus: 'ARCHIVED' });
 
     const raw = JSON.stringify(logs);
     expect(raw).not.toContain(teacher.email);

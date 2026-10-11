@@ -37,6 +37,14 @@ export interface SelfUserDto {
   accountStatus: AccountStatus;
   teacherApprovalStatus: TeacherApprovalStatus;
   emailVerified: boolean;
+  /**
+   * Capabilities beyond the role itself, resolved server-side. The client may
+   * use these only to decide what to show; every action is authorised again.
+   */
+  permissions: {
+    /** ADMIN, or a REVIEWER holding an administrator's publishing grant. */
+    canPublish: boolean;
+  };
   profile: {
     fullName: string;
     username: string;
@@ -141,6 +149,13 @@ export interface AdminUserDto {
   accountStatus: AccountStatus;
   teacherApprovalStatus: TeacherApprovalStatus;
   emailVerified: boolean;
+  /** Reviewer publishing permission (docs/SECURITY.md §6.3). */
+  publishing: {
+    canPublish: boolean;
+    grantedAt: string | null;
+    /** The administrator who granted it; null when not granted or unknown. */
+    grantedBy: { id: string; fullName: string; username: string } | null;
+  };
   profile: {
     fullName: string;
     username: string;

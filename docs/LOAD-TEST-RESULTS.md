@@ -1,4 +1,4 @@
-# C3 — Production Load Test Results
+# Core Coding Club (C3) — Production Load Test Results
 
 Controlled load tests run against the live production deployment with k6.
 This document records **only measured values**. Anything that was not recorded

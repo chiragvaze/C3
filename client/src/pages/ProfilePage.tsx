@@ -98,7 +98,7 @@ export function ProfilePage() {
         <EmptyState
           icon="user"
           title="Profile not found"
-          description="No C3 member uses that username. It may have been changed — old profile links redirect automatically, so this one was probably never in use."
+          description="No Core Coding Club member uses that username. It may have been changed — old profile links redirect automatically, so this one was probably never in use."
           action={
             <Link to="/explore" className={buttonClass({ variant: 'primary', size: 'sm' })}>
               Search for people
@@ -289,7 +289,7 @@ export function ProfilePage() {
                   }
                   description={
                     isOwnProfile
-                      ? 'Articles appear here once the committee reviews and publishes them.'
+                      ? 'Articles appear here once they have been reviewed and published.'
                       : 'This author has no published work in the archive yet.'
                   }
                   {...(isOwnProfile

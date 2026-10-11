@@ -1,4 +1,4 @@
-# CCC API — production image (Phase 16).
+# Core Coding Club (C3) API — production image (Phase 16).
 #
 # Three stages so the shipped image carries neither TypeScript nor any
 # devDependency: `deps` resolves the full dependency tree once (cached across

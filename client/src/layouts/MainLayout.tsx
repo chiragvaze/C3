@@ -116,7 +116,9 @@ function ApiOfflineBanner() {
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-danger" />
         </span>
-        <span className="font-medium text-ink">C3 is having trouble reaching its server.</span>
+        <span className="font-medium text-ink">
+          Core Coding Club is having trouble reaching its server.
+        </span>
         <span className="text-muted">{state.message}</span>
         <button
           type="button"

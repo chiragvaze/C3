@@ -1,10 +1,10 @@
 import { useId, type CSSProperties } from 'react';
 
 /**
- * The C3 mark and its lockups.
+ * The Core Coding Club mark and its lockups.
  *
  * The symbol is a "C" built from three separate segments around a central
- * node: the three segments are the three C's — Core, Coding, Committee — and
+ * node: the three segments are the three C's — Core, Coding, Club — and
  * the node is the core they are organised around. The gaps carry the idea,
  * not the colour, so the mark survives in a single ink (favicons, print,
  * monochrome contexts) as well as in the brand gradient.
@@ -36,14 +36,14 @@ interface MarkProps {
   /** `brand` uses the indigo→cyan gradient; `mono` inherits `currentColor`. */
   tone?: 'brand' | 'mono';
   /**
-   * Assembles the mark once on mount: Core, Coding and Committee rotate in
+   * Assembles the mark once on mount: Core, Coding and Club rotate in
    * around the centre, then the Community node lands with a single halo.
    * ~850ms in total. For brand moments only — the loading screen, the hero,
    * the auth pages and the header's first paint. Reduced motion skips straight
    * to the final frame (the global rule in index.css).
    */
   animated?: boolean;
-  /** Accessible name. Omit when a visible "C3" sits beside the mark. */
+  /** Accessible name. Omit when the visible name sits beside the mark. */
   title?: string;
 }
 
@@ -146,8 +146,9 @@ export function C3Mark({
 interface LogoProps {
   /**
    * - `mark`: the symbol alone (compact navbar, favicon-sized slots).
-   * - `wordmark`: symbol + "C3" (default navbar, footer).
-   * - `lockup`: symbol + "C3" + "Core Coding Committee" (auth, landing, footer).
+   * - `wordmark`: symbol + "Core Coding Club" ("C3" on the narrowest
+   *   screens) (default navbar, mobile menu).
+   * - `lockup`: symbol + "C3" + "Core Coding Club" (auth, landing, footer).
    */
   variant?: 'mark' | 'wordmark' | 'lockup';
   size?: 'sm' | 'md' | 'lg';
@@ -172,7 +173,7 @@ export function Logo({
         className={`${MARK_SIZES[size]} text-ink ${className}`}
         tone={tone}
         animated={animated}
-        title="C3"
+        title="Core Coding Club"
       />
     );
   }
@@ -180,18 +181,30 @@ export function Logo({
   return (
     <span className={`inline-flex items-center gap-2 text-ink ${className}`}>
       <C3Mark className={MARK_SIZES[size]} tone={tone} animated={animated} />
-      <span
-        className={`font-display leading-none font-bold tracking-[-0.04em] ${WORD_SIZES[size]}`}
-      >
-        C3
-      </span>
-      {variant === 'lockup' && (
+      {variant === 'lockup' ? (
         <>
+          <span
+            className={`font-display leading-none font-bold tracking-[-0.04em] ${WORD_SIZES[size]}`}
+          >
+            C3
+          </span>
           <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
           <span className="text-[0.8125rem] leading-tight font-medium tracking-tight text-muted">
-            Core Coding Committee
+            Core Coding Club
           </span>
         </>
+      ) : (
+        <span
+          className={`font-display leading-none font-bold tracking-[-0.03em] ${WORD_SIZES[size]}`}
+        >
+          {/* The full name wherever it fits; the short form on the narrowest
+              phones, where the header also carries search and the account. */}
+          <span className="hidden min-[400px]:inline">Core Coding Club</span>
+          <span className="min-[400px]:hidden" aria-hidden="true">
+            C3
+          </span>
+          <span className="sr-only min-[400px]:hidden">Core Coding Club</span>
+        </span>
       )}
     </span>
   );

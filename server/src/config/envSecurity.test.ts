@@ -252,3 +252,42 @@ describe('cookie attributes by environment', () => {
     expect(options['httpOnly']).toBe(true);
   });
 });
+
+describe('image storage configuration (docs/PRD.md §15.3)', () => {
+  it('defaults to uploads switched off in production, so existing deployments still start', async () => {
+    const { exited } = await loadConfig({ ...PRODUCTION_ENV, MEDIA_STORAGE: undefined });
+    expect(exited).toBe(false);
+    const { mediaStorageMode } = await import('./env.js');
+    expect(mediaStorageMode()).toBe('none');
+  });
+
+  it('refuses local-disk image storage in production', async () => {
+    const { exited, problems } = await loadConfig({ ...PRODUCTION_ENV, MEDIA_STORAGE: 'local' });
+    expect(exited).toBe(true);
+    expect(problems).toContain('MEDIA_STORAGE');
+  });
+
+  it('refuses Cloudinary storage without its credentials, in any environment', async () => {
+    const { exited, problems } = await loadConfig({
+      ...PRODUCTION_ENV,
+      MEDIA_STORAGE: 'cloudinary',
+      CLOUDINARY_CLOUD_NAME: 'ccc-college',
+      CLOUDINARY_API_KEY: undefined,
+      CLOUDINARY_API_SECRET: undefined,
+    });
+    expect(exited).toBe(true);
+    expect(problems).toContain('CLOUDINARY_API_KEY');
+    expect(problems).toContain('CLOUDINARY_API_SECRET');
+  });
+
+  it('starts with complete Cloudinary credentials', async () => {
+    const { exited } = await loadConfig({
+      ...PRODUCTION_ENV,
+      MEDIA_STORAGE: 'cloudinary',
+      CLOUDINARY_CLOUD_NAME: 'ccc-college',
+      CLOUDINARY_API_KEY: 'test-key',
+      CLOUDINARY_API_SECRET: 'test-secret-value',
+    });
+    expect(exited).toBe(false);
+  });
+});

@@ -34,6 +34,12 @@ export interface TickResult {
    * Not an error.
    */
   skipped: number;
+  /**
+   * Articles not published because the account that scheduled them no longer
+   * has publishing authority; their schedules were cancelled and they are
+   * `APPROVED` again (docs/SECURITY.md §6.3).
+   */
+  cancelled: number;
   /** Articles whose publication threw. They stay SCHEDULED and are retried. */
   failed: number;
 }
@@ -53,17 +59,14 @@ export async function publishScheduledArticles(now: Date = new Date()): Promise<
     due: dueArticles.length,
     published: 0,
     skipped: 0,
+    cancelled: 0,
     failed: 0,
   };
 
   for (const article of dueArticles) {
     try {
-      const published = await publishDueArticle(article, now);
-      if (published) {
-        result.published += 1;
-      } else {
-        result.skipped += 1;
-      }
+      const outcome = await publishDueArticle(article, now);
+      result[outcome] += 1;
     } catch (error) {
       result.failed += 1;
       logger.error(
@@ -74,9 +77,9 @@ export async function publishScheduledArticles(now: Date = new Date()): Promise<
     }
   }
 
-  if (result.published > 0 || result.failed > 0) {
+  if (result.published > 0 || result.cancelled > 0 || result.failed > 0) {
     logger.info(
-      `Scheduler tick: ${String(result.published)} published, ${String(result.skipped)} skipped, ${String(result.failed)} failed.`,
+      `Scheduler tick: ${String(result.published)} published, ${String(result.skipped)} skipped, ${String(result.cancelled)} cancelled, ${String(result.failed)} failed.`,
     );
   }
 

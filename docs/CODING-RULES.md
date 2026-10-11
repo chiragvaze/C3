@@ -1,6 +1,6 @@
-# CCC — Coding Rules for Claude Code
+# Core Coding Club (C3) — Coding Rules for Claude Code
 
-Follow this document with all other CCC docs. Do not invent requirements that conflict with them.
+Follow this document with all other C3 docs. Do not invent requirements that conflict with them.
 
 ## 1. General
 - TypeScript for frontend/backend.

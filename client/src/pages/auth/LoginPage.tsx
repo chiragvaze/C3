@@ -38,7 +38,7 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      description="Sign in to C3 with your college email address."
+      description="Sign in to Core Coding Club with your college email address."
       footer={
         <>
           <p>
@@ -47,7 +47,7 @@ export function LoginPage() {
             </Link>
           </p>
           <p>
-            New to C3?{' '}
+            New to Core Coding Club?{' '}
             <Link to="/register" className="font-medium text-accent hover:underline">
               Create an account
             </Link>

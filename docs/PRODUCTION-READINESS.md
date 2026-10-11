@@ -1,6 +1,6 @@
-# C3 Production Readiness Report
+# Core Coding Club (C3) — Production Readiness Report
 
-**Project:** C3 / Core Coding Committee (CCC) — college publication platform
+**Project:** Core Coding Club (C3) — college publication platform
 **Report date:** 2026-09-26
 **Scope:** final documentation and QA audit of the live production deployment
 **Method:** every statement below is backed by one of these sources:
@@ -284,7 +284,7 @@ publishing → Published.
 
 | Control | Implementation (C) | Production (A) |
 |---|---|---|
-| **Session cookie** | `ccc_session`: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`; JWT only in the cookie, never in a response body. Analytics cookie `ccc_view` uses the same attributes. | Sessions persist through Vercel (O) |
+| **Session cookie** | `ccc_session`: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`; JWT only in the cookie, never in a response body. Analytics cookie `ccc_vid` uses the same attributes. | Sessions persist through Vercel (O) |
 | **SameSite** | Works because the browser reaches the API same-origin via the Vercel rewrite; `vercel.app` and `onrender.com` are different sites, so a direct cross-site API would drop the cookie. `SameSite=None` deliberately not used. | O |
 | **CSRF** | `verifyOrigin` on every non-GET: exact `Origin` match to `CLIENT_URL`, `Referer` fallback, `Sec-Fetch-Site` last resort; plus `SameSite=Lax`; JSON-only body parsing (no form bodies). | Foreign-origin POST → **403** |
 | **CORS** | Single exact origin (`CLIENT_URL`), credentials on, no wildcard; unlisted origins receive no CORS headers. | Foreign-origin preflight → no `Access-Control-Allow-Origin` |

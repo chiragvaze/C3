@@ -58,6 +58,7 @@ import type {
   PublicArticleListInput,
   UpdateArticleInput,
 } from './article.validation.js';
+import { assertImageSourcesAllowed, markImagesReferenced } from '../media/media.service.js';
 
 const FIRST_VERSION = 1;
 const UNTITLED = 'Untitled draft';
@@ -159,6 +160,9 @@ export async function createDraft(
 ): Promise<ArticleDetailDto> {
   const content =
     input.content === undefined ? emptyDocument() : validateContentOrThrow(input.content);
+  // Images must be the author's own uploads (or already public) — never an
+  // arbitrary URL (docs/SECURITY.md §22.7).
+  await assertImageSourcesAllowed(user, content, null);
   const title = input.title?.trim() ?? '';
   const categoryId = await categoryService.resolveCategoryId(input.categoryId ?? null);
   const tagIds = await tagService.resolveTagIds(input.tagIds ?? []);
@@ -183,6 +187,7 @@ export async function createDraft(
 
   await articleRepository.setCurrentVersion(article._id, version._id);
   article.currentVersionId = version._id;
+  await markImagesReferenced(content, article._id);
 
   logger.info(`Draft ${article.id as string} created by user ${user.id as string}.`);
 
@@ -206,6 +211,18 @@ export async function updateDraft(
   await assertVersionWritable(article);
 
   const content = input.content === undefined ? undefined : validateContentOrThrow(input.content);
+  if (content !== undefined) {
+    // Images already in the stored version stay allowed; only additions are
+    // checked (docs/SECURITY.md §22.7).
+    const current = article.currentVersionId
+      ? await articleRepository.findVersionById(article.currentVersionId)
+      : null;
+    await assertImageSourcesAllowed(
+      user,
+      content,
+      (current?.content as TipTapNode | undefined) ?? null,
+    );
+  }
   const categoryId =
     input.categoryId === undefined
       ? undefined
@@ -240,6 +257,7 @@ export async function updateDraft(
       ...(tagIds !== undefined ? { tagIds } : {}),
     });
   }
+  if (content !== undefined) await markImagesReferenced(content, updated._id);
 
   return buildDetail(updated);
 }

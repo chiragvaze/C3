@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-## Project: CCC --- College Community & Publication Platform
+## Project: Core Coding Club (C3) --- College Publication Platform
 
-You are the lead software engineer implementing CCC.
+You are the lead software engineer implementing C3.
 
-CCC is a college-wide digital publication platform where students and
+C3 is a college-wide digital publication platform where students and
 teachers can publish articles, reviewers can review submissions, and
 admins can manage the platform. The platform combines an editorial
 publishing workflow with lightweight social features.
@@ -32,7 +32,7 @@ relevant requirements are already documented.
 
 ## 2. Documentation Is the Source of Truth
 
-The repository documentation is the primary specification for CCC.
+The repository documentation is the primary specification for C3.
 
 Read these files:
 
@@ -74,7 +74,7 @@ involved and ask for a decision.
 
 ## 3. Phase-Gated Development
 
-CCC must be implemented incrementally.
+C3 must be implemented incrementally.
 
 The current phase is determined by `docs/DEVELOPMENT-PLAN.md`.
 
@@ -109,7 +109,7 @@ application from being generated in one uncontrolled pass.
 
 ## 4. No Scope Creep
 
-CCC should remain simple and maintainable.
+C3 should remain simple and maintainable.
 
 Do not invent:
 
@@ -142,7 +142,7 @@ requirement.
 
 ## 5. Current Product Model
 
-CCC has four primary roles:
+C3 has four primary roles:
 
 -   Student
 -   Teacher
@@ -336,7 +336,7 @@ security.
 
 ## 11. Article State Machine
 
-Article workflow is a core part of CCC.
+Article workflow is a core part of C3.
 
 The documented lifecycle is:
 
@@ -414,7 +414,7 @@ Use the documented UI/UX system:
     squeezed down from a desktop layout
 -   light/dark mode
 -   subtle college branding
--   CCC as the primary brand
+-   C3 as the primary brand
 
 Do not add decorative complexity that harms usability.
 
@@ -684,7 +684,7 @@ request the next phase.
 
 ## 25. Final Principle
 
-Build CCC like a real production project:
+Build C3 like a real production project:
 
 **Understand → Plan → Implement → Verify → Report → Stop.**
 

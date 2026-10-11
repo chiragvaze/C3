@@ -1,4 +1,4 @@
-# CCC — Security Requirements
+# Core Coding Club (C3) — Security Requirements
 
 ## 1. Principles
 - Never trust the client.
@@ -99,6 +99,49 @@ approval, role or status.
   the admin list includes it because an administrator needs it to recognise a
   college account. It is still never written to an audit record.
 
+### 6.3 Reviewer publishing permission
+An administrator can grant a REVIEWER one extra capability: publishing
+approved work without an administrator performing the final step
+(`PATCH /api/admin/users/:id/publishing`, `API.md` §13.1).
+
+- **A capability, not a role.** Stored as `users.publishing.canPublish`
+  (`DATABASE.md` §2). The account stays `REVIEWER`; nothing about user
+  management, roles, reviewer assignment, unpublishing, analytics, audit logs,
+  moderation or configuration changes. Every admin-only route still checks
+  `requireRole('ADMIN')`.
+- **Server-side, every time.** `requirePublishingPermission` guards
+  `publish`, `schedule` and `schedule/cancel` and the reviewer publishing list;
+  the publishing service checks again (`hasPublishingPermission`) so no caller
+  can bypass the route. The check reads the database-loaded user on every
+  request: a grant or revocation applies on the next request, with no re-login
+  and no token claim to expire. The flag is ignored on any role but REVIEWER,
+  and revoking the reviewer role clears it in the same write.
+- **Never bypasses review.** Only `APPROVED` (or `SCHEDULED`) articles can be
+  published or scheduled — the same atomic, status-filtered updates
+  administrators use. A reviewer can never publish, schedule or cancel the
+  schedule of an article they wrote. Unpublishing stays Admin-only.
+- **Granted only by an Admin**, to an `ACTIVE`, email-verified REVIEWER; never
+  to the caller's own account or an Admin (§6.2 rules apply). A reviewer
+  cannot grant it to themselves.
+- **Audited**: `PUBLISHING_PERMISSION_GRANTED` / `_REVOKED` with previous and
+  new values; publications record whether an Admin or a Reviewer acted.
+- **Schedules do not outlive the authority that set them.** A publication a
+  reviewer scheduled is carried out only while that reviewer still holds
+  publishing permission. Revoking the permission, revoking the reviewer role
+  or archiving the account returns every pending schedule the reviewer
+  created to `APPROVED` (schedule cleared, one `ARTICLE_SCHEDULE_CANCELLED`
+  audit entry each with the reason, ids listed on the revocation's own audit
+  entry). The scheduler independently re-checks the scheduling account just
+  before publishing and cancels, rather than publishes, a schedule whose
+  creator is no longer authorized. Administrator schedules — including a
+  reviewer's schedule an administrator has since rescheduled — are not
+  affected. Nothing is deleted; an administrator can reschedule the article.
+- **Race with the scheduler:** the withdrawal runs on both sides of the
+  revocation write and the scheduler's publish matches the exact
+  `scheduledBy` it checked, so a tick that passed its authority check a moment
+  before the revocation finds the article already `APPROVED` and publishes
+  nothing (`reviewerPublishing.test.ts`).
+
 ## 7. Ownership
 Server must check resource ownership before edit/delete actions.
 
@@ -110,6 +153,7 @@ Validate TipTap node/mark types. Sanitize before rendering. Reject dangerous URL
 
 ## 10. Image Uploads
 Validate MIME, extension, file signature where practical, and size. Initial formats: JPEG, PNG, WebP. Never execute uploads. Store in isolated media storage.
+Implemented as described in §22.7.
 
 ## 11. Rate Limiting
 Rate-limit login, registration, verification, password reset, comments, reports, views, expensive search, and sensitive Admin APIs.
@@ -174,7 +218,7 @@ corresponding write endpoint anywhere.
 - [x] Rate limiting
 - [x] Validation
 - [x] XSS sanitization
-- [ ] Upload validation *(no upload surface exists yet — §22.7)*
+- [x] Upload validation *(§22.7 — implemented in the working tree; not yet deployed)*
 - [x] NoSQL injection protection
 - [x] Security headers
 - [x] Secrets management *(production now refuses to start with `MAIL_TRANSPORT=file` or a loopback `MONGODB_URI`, alongside the Phase 13 JWT/CLIENT_URL guards — `docs/DEPLOYMENT.md` §3)*
@@ -198,7 +242,7 @@ Two cookies exist. Neither is readable by page scripts.
 | Cookie | Purpose | Attributes |
 | --- | --- | --- |
 | `ccc_session` | The session JWT | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production. No `Max-Age` for a normal sign-in (it dies with the browser); `Max-Age` = `REMEMBER_ME_TTL_DAYS` when "Remember Me" is chosen. |
-| `ccc_view` | Anonymous analytics identity | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, fixed `Max-Age`. Opaque random bytes; means nothing outside this system and is never returned by any endpoint. |
+| `ccc_vid` | Anonymous analytics identity | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, fixed `Max-Age`. Opaque random bytes; means nothing outside this system and is never returned by any endpoint. |
 
 Password reset and email verification use no cookie at all — the token travels
 in the emailed link, is stored only as a SHA-256 digest, and is single-use.
@@ -240,7 +284,7 @@ article writes 120 per 5 min; reviewer actions 60 per 5 min; publishing and
 moderation 60 per 15 min; comments 30 per 5 min; reports 20/hour; engagement
 toggles 600 per 5 min; public reads 120/min; search 30/min; views 120/min;
 admin bootstrap 5/hour per account (§6.1); admin user management 120 per 15 min
-per administrator account (§6.2).
+per administrator account (§6.2); image uploads 40/hour per account (§22.7).
 
 Exceeding a limit returns `429` with the standard `RATE_LIMITED` envelope and a
 draft-7 `RateLimit` header. Limits are relaxed under `NODE_ENV=test`.
@@ -265,9 +309,79 @@ through TipTap from JSON, and every other user field renders as a React text
 node. Profile links are re-checked against the `http(s)` rule at render time.
 
 ### 22.7 Uploads
-Not applicable yet. Image upload was deferred out of Phase 3; no route accepts
-a file, no multipart parser is mounted and no storage credentials are read. The
-rules in §10 apply when that phase lands and are not weakened by this note.
+`POST /api/media/images` (`API.md` §15) is the only route that accepts a file.
+
+- **Who:** any signed-in account (`requireAuth`), behind the origin check
+  (§22.3) and a per-account limiter (40/hour) — both before a body byte is
+  read. No multipart parser is mounted: the body is the image itself, parsed
+  by `express.raw` only for `image/jpeg|png|webp` and only up to
+  `MEDIA_MAX_IMAGE_BYTES` (default 4 MiB, under the ~4.5 MB request limit of
+  common serverless proxies in front of the API).
+- **What:** the bytes decide. The file must parse as JPEG, PNG or WebP from
+  its signature and container structure; the declared type and the `ext`
+  parameter must agree with it. SVG, GIF, HTML, polyglots and anything
+  unrecognised are refused (`415`). Width, height and total pixels are read
+  from the headers (nothing is decoded) and capped
+  (`MEDIA_MAX_IMAGE_DIMENSION`, `MEDIA_MAX_IMAGE_PIXELS`).
+- **Privacy:** EXIF (including GPS), XMP, IPTC, comments and PNG text chunks
+  are removed before storage; a JPEG's orientation is rewritten as a minimal
+  EXIF block so photos stay upright.
+- **Naming and storage:** a random UUID plus the canonical extension — no
+  client-supplied name reaches storage. Bytes never go into MongoDB; a `media`
+  record tracks owner, key and verified properties (`DATABASE.md` §18).
+  Production storage is Cloudinary via signed server-side requests (the API
+  secret signs, and is never sent, logged or exposed; refusals are logged
+  with Cloudinary's reason, the API key masked). `MEDIA_STORAGE=local`
+  (development only) is refused in production by the env guard.
+- **In articles (server-enforced):** every image a save adds must be a
+  recorded upload owned by the author, or one already public through a
+  published article (`assertImageSourcesAllowed`). External URLs and other
+  members' unpublished uploads are refused (`400`). Images the stored version
+  already had are kept, so older articles — including ones that hotlink
+  third-party images, like production's two on 2026-10-11 — keep saving and
+  displaying; `npm run media:audit-external` lists them (migration:
+  `DEPLOYMENT.md` §5.3). The editor drops `<img>` from other websites out of
+  pasted or dropped HTML and tells the author. Alt text and caption are plain
+  text, 300 characters.
+- **Who can see an upload:** articles never contain a storage URL — they
+  contain `/api/media/images/:id`, and that route decides per request
+  (`resolveImageForViewer`): public while a published article shows the image
+  in its **current** version (an image used only in an earlier version stays
+  private — the author may have removed it on purpose); otherwise only the
+  uploader, the author of an article that has contained it, its assigned or
+  past reviewers, and admins — everyone else gets `404`. Reusing another
+  member's upload in a new article follows the same rule. New
+  Cloudinary uploads are `authenticated` assets: unreachable without a
+  signature, which the API hands out only to those viewers. Private responses
+  are `no-store`, so nothing stays in a shared browser's cache.
+  **Limits:** a signed URL does not expire (Cloudinary's expiring tokens are a
+  paid feature), so someone who was allowed to see a draft image can share
+  its signed URL; unpublishing makes images private again for new requests,
+  but does not recall copies already made — public image responses are
+  cacheable for 5 minutes (`public, max-age=300`, reduced from an hour), a
+  browser may keep the image it already loaded, and a signed URL someone
+  already has keeps working (verified 2026-10-11: after unpublishing, fresh
+  requests get 404 while a browser that had viewed the image could still
+  load its cached copy). Deleted assets stop being served once Cloudinary's CDN invalidation
+  completes (≈15 s in one measurement). Development files have the same
+  access rules.
+- **Logged refusals** carry Cloudinary's reason with the API key and secret,
+  any echoed request signature or other hex token of 16+ characters (however
+  it is delimited, any case) and long digit runs masked — e.g. `Invalid
+  Signature <redacted>`; empty or very short credentials are ignored rather
+  than matched. The client only ever sees a generic message.
+- **Cleanup:** uploads that no stored article version uses are deleted after
+  `MEDIA_ABANDONED_UPLOAD_HOURS` by `npm run media:cleanup`, which checks the
+  versions themselves, never deletes a referenced file, and keeps the record
+  of any file whose deletion failed (`DATABASE.md` §18). Cloudinary deletions
+  also invalidate cached CDN copies.
+- **Uploads made before protected delivery** (if any) are public `upload`
+  assets; the route still controls who learns their URL, but the URL itself
+  is public. `CLOUDINARY_DELIVERY_TYPE=upload` restores that behaviour for
+  new uploads too — a fallback only.
+- **Client CSP:** the React host sets no Content-Security-Policy today. If one
+  is added, `img-src` must include the API origin (image URLs point there)
+  and `https://res.cloudinary.com` (the redirect target).
 
 ### 22.8 Security headers
 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none';

@@ -2,7 +2,7 @@
   "name": "ccc-client",
   "version": "0.1.0",
   "private": true,
-  "description": "CCC — Core Coding Committee publication platform web client",
+  "description": "Core Coding Club (C3) publication platform web client",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"

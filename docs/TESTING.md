@@ -1,4 +1,4 @@
-# CCC — Testing Strategy
+# Core Coding Club (C3) — Testing Strategy
 
 Phase 14 (docs/DEVELOPMENT-PLAN.md) audited the existing suite, filled the
 gaps a layered pyramid revealed, and set up the tooling to keep it honest.
@@ -126,6 +126,13 @@ honoured immediately, and its cookie is cleared
 | Revision / resubmission | — | — | ✅ | ✅ | old version preserved, RESUBMITTED vs SUBMITTED |
 | Publishing / scheduling | — | — | ✅ | ✅ | deterministic time via stored timestamps, concurrent publish, catch-up after downtime, cancel race |
 | Featured | — | — | ✅ | — | nomination vs. approval, role-split enforced server-side |
+| Reviewer publishing permission | — | — | ✅ (`reviewerPublishing.test.ts`) | — | grant/revoke/idempotency/concurrent grants, self-grant refused, own article refused, unpublish admin-only, immediate revocation; **schedules withdrawn on revocation / role revoke / archive, admin schedules untouched, scheduler-time re-check, revoke-vs-tick race (deterministic and concurrent)** |
+| Inline annotations | ✅ (`anchoring`, `annotationHighlights`, `useReviewDraft` — client) | — | ✅ (`inlineAnnotations.test.ts`) | — | offsets must match the reviewed text, server-derived context, re-anchoring on a revised version, ambiguity → "Passage changed"; server position model cross-checked against ProseMirror |
+| Image upload / storage | ✅ (inspection, metadata stripping, Cloudinary signing, signed delivery URLs, sanitized refusal logging) | — | ✅ (`media.test.ts`) | — | forged/mismatched types, SVG/GIF refused, size/dimension caps, auth/origin/limit order; Cloudinary upload/destroy against a **mocked** HTTP layer — the real account refused uploads (key lacks `create`), see `npm run media:verify` |
+| Image access and content rule | ✅ (`articleImage.test.ts` — client paste filter) | — | ✅ (`media.test.ts`) | — | public once published, private to uploader/author/reviewers/admin otherwise, 404 for everyone else, `no-store` when private; saves may add only own or already-public uploads; existing external images grandfathered; references re-synced on publication |
+| Media cleanup | — | — | ✅ (`media.test.ts`) | — | unused vs. draft vs. published vs. shared images, deleted draft, grace period, retries, provider failure keeps the record, DB failure mid-delete, save racing cleanup, missing file, idempotent re-run, failed upload record |
+| Article page metadata (client) | ✅ (`articleMetadata.test.ts`) | — | — | — | published vs. every unpublished status, no draft text in tags, defaults restored on unmount |
+| Image insertion (client) | ✅ (`ImageInsert.test.tsx`) | — | — | — | dialog validation, alt text required, progress, insertion at the cursor |
 | Likes/comments/replies | — | — | ✅ | ✅ | concurrency, soft delete, counter consistency |
 | Reports | — | — | ✅ | ✅ | self-report refused, article-action refused, WARN vs DELETE_CONTENT |
 | Reposts/bookmarks | — | — | ✅ | ✅ | concurrent duplicate, private list |
@@ -141,6 +148,19 @@ honoured immediately, and its cookie is cleared
 | API client (client) | ✅ | — | — | — | error envelope normalisation, credential inclusion |
 | Security regression | ✅ | — | ✅ (Phase 13, preserved) | — | 96 tests unchanged; new journeys route through the same middleware, not around it |
 | Performance (Phase 15) | — | ✅ | — | — | `queryCount.test.ts` guards the three fixed N+1s (bounded query count as the row count grows); `indexPlan.test.ts` guards the reviewer-queue index (`explain()`-based: no blocking in-memory sort, docs examined stays near the page size) |
+
+**Client test grouping.** `client/vitest.config.ts` defines two projects:
+`unit` (everything else, parallel) and `editor` (`WriteArticlePage.test.tsx`,
+`ImageInsert.test.tsx`, `ReviewPages.olderApi.test.tsx`), which runs
+afterwards, one file at a time. The
+editor tests build real ProseMirror editors in jsdom and are CPU-bound; under
+full parallel load the heaviest crossed the 5 s per-test limit and its
+leftover input broke the next test. Grouping removes the contention without
+raising any timeout. Even alone, the *first* test in `WriteArticlePage.test.tsx`
+carried ~1.5 s of one-time warm-up (first ProseMirror editor, first render) and
+once still reached 5.06 s on an otherwise idle machine; the file's `beforeAll`
+now mounts and discards the page once, so tests time only their own work
+(first test 2.3–2.7 s → 1.7–2.0 s).
 
 ## 6. Deferred
 

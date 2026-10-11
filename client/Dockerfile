@@ -1,4 +1,4 @@
-# CCC client — production image (Phase 16).
+# Core Coding Club (C3) client — production image (Phase 16).
 #
 # Two stages: build the static Vite bundle with Node, then serve it with
 # nginx — the runtime image never contains Node, npm, or any devDependency.

@@ -1,4 +1,5 @@
 import type { UserDocument } from './user.model.js';
+import { hasPublishingPermission } from './permissions.js';
 import type {
   AccountStatus,
   AdminUserDto,
@@ -32,6 +33,7 @@ export function toSelfUser(user: UserDocument): SelfUserDto {
     accountStatus: user.accountStatus as AccountStatus,
     teacherApprovalStatus: user.teacherApprovalStatus as TeacherApprovalStatus,
     emailVerified: user.emailVerified,
+    permissions: { canPublish: hasPublishingPermission(user) },
     profile: {
       fullName: user.profile.fullName,
       username: user.profile.username,
@@ -82,7 +84,11 @@ export function toUserSearchResult(user: UserDocument): UserSearchResultDto {
 }
 
 /** A row in the admin user-management list (docs/API.md §13). Admin-only. */
-export function toAdminUser(user: UserDocument): AdminUserDto {
+export function toAdminUser(user: UserDocument, grantor: UserDocument | null = null): AdminUserDto {
+  // Only a REVIEWER's grant means anything (see `hasPublishingPermission`);
+  // a stale flag on any other role is reported as not granted.
+  const canPublish = user.role === 'REVIEWER' && user.publishing?.canPublish === true;
+
   return {
     id: user.id as string,
     email: user.email,
@@ -90,6 +96,19 @@ export function toAdminUser(user: UserDocument): AdminUserDto {
     accountStatus: user.accountStatus as AccountStatus,
     teacherApprovalStatus: user.teacherApprovalStatus as TeacherApprovalStatus,
     emailVerified: user.emailVerified,
+    publishing: {
+      canPublish,
+      grantedAt:
+        canPublish && user.publishing?.grantedAt ? user.publishing.grantedAt.toISOString() : null,
+      grantedBy:
+        canPublish && grantor
+          ? {
+              id: grantor.id as string,
+              fullName: grantor.profile.fullName,
+              username: grantor.profile.username,
+            }
+          : null,
+    },
     profile: {
       fullName: user.profile.fullName,
       username: user.profile.username,

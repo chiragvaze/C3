@@ -27,6 +27,9 @@ export interface InlineCommentDto {
   from: number;
   to: number;
   selectedText: string;
+  /** Text just before / after the passage in the reviewed version. */
+  quotePrefix: string;
+  quoteSuffix: string;
   comment: string;
   errorType: InlineErrorType;
 }

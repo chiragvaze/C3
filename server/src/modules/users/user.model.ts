@@ -48,6 +48,24 @@ const userProfileSchema = new Schema(
   { _id: false },
 );
 
+/**
+ * Publishing permission (docs/SECURITY.md §6.3).
+ *
+ * A single, explicit capability an administrator grants to a REVIEWER: it
+ * lets them publish or schedule an already-approved article. It is not a
+ * role and confers nothing else — no user management, no unpublishing, no
+ * admin surface. Absent on accounts created before it existed, which reads
+ * as "not granted" in every query and in the default below.
+ */
+const publishingPermissionSchema = new Schema(
+  {
+    canPublish: { type: Boolean, required: true, default: false },
+    grantedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    grantedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const userSchema = new Schema(
   {
     email: {
@@ -79,6 +97,11 @@ const userSchema = new Schema(
     },
 
     emailVerified: { type: Boolean, required: true, default: false },
+
+    publishing: {
+      type: publishingPermissionSchema,
+      default: () => ({ canPublish: false, grantedBy: null, grantedAt: null }),
+    },
 
     profile: { type: userProfileSchema, required: true },
 

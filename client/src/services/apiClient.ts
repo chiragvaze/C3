@@ -52,7 +52,7 @@ export async function request<TData>(path: string, options: RequestOptions = {})
     // Network failure, DNS failure, CORS rejection or server not running.
     throw new ApiRequestError(
       'NETWORK_ERROR',
-      'Could not reach the C3 API. Is the server running?',
+      'Could not reach the Core Coding Club API. Is the server running?',
       0,
     );
   }

@@ -1,4 +1,4 @@
-# CCC — UI/UX Specification
+# Core Coding Club (C3) — UI/UX Specification
 
 **Design:** Hybrid editorial + modern social  
 **Scope:** Mobile-first responsive MVP (progressively enhanced for tablet and desktop — see §16)
@@ -15,7 +15,7 @@
 
 ## 2. Navigation
 ```text
-CCC
+C3
 Home
 Explore
 Categories
@@ -31,7 +31,7 @@ Logout
 Reviewer gets Review Dashboard. Admin gets Admin Dashboard.
 
 ## 3. Landing Page
-Header → CCC introduction → Featured → Latest → Trending → Categories → About → How it works → Footer.
+Header → C3 introduction → Featured → Latest → Trending → Categories → About → How it works → Footer.
 
 ## 4. Home
 ```text
@@ -181,4 +181,4 @@ What that means in practice — and what a change must not regress:
   tables of contents and multi-column layouts appear only where there is room.
 
 ## 17. Branding
-CCC is primary. College branding is subtle. Final name/logo/colors remain replaceable.
+C3 is primary. College branding is subtle. Final name/logo/colors remain replaceable.

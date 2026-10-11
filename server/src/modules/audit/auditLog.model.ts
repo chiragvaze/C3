@@ -53,6 +53,11 @@ export const AUDIT_ACTIONS = [
   'REVIEWER_REVOKED',
   'USER_ARCHIVED',
   'USER_RESTORED',
+
+  // --- Reviewer publishing permission (docs/SECURITY.md §6.3) -------------
+  // Target is the reviewer; metadata records the previous and new value.
+  'PUBLISHING_PERMISSION_GRANTED',
+  'PUBLISHING_PERMISSION_REVOKED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

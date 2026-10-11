@@ -339,7 +339,55 @@ export function revokeReviewerRole(
   const baseRole: UserRole = teacherApprovalStatus === 'NOT_APPLICABLE' ? 'STUDENT' : 'TEACHER';
   return UserModel.findOneAndUpdate(
     { _id: userId, role: 'REVIEWER' satisfies UserRole, teacherApprovalStatus },
-    { $set: { role: baseRole } },
+    // Publishing permission is a reviewer capability: it ends with the role,
+    // in the same write, so no window exists where it outlives it.
+    { $set: { role: baseRole, ...CLEARED_PUBLISHING } },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+const CLEARED_PUBLISHING = {
+  'publishing.canPublish': false,
+  'publishing.grantedBy': null,
+  'publishing.grantedAt': null,
+} as const;
+
+/**
+ * Grant publishing permission (docs/SECURITY.md §6.3).
+ *
+ * Every precondition is in the filter: an active, verified REVIEWER that does
+ * not already hold it. A document without the `publishing` subdocument
+ * (created before it existed) matches `$ne: true` and is granted normally.
+ */
+export function grantPublishingPermission(
+  userId: Types.ObjectId,
+  grantedBy: Types.ObjectId,
+  now: Date,
+): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      role: 'REVIEWER' satisfies UserRole,
+      accountStatus: 'ACTIVE' satisfies AccountStatus,
+      emailVerified: true,
+      'publishing.canPublish': { $ne: true },
+    },
+    {
+      $set: {
+        'publishing.canPublish': true,
+        'publishing.grantedBy': grantedBy,
+        'publishing.grantedAt': now,
+      },
+    },
+    { new: true, runValidators: true },
+  ).exec();
+}
+
+/** Revoke publishing permission. Matches only an account that holds it. */
+export function revokePublishingPermission(userId: Types.ObjectId): Promise<UserDocument | null> {
+  return UserModel.findOneAndUpdate(
+    { _id: userId, role: { $ne: 'ADMIN' satisfies UserRole }, 'publishing.canPublish': true },
+    { $set: CLEARED_PUBLISHING },
     { new: true, runValidators: true },
   ).exec();
 }

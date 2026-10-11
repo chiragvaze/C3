@@ -14,12 +14,20 @@ export const INLINE_ERROR_TYPES = [
 
 export type InlineErrorType = (typeof INLINE_ERROR_TYPES)[number];
 
-export interface InlineComment {
+/** What a reviewer sends for one passage-specific comment. */
+export interface InlineCommentInput {
   from: number;
   to: number;
   selectedText: string;
   comment: string;
   errorType: InlineErrorType;
+}
+
+/** A stored inline comment, with the context the server derived for it. */
+export interface InlineComment extends InlineCommentInput {
+  /** Text just before / after the passage in the version it was written on. */
+  quotePrefix: string;
+  quoteSuffix: string;
 }
 
 export interface Review {
@@ -56,5 +64,5 @@ export interface ClaimedArticle extends ReviewQueueItem {
 export interface SubmitReviewPayload {
   decision: ReviewDecision;
   overallFeedback: string;
-  inlineComments: InlineComment[];
+  inlineComments: InlineCommentInput[];
 }

@@ -76,7 +76,7 @@ async function start(): Promise<void> {
     process.exit(1);
   }
 
-  logger.info(`CCC worker starting (${env.NODE_ENV}).`);
+  logger.info(`Core Coding Club worker starting (${env.NODE_ENV}).`);
 
   try {
     await connectDatabase();
@@ -129,7 +129,7 @@ async function start(): Promise<void> {
     );
   });
 
-  logger.info('CCC worker started: queues email, publishing, analytics.');
+  logger.info('Core Coding Club worker started: queues email, publishing, analytics.');
 }
 
 void start();

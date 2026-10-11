@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/authenticate.js';
-import { requireRole } from '../../middleware/authorize.js';
+import { requirePublishingPermission, requireRole } from '../../middleware/authorize.js';
 import { reviewActionRateLimiter } from '../../middleware/rateLimit.js';
 import * as reviewController from './review.controller.js';
 import * as publishingController from '../publishing/publishing.controller.js';
@@ -37,6 +37,17 @@ reviewsRouter.get('/my', reviewerOnly, reviewController.listMine);
  * documented nomination workflow read the same list.
  */
 reviewsRouter.get('/nominations', reviewerOnly, publishingController.listNominations);
+
+/**
+ * `GET /api/reviews/publishable` — approved and scheduled articles, for a
+ * reviewer an administrator has granted publishing permission (and for
+ * administrators). Every other reviewer receives 403.
+ */
+reviewsRouter.get(
+  '/publishable',
+  requirePublishingPermission,
+  publishingController.listPublishable,
+);
 
 reviewsRouter.post(
   '/:articleId/claim',

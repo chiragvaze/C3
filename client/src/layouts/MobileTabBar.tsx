@@ -57,7 +57,7 @@ export function MobileTabBar() {
         <li className="flex justify-center">
           <NavLink
             to={signedIn ? '/write' : '/register'}
-            aria-label={signedIn ? 'Write an article' : 'Join C3'}
+            aria-label={signedIn ? 'Write an article' : 'Join Core Coding Club'}
             className="flex h-12 w-12 -translate-y-2 items-center justify-center rounded-2xl bg-brand text-on-brand shadow-glow ring-4 ring-canvas transition-transform duration-150 ease-out-quint active:scale-95"
           >
             <Icon name={signedIn ? 'pen' : 'userPlus'} className="h-5 w-5" />

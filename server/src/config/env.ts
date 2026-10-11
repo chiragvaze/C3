@@ -167,7 +167,7 @@ const envSchema = z.object({
   // Relative to the server package root. Git-ignored. Only used by `file`.
   MAIL_OUTBOX_DIR: z.string().min(1).default('.mail'),
 
-  EMAIL_FROM: z.string().min(1).default('CCC <no-reply@localhost>'),
+  EMAIL_FROM: z.string().min(1).default('Core Coding Club <no-reply@localhost>'),
 
   // --- Phase 16: SMTP transport --------------------------------------------
   // Required only when MAIL_TRANSPORT=smtp (enforced below, not by `.default`,
@@ -202,6 +202,67 @@ const envSchema = z.object({
   // How far ahead an article may be scheduled. A ceiling stops a mistyped year
   // from parking an approved article indefinitely.
   PUBLISH_MAX_SCHEDULE_DAYS: z.coerce.number().int().positive().max(3650).default(365),
+
+  // --- Article images (docs/PRD.md §15.3, docs/SECURITY.md §10) -----------
+  // Where uploaded images are stored:
+  //   cloudinary — production storage (docs/PRD.md §35); needs the three
+  //                CLOUDINARY_* credentials below.
+  //   local      — files on this machine's disk under MEDIA_LOCAL_DIR, served
+  //                by the API. Development only: refused in production,
+  //                where a platform disk is ephemeral and not shared between
+  //                instances.
+  //   none       — uploads are switched off (the endpoint answers 503).
+  // Unset: `local` in development and test, `none` in production, so an
+  // existing production deployment keeps starting until storage is chosen.
+  MEDIA_STORAGE: z.enum(['none', 'local', 'cloudinary']).optional(),
+  // Largest accepted upload. 4 MiB by default — under the ~4.5 MB request
+  // ceiling of common serverless proxies in front of the API.
+  MEDIA_MAX_IMAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(64 * 1024)
+    .max(10 * 1024 * 1024)
+    .default(4 * 1024 * 1024),
+  // Decoded-size ceilings, so a small file cannot claim an enormous canvas.
+  MEDIA_MAX_IMAGE_DIMENSION: z.coerce.number().int().min(256).max(20_000).default(8000),
+  MEDIA_MAX_IMAGE_PIXELS: z.coerce.number().int().min(65_536).max(100_000_000).default(40_000_000),
+  // `local` only. Directory relative to the server package root; git-ignored.
+  MEDIA_LOCAL_DIR: z.string().min(1).default('.uploads'),
+  // The address browsers use for this API's /api/media routes; article
+  // content stores `<this>/images/<id>`. Unset: `<CLIENT_URL>/api/media` in
+  // production (the documented same-origin /api rewrite) and
+  // `http://localhost:<PORT>/api/media` otherwise. Set it when the browser
+  // reaches the API on another origin. Must be https in production.
+  MEDIA_PUBLIC_BASE_URL: z
+    .url('MEDIA_PUBLIC_BASE_URL must be an absolute URL.')
+    .transform((value) => value.replace(/\/+$/, ''))
+    .optional(),
+  // `cloudinary` only. Never logged, never sent to the client. Trimmed, so a
+  // value pasted with a stray space does not break request signing.
+  CLOUDINARY_CLOUD_NAME: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_-]{1,64}$/i, 'CLOUDINARY_CLOUD_NAME looks malformed.')
+    .optional(),
+  CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
+  CLOUDINARY_API_SECRET: z.string().trim().min(1).optional(),
+  // `authenticated` (default): images can only be fetched through signed URLs
+  // the API hands to permitted viewers, so draft images stay private.
+  // `upload`: plain public delivery URLs (the API still controls who learns
+  // them). Applies to new uploads; existing ones keep the type they have.
+  CLOUDINARY_DELIVERY_TYPE: z.enum(['authenticated', 'upload']).default('authenticated'),
+  CLOUDINARY_FOLDER: z
+    .string()
+    .regex(/^[a-z0-9_/-]{1,100}$/i, 'CLOUDINARY_FOLDER may use letters, digits, _ - /.')
+    .default('c3/articles'),
+  // Uploads never referenced by any saved article are deleted after this many
+  // hours by `npm run media:cleanup`.
+  MEDIA_ABANDONED_UPLOAD_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 90)
+    .default(48),
 
   // --- One-time production Admin bootstrap (docs/SECURITY.md §6.1) --------
   // Both unset in normal operation. Set together, in production only, to let
@@ -276,6 +337,23 @@ const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx
     });
   }
 
+  // Cloudinary without credentials would fail every upload at request time.
+  if (value.MEDIA_STORAGE === 'cloudinary') {
+    for (const field of [
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_API_KEY',
+      'CLOUDINARY_API_SECRET',
+    ] as const) {
+      if (!value[field]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} is required when MEDIA_STORAGE=cloudinary.`,
+        });
+      }
+    }
+  }
+
   if (Boolean(value.ADMIN_BOOTSTRAP_EMAIL) !== Boolean(value.ADMIN_BOOTSTRAP_TOKEN)) {
     const missing = value.ADMIN_BOOTSTRAP_EMAIL ? 'ADMIN_BOOTSTRAP_TOKEN' : 'ADMIN_BOOTSTRAP_EMAIL';
     ctx.addIssue({
@@ -319,6 +397,25 @@ const productionGuards = (value: z.infer<typeof envSchema>, ctx: z.RefinementCtx
     });
   }
 
+  if (value.MEDIA_PUBLIC_BASE_URL && !value.MEDIA_PUBLIC_BASE_URL.startsWith('https://')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MEDIA_PUBLIC_BASE_URL'],
+      message: 'MEDIA_PUBLIC_BASE_URL must use https in production.',
+    });
+  }
+
+  // A platform disk is ephemeral and per-instance: images would vanish on the
+  // next deploy, or exist on one replica and 404 on the others.
+  if (value.MEDIA_STORAGE === 'local') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MEDIA_STORAGE'],
+      message:
+        'MEDIA_STORAGE=local stores images on this machine and must not be used in production. Use MEDIA_STORAGE=cloudinary (or none).',
+    });
+  }
+
   // A production deployment pointed at a loopback database is either still
   // wired to a developer's laptop or was never updated after copying
   // `.env.example` — either way it is not talking to the real database.
@@ -359,3 +456,16 @@ export const env: Env = loadEnv();
 
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+
+/** The effective image storage mode (see `MEDIA_STORAGE`). */
+export function mediaStorageMode(): 'none' | 'local' | 'cloudinary' {
+  return env.MEDIA_STORAGE ?? (isProduction ? 'none' : 'local');
+}
+
+/** Base of the image URLs placed in article content (see `MEDIA_PUBLIC_BASE_URL`). */
+export function mediaPublicBaseUrl(): string {
+  if (env.MEDIA_PUBLIC_BASE_URL) return env.MEDIA_PUBLIC_BASE_URL;
+  return isProduction
+    ? `${new URL(env.CLIENT_URL).origin}/api/media`
+    : `http://localhost:${String(env.PORT)}/api/media`;
+}

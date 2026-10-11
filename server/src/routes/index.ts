@@ -15,6 +15,7 @@ import { adminRemovalRequestsRouter } from '../modules/removals/removalRequest.r
 import { adminAuditRouter } from '../modules/audit/audit.routes.js';
 import { bootstrapRouter } from '../modules/bootstrap/bootstrap.routes.js';
 import { adminUsersRouter } from '../modules/users/userAdmin.routes.js';
+import { mediaRouter } from '../modules/media/media.routes.js';
 
 /**
  * Root router for the `/api` base path (`docs/API.md`).
@@ -43,6 +44,9 @@ apiRouter.use('/admin/audit-logs', adminAuditRouter);
 // Admin user management (docs/API.md §13): teacher approval, reviewer
 // grant/revoke, account archive/restore. Admin only.
 apiRouter.use('/admin/users', adminUsersRouter);
+
+// Article images (docs/API.md §15).
+apiRouter.use('/media', mediaRouter);
 // One-time production Admin bootstrap (docs/API.md §2.1). A 404 unless the
 // operator has opened it; see the router for the layered checks.
 apiRouter.use('/bootstrap', bootstrapRouter);

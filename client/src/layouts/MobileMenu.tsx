@@ -178,7 +178,7 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
                 Sign in
               </Link>
               <Link to="/register" className={buttonClass({ variant: 'primary', size: 'lg' })}>
-                Join C3
+                Join Core Coding Club
               </Link>
             </div>
           )}

@@ -1,7 +1,7 @@
-# Core Coding Committee (CCC) --- Product Requirements Document
+# Core Coding Club (C3) --- Product Requirements Document
 
 **Document Type:** Product Requirements Document (PRD)\
-**Project:** Core Coding Committee (CCC) College Publication Platform\
+**Project:** Core Coding Club (C3) College Publication Platform\
 **Version:** 1.0 (MVP)\
 **Status:** Requirements Baseline\
 **Date:** 2026-09-18
@@ -10,7 +10,7 @@
 
 ## 1. Product Overview
 
-Core Coding Committee (CCC) is a college-wide digital publication
+Core Coding Club (C3) is a college-wide digital publication
 platform where students and teachers can write, submit, review, publish,
 discover, and interact with articles.
 
@@ -39,7 +39,7 @@ college community where:
 -   Students and teachers can share ideas and knowledge.
 -   Articles go through a structured quality-review process.
 -   Readers can discover and interact with published content.
--   The committee can maintain editorial control and a long-term
+-   The club can maintain editorial control and a long-term
     publication archive.
 -   The system remains modular enough to add advanced features later.
 
@@ -120,7 +120,7 @@ providing editorial feedback.
 
 ### 5.4 Admin
 
-The platform/committee administrator responsible for user management,
+The platform/club administrator responsible for user management,
 reviewer authorization, moderation, publication management, and system
 configuration.
 
@@ -191,8 +191,14 @@ A Reviewer can:
 -   See review deadlines.
 -   Lose/finish article locks according to the configured review
     timeout.
+-   Publish, schedule or cancel the schedule of approved articles — only
+    when an Admin has explicitly granted that reviewer publishing
+    permission, never for an article the reviewer wrote, and never
+    unpublish.
 
 A Reviewer cannot automatically access every Admin capability.
+Publishing permission is a single capability, not an Admin role
+(`SECURITY.md` §6.3).
 
 ### 6.4 Admin
 
@@ -363,16 +369,30 @@ provide easy access to content.
 
 Suggested sections:
 
-1.  CCC branding.
+1.  C3 branding.
 2.  College affiliation/subtle college branding.
 3.  Login/Register actions.
 4.  Featured articles.
 5.  Latest articles.
 6.  Trending content.
 7.  Categories.
-8.  About CCC.
+8.  About C3.
 9.  How the publication process works.
-10. Footer with appropriate college/committee information.
+10. Footer with appropriate college/club information and links to the
+    policy pages.
+
+### 9.1 Policy pages
+
+Public, no sign-in required, linked from the footer and from registration:
+Privacy Policy (`/privacy-policy`), Terms of Service (`/terms-of-service`),
+Community Guidelines (`/community-guidelines`), Content and Publishing
+Policy (`/content-policy`), Copyright Policy (`/copyright-policy`), Cookie
+Policy (`/cookie-policy`) and Contact / Report an Issue (`/contact`), plus an
+index at `/policies`. They describe what the platform actually does. They are
+drafts that require legal review before adoption: the organisation's legal
+name, jurisdiction, contacts, providers, effective date and retention
+decisions appear as visible `[…]` placeholders until confirmed
+(`client/src/pages/policies/policyFacts.ts`).
 
 ------------------------------------------------------------------------
 
@@ -797,12 +817,16 @@ Admin can also directly feature an approved article.
 
 ## 22. Publishing and Scheduling
 
-After approval, an Admin can:
+After approval, an Admin — or a Reviewer an Admin has granted
+publishing permission (§6.3) — can:
 
 -   Publish immediately.
 -   Schedule for a future date/time.
 -   Reschedule.
 -   Cancel scheduled publication.
+
+Admins grant and revoke a reviewer's publishing permission from User
+management ("Reviewer Permissions"). Unpublishing remains Admin-only.
 
 The system must prevent an article from becoming public before its
 scheduled time.
@@ -1160,14 +1184,25 @@ The UI should combine:
 
 ### Branding
 
-CCC should be the primary brand.
+Core Coding Club is the primary public-facing brand; **C3** is its short
+form, used where space is limited (compact logo, narrow mobile header,
+breadcrumbs). Documentation writes it as "Core Coding Club (C3)".
 
 College branding should be present but subtle.
 
-The final product name can be changed later; the initial working name
-is:
+The product name is:
 
-**Core Coding Committee (CCC)**
+**Core Coding Club (C3)**
+
+Renamed from "Core Coding Committee"; the short form "CCC" used briefly
+during the rename is retired in favour of C3. Technical identifiers that
+carry older names — CSS custom properties (`--c3-*`), the `C3Mark`
+component, asset file names (`c3-lockup.svg`), the `ccc_session` and
+`ccc_vid` cookies, the `ccc` JWT issuer, the `ccc:` Redis key prefix, the
+`ccc.theme` storage key, package/image names (`ccc-server`, `ccc-client`),
+existing deployment URLs and the database names — are intentionally
+unchanged, so the rename needs no data migration and breaks no existing
+session, link or deployment.
 
 ### Theme
 
@@ -1911,7 +1946,7 @@ during technical implementation:
 
 ## 51. Summary
 
-CCC is planned as a **professional, mobile-first responsive college
+C3 is planned as a **professional, mobile-first responsive college
 publication platform** built with the MERN stack and TypeScript.
 
 The MVP combines:

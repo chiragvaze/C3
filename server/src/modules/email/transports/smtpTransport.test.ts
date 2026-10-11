@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.stubEnv('SMTP_SECURE', 'false');
   vi.stubEnv('SMTP_USER', 'ccc-app');
   vi.stubEnv('SMTP_PASSWORD', 'a-smtp-password');
-  vi.stubEnv('EMAIL_FROM', 'CCC <no-reply@vcet.edu.in>');
+  vi.stubEnv('EMAIL_FROM', 'Core Coding Club <no-reply@vcet.edu.in>');
 });
 
 afterEach(() => {
@@ -64,15 +64,15 @@ describe('SmtpTransport', () => {
 
     await transport.send({
       to: 'reader@vcet.edu.in',
-      subject: 'Verify your CCC account',
+      subject: 'Verify your Core Coding Club account',
       text: 'plain text body',
       html: '<p>html body</p>',
     });
 
     expect(sendMail).toHaveBeenCalledWith({
-      from: 'CCC <no-reply@vcet.edu.in>',
+      from: 'Core Coding Club <no-reply@vcet.edu.in>',
       to: 'reader@vcet.edu.in',
-      subject: 'Verify your CCC account',
+      subject: 'Verify your Core Coding Club account',
       text: 'plain text body',
       html: '<p>html body</p>',
     });
@@ -99,7 +99,7 @@ describe('SmtpTransport', () => {
     await expect(
       transport.send({
         to: 'reader@vcet.edu.in',
-        subject: 'Verify your CCC account',
+        subject: 'Verify your Core Coding Club account',
         text: `Open this link: ${secretLink}`,
         html: `<a href="${secretLink}">Verify</a>`,
       }),

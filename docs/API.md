@@ -1,4 +1,4 @@
-# CCC — REST API Specification
+# Core Coding Club (C3) — REST API Specification
 
 **Base:** `/api`  
 **Format:** JSON  
@@ -90,11 +90,35 @@ GET  /api/reviews/available
 POST /api/reviews/:articleId/claim
 POST /api/reviews/:articleId/release
 GET  /api/reviews/my
+GET  /api/reviews/publishable   ?status=APPROVED|SCHEDULED&page&limit
 GET  /api/reviews/:articleId
 POST /api/reviews/:articleId
 ```
 
 Only the assigned reviewer can normally submit the review. Admin can override.
+
+### 4.1 Inline comments (annotations)
+
+`POST /api/reviews/:articleId` accepts `inlineComments[]`, each
+`{ from, to, selectedText, comment, errorType }` (at most 200; `comment` and
+`selectedText` ≤ 2000 characters, plain text). `from`/`to` are ProseMirror
+positions in the version under review.
+
+The server validates every comment against that stored version before the
+decision is applied: the range must be non-empty and inside the document,
+and the text it encloses must equal `selectedText` (compared with whitespace
+collapsed). Any mismatch is `400 VALIDATION_ERROR` with
+`fields["inlineComments.<n>"]`, and nothing changes — the article stays
+`UNDER_REVIEW` and locked to the reviewer. The server then stores
+`quotePrefix` / `quoteSuffix` — up to 32 characters of text either side of
+the passage, derived from the version, never accepted from the client — so a
+later version can re-find the passage (`DATABASE.md` §5).
+
+Reviews remain append-only: there is no endpoint to edit or delete a review
+or one of its comments. Until submission, a reviewer's comments exist only in
+their browser tab. `GET /api/reviews/:articleId` returns each comment with
+`quotePrefix` and `quoteSuffix` (empty for comments written before they
+existed).
 
 ## 5. Publishing
 ```text
@@ -106,8 +130,37 @@ PATCH /api/articles/:id/featured          body: { featured }
 ```
 Only approved articles can be scheduled/published.
 
-`schedule`, `schedule/cancel`, `publish` and `unpublish` are Admin-only.
+`schedule`, `schedule/cancel` and `publish` are open to **Admin** and to a
+**Reviewer an administrator has granted publishing permission**
+(`SECURITY.md` §6.3) — everyone else receives `403`. A reviewer can never
+act on an article they wrote (`403`). `unpublish` stays **Admin-only**.
+Permission is read from the database on every request, so a revocation
+applies to the reviewer's very next call. Audit entries record the actor's
+role: `ARTICLE_PUBLISHED.metadata.publishedBy` (`ADMIN` | `REVIEWER`;
+`SCHEDULER` for scheduled publication), `ARTICLE_SCHEDULED.metadata.scheduledByRole`,
+`ARTICLE_SCHEDULE_CANCELLED.metadata.cancelledByRole`.
 `scheduledAt` must be in the future and within `PUBLISH_MAX_SCHEDULE_DAYS`.
+
+**Schedules and revoked authority** (`SECURITY.md` §6.3). A schedule created
+by a reviewer is carried out only while that reviewer still holds publishing
+permission; administrator schedules are unaffected.
+
+- When an administrator revokes the permission, revokes the reviewer role or
+  archives the account (§13.1), every `SCHEDULED` article whose schedule that
+  account created returns to `APPROVED` with the schedule cleared, each with an
+  `ARTICLE_SCHEDULE_CANCELLED` entry: actor = the administrator,
+  `metadata { cancelledByRole: 'ADMIN', reason, scheduledBy,
+  cancelledScheduledAt }`, `reason` ∈ `PUBLISHING_PERMISSION_REVOKED`,
+  `REVIEWER_ROLE_REVOKED`, `ACCOUNT_ARCHIVED`. A schedule an administrator has
+  since rescheduled (and so now owns) is not touched.
+- The scheduler re-checks the scheduling account immediately before
+  publishing. If it is no longer authorized the schedule is cancelled instead
+  (article back to `APPROVED`; actor = the scheduling account,
+  `metadata { cancelledByRole: 'SCHEDULER', reason:
+  'PUBLISHING_PERMISSION_NOT_HELD', scheduledBy, cancelledScheduledAt }`).
+
+Nothing is deleted and nothing already published changes; the article can be
+scheduled again by anyone allowed to.
 
 `featured` is open to Reviewer and Admin, and its meaning depends on the
 caller's role (`PRD.md` §21):
@@ -121,6 +174,9 @@ Supporting lists:
 ```text
 GET /api/admin/articles      ?status&page&limit   — Admin publishing queue
 GET /api/reviews/nominations ?page&limit          — pending featured nominations
+GET /api/reviews/publishable  ?status&page&limit  — APPROVED (default) or SCHEDULED
+                                                    rows, for a reviewer with
+                                                    publishing permission or Admin
 ```
 
 Publishing error codes: `ARTICLE_NOT_APPROVED`, `ARTICLE_ALREADY_PUBLISHED`,
@@ -361,6 +417,7 @@ an unknown id returns `REMOVAL_REQUEST_NOT_FOUND` (404).
 GET   /api/admin/users   ?q&role&accountStatus&teacherApprovalStatus&page&limit
 PATCH /api/admin/users/:id/teacher-approval   body: { "status": "APPROVED" | "REJECTED" }
 PATCH /api/admin/users/:id/reviewer           body: { "reviewer": true | false }
+PATCH /api/admin/users/:id/publishing         body: { "canPublish": true | false }
 PATCH /api/admin/users/:id/status             body: { "status": "ACTIVE" | "ARCHIVED" }
 POST  /api/admin/reviews/:articleId/reassign
 GET   /api/admin/analytics/overview
@@ -387,7 +444,9 @@ Teacher-onboarding gap (`docs/PRODUCTION-READINESS.md` §4). Security model:
   `{ users, total, page, limit }`; each user is `id`, `email`, `role`,
   `accountStatus`, `teacherApprovalStatus`, `emailVerified`,
   `profile { fullName, username, collegeId, department, year }`, `createdAt`,
-  `lastLoginAt`, `archivedAt` — never a password hash or any token.
+  `lastLoginAt`, `archivedAt`, and `publishing { canPublish, grantedAt,
+  grantedBy { id, fullName, username } | null }` — never a password hash or
+  any token.
 - **Actions** return `{ user, changed }`. `changed: false` means the account
   was already in the requested state (a no-op, not an error, and not audited).
   Each body accepts exactly its one field (`400` otherwise); no body ever names
@@ -407,10 +466,22 @@ Teacher-onboarding gap (`docs/PRODUCTION-READINESS.md` §4). Security model:
 - **`reviewer`** — `true` grants `REVIEWER` to an `ACTIVE`, verified STUDENT
   or APPROVED TEACHER (`409` otherwise). `false` returns a REVIEWER to the
   identity they registered with (STUDENT, or TEACHER with their approval
-  intact).
+  intact). Revoking also ends any publishing permission, in the same write
+  (audit metadata `publishingPermissionRevoked`), and withdraws the pending
+  schedules the reviewer created (§5; metadata `withdrawnSchedules`: article
+  ids).
+- **`publishing`** — `true` grants publishing permission to an `ACTIVE`,
+  verified `REVIEWER` (`409` for any other role or state); `false` revokes it.
+  The account's role does not change. Audited as
+  `PUBLISHING_PERMISSION_GRANTED` / `PUBLISHING_PERMISSION_REVOKED` with
+  `metadata { previousValue, newValue, role }`; a revocation also withdraws
+  the reviewer's pending schedules (§5) and lists them in
+  `metadata.withdrawnSchedules`.
 - **`status`** — `ARCHIVED` signs the account out everywhere on its next
   request and blocks sign-in (`AUTH_ACCOUNT_ARCHIVED`); its published work
-  stays attributed to a Former Member profile. `ACTIVE` restores it.
+  stays attributed to a Former Member profile, and pending schedules it
+  created are withdrawn (`USER_ARCHIVED.metadata.withdrawnSchedules`).
+  `ACTIVE` restores it.
 - Every change is one atomic conditional update; concurrent duplicates
   produce one change and one audit record (`TEACHER_APPROVED`,
   `TEACHER_REJECTED`, `REVIEWER_GRANTED`, `REVIEWER_REVOKED`,
@@ -488,7 +559,55 @@ Every query object is `strictObject` — an unknown parameter is rejected with
 
 New error codes: `SEARCH_QUERY_INVALID`, `CATEGORY_NOT_FOUND`.
 
-## 15. API Rules
+## 15. Media (article images)
+```text
+POST /api/media/images?ext=png     body: the image bytes; Content-Type: image/jpeg | image/png | image/webp
+GET  /api/media/images/:id         the image, for viewers allowed to see it
+```
+
+`POST /api/media/images` — any signed-in account (`401` otherwise); origin-
+checked like every state-changing request; rate limited per account (40 per
+hour). The body is the file itself (no multipart, no filename); `ext`, when
+sent, must match the content. The server identifies the image from its bytes,
+accepts only JPEG, PNG and WebP (never SVG or GIF), enforces
+`MEDIA_MAX_IMAGE_BYTES` (default 4 MiB), `MEDIA_MAX_IMAGE_DIMENSION` and
+`MEDIA_MAX_IMAGE_PIXELS`, removes embedded metadata (EXIF/GPS, XMP, IPTC, text
+chunks — a JPEG's orientation is kept), and stores it under a random name.
+Returns `201 { image: { id, url, mimeType, width, height, bytes } }`, where
+`url` is `<MEDIA_PUBLIC_BASE_URL>/images/<id>` — this API, never the storage
+provider. The article references `url` in an `image` node (`alt`, optional
+`title` as the caption).
+
+Errors: `415 MEDIA_UNSUPPORTED_TYPE` (content, declared type or extension),
+`413 MEDIA_TOO_LARGE`, `503 MEDIA_UPLOADS_DISABLED` (no storage configured),
+`502 MEDIA_STORAGE_FAILED` (provider error; nothing recorded).
+
+`GET /api/media/images/:id` — optional session; `media-read` limiter
+(600/min). Anyone may load an image while a published article shows it in its
+**current** version; an image used only in an earlier version stays private.
+Otherwise only the uploader, the author of an article that has contained it,
+that article's assigned reviewer, a reviewer who has reviewed it, or an Admin
+— everyone else (and any unknown or malformed id) gets the same `404`.
+Cloudinary images answer `302` to the asset's delivery URL (signed for
+`authenticated` assets); development files are streamed. `Cache-Control`:
+`public, max-age=300` for public images, `private, no-store` otherwise. The
+short public lifetime limits how long an unpublished image keeps being handed
+out; it does not recall copies already made (a browser's cached image,
+Cloudinary's CDN copy until invalidated, or a signed URL someone already has).
+
+There is no delete endpoint. Uploads that no stored article version uses are
+removed by the cleanup command (`DEPLOYMENT.md` §5, `DATABASE.md` §18) after
+`MEDIA_ABANDONED_UPLOAD_HOURS`.
+
+**Image URLs in article content** (`POST`/`PATCH /api/articles`). An image a
+save *adds* must be the `url` of a recorded upload that belongs to the author
+or already appears in a published article; anything else — an external URL,
+another member's unpublished upload — is `400 VALIDATION_ERROR` with
+`fields.content`. Images already in the stored version are kept, so older
+articles that hotlink external images still save (`SECURITY.md` §22.7,
+`DEPLOYMENT.md` §5.3).
+
+## 16. API Rules
 - Authenticate private endpoints.
 - Authorize every sensitive operation.
 - Validate body/params/query.

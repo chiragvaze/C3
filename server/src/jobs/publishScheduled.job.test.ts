@@ -19,7 +19,7 @@ vi.mock('../modules/articles/article.repository.js', async (importOriginal) => {
 
   return {
     ...actual,
-    publishDueScheduled: (params: { articleId: Types.ObjectId; now: Date }) => {
+    publishDueScheduled: (params: Parameters<typeof actual.publishDueScheduled>[0]) => {
       if (failingArticleIds.has(params.articleId.toString())) {
         return Promise.reject(new Error('Simulated database failure.'));
       }

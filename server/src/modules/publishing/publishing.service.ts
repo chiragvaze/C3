@@ -1,3 +1,4 @@
+import type { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ERROR_CODES } from '../../types/api.types.js';
@@ -21,14 +22,17 @@ import {
   type ArticleStatus,
 } from '../articles/article.types.js';
 import { recordAudit } from '../audit/audit.service.js';
+import { hasPublishingPermission } from '../users/permissions.js';
 import type { AuditAction } from '../audit/auditLog.model.js';
 import type {
   AdminArticleListInput,
+  PublishableListInput,
   PublishingListInput,
   ScheduleArticleInput,
   SetFeaturedInput,
 } from './publishing.validation.js';
 import { invalidateDiscoveryCache } from '../discovery/discovery.cache.js';
+import { syncArticleImageReferences } from '../media/media.service.js';
 
 /**
  * Publishing business rules (docs/PRD.md §22, docs/USER-FLOWS.md §12, §13).
@@ -57,6 +61,29 @@ function raceLost(): ApiError {
   );
 }
 
+/**
+ * The per-article half of publishing authorization (docs/SECURITY.md §6.3).
+ *
+ * The route has already required publishing permission; it is checked again
+ * here so no caller of this service can skip it. A reviewer with the grant
+ * may not publish, schedule or cancel the schedule of their *own* article —
+ * the same conflict-of-interest rule that stops them featuring it. An
+ * administrator's existing authority is unchanged.
+ */
+function assertMayPublish(actor: UserDocument, article: ArticleDocument): void {
+  if (!hasPublishingPermission(actor)) {
+    throw ApiError.forbidden('You do not have permission to perform this action.');
+  }
+  if (actor.role !== 'ADMIN' && article.authorId.equals(actor._id)) {
+    throw ApiError.forbidden('You cannot publish or schedule your own article.');
+  }
+}
+
+/** `ADMIN` or `REVIEWER` — recorded on every publishing audit entry. */
+function actorRole(actor: UserDocument): 'ADMIN' | 'REVIEWER' {
+  return actor.role === 'ADMIN' ? 'ADMIN' : 'REVIEWER';
+}
+
 async function buildAdminArticle(article: ArticleDocument): Promise<AdminArticleDto> {
   const [author, category] = await Promise.all([
     findUserById(article.authorId.toString()),
@@ -75,14 +102,16 @@ async function buildAdminArticle(article: ArticleDocument): Promise<AdminArticle
  *
  * Accepts `APPROVED` (publish now) and `SCHEDULED` (publish early). Nothing
  * else: "Only approved articles can be scheduled/published"
- * (docs/USER-FLOWS.md §25 invariant 6) has no administrative exception.
+ * (docs/USER-FLOWS.md §25 invariant 6) has no exception — not for an
+ * administrator, and not for a reviewer with publishing permission.
  */
 export async function publishArticle(
-  admin: UserDocument,
+  actor: UserDocument,
   articleId: string,
 ): Promise<AdminArticleDto> {
   const article = await loadArticle(articleId);
   const from = article.status as ArticleStatus;
+  assertMayPublish(actor, article);
 
   if (from === 'PUBLISHED') {
     throw new ApiError(
@@ -110,10 +139,11 @@ export async function publishArticle(
   });
 
   if (!updated) throw raceLost();
+  await syncArticleImageReferences(updated);
   await invalidateDiscoveryCache('article published');
 
   await recordAudit({
-    actorId: admin._id,
+    actorId: actor._id,
     action: 'ARTICLE_PUBLISHED',
     targetType: 'ARTICLE',
     targetId: article._id,
@@ -121,38 +151,78 @@ export async function publishArticle(
       previousStatus: from,
       wasScheduled: from === 'SCHEDULED',
       scheduledAt: article.publication?.scheduledAt?.toISOString() ?? null,
-      publishedBy: 'ADMIN',
+      // `ADMIN`, or `REVIEWER` acting under an explicit publishing grant.
+      publishedBy: actorRole(actor),
     },
   });
 
   logger.info(
-    `Article ${articleId} published by admin ${admin.id as string} (${from} → PUBLISHED).`,
+    `Article ${articleId} published by ${actorRole(actor).toLowerCase()} ${actor.id as string} (${from} → PUBLISHED).`,
   );
   return buildAdminArticle(updated);
 }
 
 /**
+ * May the scheduler still carry out a schedule this account created?
+ * (docs/SECURITY.md §6.3 — scheduled publications and revocation.)
+ *
+ * - An administrator's schedule: yes, exactly as before this rule existed.
+ * - A reviewer's schedule: only while they still hold publishing permission —
+ *   revoking the grant, the reviewer role or the account itself ends it.
+ * - An account that no longer exists: no — nobody's authority remains.
+ */
+function scheduleStillAuthorized(scheduler: UserDocument | null): boolean {
+  if (!scheduler) return false;
+  return scheduler.role === 'ADMIN' || hasPublishingPermission(scheduler);
+}
+
+/** What one scheduler attempt did with a due article. */
+export type DueArticleOutcome = 'published' | 'skipped' | 'cancelled';
+
+/**
  * Publish one due article on behalf of the scheduler (docs/ARCHITECTURE.md §10).
  *
- * Returns `true` when this call is the one that published it. A `false` result
- * is not an error: it means the article was rescheduled, cancelled or already
- * published by another tick or another server instance between the query and
- * the write.
+ * - `published`: this call published it.
+ * - `skipped`: not an error — the article was rescheduled, cancelled or
+ *   already published by another tick or server instance between the query
+ *   and the write.
+ * - `cancelled`: the account that scheduled it no longer has publishing
+ *   authority, so instead of publishing, the schedule was cancelled and the
+ *   article returned to `APPROVED` for an administrator to decide again.
  *
- * The audit actor is the administrator who scheduled the publication — their
- * decision is what the job is carrying out — with metadata recording that the
- * scheduler performed it. No synthetic system account is invented.
+ * Authority is checked immediately before the write, and the write is bound to
+ * the same `scheduledBy`, so the decision applies to exactly the schedule that
+ * was checked.
+ *
+ * The audit actor is the account that scheduled the publication — their
+ * decision is what the job is carrying out (or declining to) — with metadata
+ * recording that the scheduler performed it. No synthetic system account is
+ * invented.
  */
-export async function publishDueArticle(article: ArticleDocument, now: Date): Promise<boolean> {
+export async function publishDueArticle(
+  article: ArticleDocument,
+  now: Date,
+): Promise<DueArticleOutcome> {
   const scheduledAt = article.publication?.scheduledAt ?? null;
   const scheduledBy = article.publication?.scheduledBy ?? null;
 
+  // A legacy schedule with no recorded owner keeps its previous behaviour
+  // (publish, with a logged warning below); every API path records one.
+  if (scheduledBy) {
+    const scheduler = await findUserById(scheduledBy.toString());
+    if (!scheduleStillAuthorized(scheduler)) {
+      return holdUnauthorizedSchedule(article, scheduledBy, scheduledAt);
+    }
+  }
+
   const updated = await articleRepository.publishDueScheduled({
     articleId: article._id,
+    scheduledBy,
     now,
   });
 
-  if (!updated) return false;
+  if (!updated) return 'skipped';
+  await syncArticleImageReferences(updated);
   await invalidateDiscoveryCache('scheduled article published');
 
   if (scheduledBy) {
@@ -178,7 +248,93 @@ export async function publishDueArticle(article: ArticleDocument, now: Date): Pr
   }
 
   logger.info(`Article ${article.id as string} published by the scheduler.`);
-  return true;
+  return 'published';
+}
+
+/** The scheduler's refusal: cancel, never publish, and say so in the audit log. */
+async function holdUnauthorizedSchedule(
+  article: ArticleDocument,
+  scheduledBy: Types.ObjectId,
+  scheduledAt: Date | null,
+): Promise<DueArticleOutcome> {
+  const cancelled = await articleRepository.cancelSchedule({
+    articleId: article._id,
+    scheduledBy,
+  });
+  if (!cancelled) return 'skipped';
+
+  await recordAudit({
+    actorId: scheduledBy,
+    action: 'ARTICLE_SCHEDULE_CANCELLED',
+    targetType: 'ARTICLE',
+    targetId: article._id,
+    metadata: {
+      cancelledScheduledAt: scheduledAt?.toISOString() ?? null,
+      cancelledByRole: 'SCHEDULER',
+      reason: 'PUBLISHING_PERMISSION_NOT_HELD',
+      scheduledBy: scheduledBy.toString(),
+    },
+  });
+
+  logger.warn(
+    `Scheduled publication of article ${article.id as string} not carried out: ${scheduledBy.toString()} no longer has publishing permission. Returned to APPROVED.`,
+  );
+  return 'cancelled';
+}
+
+/** Why a set of schedules is being withdrawn (recorded on each audit entry). */
+export type ScheduleWithdrawalReason =
+  'PUBLISHING_PERMISSION_REVOKED' | 'REVIEWER_ROLE_REVOKED' | 'ACCOUNT_ARCHIVED';
+
+/**
+ * Withdraw every pending schedule an account created, because an
+ * administrator has just removed that account's publishing authority
+ * (docs/SECURITY.md §6.3).
+ *
+ * Each article returns to `APPROVED` with its schedule cleared — nothing is
+ * deleted, nothing already published changes — and gets its own
+ * `ARTICLE_SCHEDULE_CANCELLED` audit entry naming the administrator and the
+ * reason. A schedule an administrator has since taken over, or one that has
+ * just published, matches nothing and is left as it is. Safe to repeat.
+ *
+ * Returns the ids of the articles whose schedules this call withdrew.
+ */
+export async function withdrawSchedulesCreatedBy(
+  admin: UserDocument,
+  schedulerId: Types.ObjectId,
+  reason: ScheduleWithdrawalReason,
+): Promise<string[]> {
+  const scheduled = await articleRepository.findScheduledBy(schedulerId);
+  const withdrawn: string[] = [];
+
+  for (const article of scheduled) {
+    const cancelled = await articleRepository.cancelSchedule({
+      articleId: article._id,
+      scheduledBy: schedulerId,
+    });
+    if (!cancelled) continue;
+
+    await recordAudit({
+      actorId: admin._id,
+      action: 'ARTICLE_SCHEDULE_CANCELLED',
+      targetType: 'ARTICLE',
+      targetId: article._id,
+      metadata: {
+        cancelledScheduledAt: article.publication?.scheduledAt?.toISOString() ?? null,
+        cancelledByRole: 'ADMIN',
+        reason,
+        scheduledBy: schedulerId.toString(),
+      },
+    });
+    withdrawn.push(article.id as string);
+  }
+
+  if (withdrawn.length > 0) {
+    logger.info(
+      `Admin ${admin.id as string}: withdrew ${String(withdrawn.length)} scheduled publication(s) created by ${schedulerId.toString()} (${reason}).`,
+    );
+  }
+  return withdrawn;
 }
 
 // ---------------------------------------------------------------------------
@@ -193,12 +349,13 @@ export async function publishDueArticle(article: ArticleDocument, now: Date): Pr
  * an administrator believed was still pending.
  */
 export async function scheduleArticle(
-  admin: UserDocument,
+  actor: UserDocument,
   articleId: string,
   input: ScheduleArticleInput,
 ): Promise<AdminArticleDto> {
   const article = await loadArticle(articleId);
   const from = article.status as ArticleStatus;
+  assertMayPublish(actor, article);
 
   if (!SCHEDULABLE_STATUSES.includes(from)) {
     throw new ApiError(
@@ -238,13 +395,13 @@ export async function scheduleArticle(
     articleId: article._id,
     fromStatuses: SCHEDULABLE_STATUSES,
     scheduledAt,
-    scheduledBy: admin._id,
+    scheduledBy: actor._id,
   });
 
   if (!updated) throw raceLost();
 
   await recordAudit({
-    actorId: admin._id,
+    actorId: actor._id,
     action: 'ARTICLE_SCHEDULED',
     targetType: 'ARTICLE',
     targetId: article._id,
@@ -252,11 +409,12 @@ export async function scheduleArticle(
       scheduledAt: scheduledAt.toISOString(),
       previousScheduledAt: previousScheduledAt?.toISOString() ?? null,
       previousStatus: from,
+      scheduledByRole: actorRole(actor),
     },
   });
 
   logger.info(
-    `Article ${articleId} scheduled for ${scheduledAt.toISOString()} by admin ${admin.id as string}.`,
+    `Article ${articleId} scheduled for ${scheduledAt.toISOString()} by ${actorRole(actor).toLowerCase()} ${actor.id as string}.`,
   );
   return buildAdminArticle(updated);
 }
@@ -268,11 +426,12 @@ export async function scheduleArticle(
  * scheduled again or published directly without re-entering review.
  */
 export async function cancelSchedule(
-  admin: UserDocument,
+  actor: UserDocument,
   articleId: string,
 ): Promise<AdminArticleDto> {
   const article = await loadArticle(articleId);
   const from = article.status as ArticleStatus;
+  assertMayPublish(actor, article);
 
   if (from !== 'SCHEDULED') {
     throw new ApiError(
@@ -291,15 +450,18 @@ export async function cancelSchedule(
   if (!updated) throw raceLost();
 
   await recordAudit({
-    actorId: admin._id,
+    actorId: actor._id,
     action: 'ARTICLE_SCHEDULE_CANCELLED',
     targetType: 'ARTICLE',
     targetId: article._id,
-    metadata: { cancelledScheduledAt: cancelledScheduledAt?.toISOString() ?? null },
+    metadata: {
+      cancelledScheduledAt: cancelledScheduledAt?.toISOString() ?? null,
+      cancelledByRole: actorRole(actor),
+    },
   });
 
   logger.info(
-    `Scheduled publication cancelled for article ${articleId} by admin ${admin.id as string}.`,
+    `Scheduled publication cancelled for article ${articleId} by ${actorRole(actor).toLowerCase()} ${actor.id as string}.`,
   );
   return buildAdminArticle(updated);
 }
@@ -493,6 +655,29 @@ export async function listAdminArticles(
 
   const { articles, total } = await articleRepository.listForAdmin({
     ...(status ? { status } : {}),
+    page: query.page,
+    limit: query.limit,
+  });
+
+  return {
+    articles: await Promise.all(articles.map(buildAdminArticle)),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
+}
+
+/**
+ * Approved or scheduled articles, for a reviewer with publishing permission
+ * (docs/SECURITY.md §6.3). The same rows an administrator's queue shows for
+ * those two statuses — titles, authors and schedules, never a body — so the
+ * grant reveals nothing beyond what it lets the reviewer act on.
+ */
+export async function listPublishable(
+  query: PublishableListInput,
+): Promise<AdminArticleListResult> {
+  const { articles, total } = await articleRepository.listForAdmin({
+    status: query.status,
     page: query.page,
     limit: query.limit,
   });

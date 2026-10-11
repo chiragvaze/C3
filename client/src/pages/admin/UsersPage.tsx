@@ -20,8 +20,8 @@ import { useToast } from '../../components/ui/toast/useToast';
 /**
  * Admin user management (docs/API.md §13, docs/PRD.md §6.4).
  *
- * Approve or reject teacher registrations, grant or revoke Reviewer, and
- * archive or restore accounts. The page only offers the actions an account's
+ * Approve or reject teacher registrations, grant or revoke Reviewer, grant or
+ * revoke a reviewer's publishing permission, and archive or restore accounts. The page only offers the actions an account's
  * state allows; the server decides every one of them again, and refuses any
  * change to an administrator or to the signed-in admin's own account.
  */
@@ -31,7 +31,7 @@ type View = 'pendingTeachers' | 'all' | 'reviewers' | 'archived';
 const VIEWS = [
   { value: 'pendingTeachers' as const, label: 'Pending teachers' },
   { value: 'all' as const, label: 'All users' },
-  { value: 'reviewers' as const, label: 'Reviewers' },
+  { value: 'reviewers' as const, label: 'Reviewer permissions' },
   { value: 'archived' as const, label: 'Archived' },
 ];
 
@@ -59,13 +59,23 @@ const ROLE_TONE: Record<UserRole, BadgeTone> = {
 };
 
 type Action =
-  'approve' | 'reject' | 'reconsider' | 'grantReviewer' | 'revokeReviewer' | 'archive' | 'restore';
+  | 'approve'
+  | 'reject'
+  | 'reconsider'
+  | 'grantReviewer'
+  | 'revokeReviewer'
+  | 'grantPublishing'
+  | 'revokePublishing'
+  | 'archive'
+  | 'restore';
 
 /** High-impact actions ask first (docs/UI-UX.md §12). */
 const NEEDS_CONFIRMATION: ReadonlySet<Action> = new Set([
   'reject',
   'reconsider',
   'revokeReviewer',
+  'grantPublishing',
+  'revokePublishing',
   'archive',
 ]);
 
@@ -75,6 +85,8 @@ const SUCCESS_MESSAGE: Record<Action, string> = {
   reject: 'Teacher registration rejected.',
   grantReviewer: 'Reviewer access granted.',
   revokeReviewer: 'Reviewer access revoked.',
+  grantPublishing: 'Publishing permission granted — they can now publish approved articles.',
+  revokePublishing: 'Publishing permission revoked — it took effect immediately.',
   archive: 'Account archived — it can no longer sign in.',
   restore: 'Account restored — it can sign in again.',
 };
@@ -90,6 +102,10 @@ function runAction(user: AdminUser, action: Action) {
       return userAdminApi.setReviewer(user.id, true);
     case 'revokeReviewer':
       return userAdminApi.setReviewer(user.id, false);
+    case 'grantPublishing':
+      return userAdminApi.setPublishingPermission(user.id, true);
+    case 'revokePublishing':
+      return userAdminApi.setPublishingPermission(user.id, false);
     case 'archive':
       return userAdminApi.setAccountStatus(user.id, 'ARCHIVED');
     case 'restore':
@@ -97,7 +113,8 @@ function runAction(user: AdminUser, action: Action) {
   }
 }
 
-type ConfirmableAction = 'reject' | 'reconsider' | 'revokeReviewer' | 'archive';
+type ConfirmableAction =
+  'reject' | 'reconsider' | 'revokeReviewer' | 'grantPublishing' | 'revokePublishing' | 'archive';
 
 const CONFIRM_COPY: Record<
   ConfirmableAction,
@@ -112,8 +129,8 @@ const CONFIRM_COPY: Record<
     title: 'Archive this account?',
     confirmLabel: 'Archive account',
     tone: 'danger',
-    detail: () =>
-      'They are signed out everywhere and cannot sign in until an administrator restores the account. Their published articles stay in the archive under a Former Member profile.',
+    detail: (user) =>
+      `They are signed out everywhere and cannot sign in until an administrator restores the account. Their published articles stay in the archive under a Former Member profile.${user.publishing?.canPublish === true ? ' Publications they scheduled that have not gone out yet return to Approved.' : ''}`,
   },
   reject: {
     title: 'Reject this teacher registration?',
@@ -134,7 +151,21 @@ const CONFIRM_COPY: Record<
     confirmLabel: 'Revoke reviewer',
     tone: 'danger',
     detail: (user) =>
-      `They return to their ${user.teacherApprovalStatus === 'NOT_APPLICABLE' ? 'student' : 'teacher'} role and lose access to the review queue. A review they currently hold stays locked until it times out or an administrator reassigns it.`,
+      `They return to their ${user.teacherApprovalStatus === 'NOT_APPLICABLE' ? 'student' : 'teacher'} role and lose access to the review queue.${user.publishing?.canPublish === true ? ' Their publishing permission ends with it, and publications they scheduled that have not gone out yet return to Approved.' : ''} A review they currently hold stays locked until it times out or an administrator reassigns it.`,
+  },
+  grantPublishing: {
+    title: 'Grant publishing permission?',
+    confirmLabel: 'Grant permission',
+    tone: 'default',
+    detail: () =>
+      'This reviewer will be able to publish, schedule and cancel the schedule of approved articles — never their own, and never anything that has not been approved. It does not make them an administrator. The change is recorded in the audit log.',
+  },
+  revokePublishing: {
+    title: 'Revoke publishing permission?',
+    confirmLabel: 'Revoke permission',
+    tone: 'danger',
+    detail: () =>
+      'They stay a reviewer but can no longer publish or schedule articles, starting with their next request. Publications they scheduled that have not gone out yet are cancelled and return to Approved, for an administrator to schedule again if wanted. Schedules set by an administrator are not affected.',
   },
 };
 
@@ -285,6 +316,19 @@ export function UsersPage() {
         </form>
       </div>
 
+      {view === 'reviewers' && (
+        <section aria-labelledby="reviewer-permissions" className="space-y-1">
+          <h2 id="reviewer-permissions" className="text-base font-semibold text-ink">
+            Reviewer Permissions
+          </h2>
+          <p className="text-sm text-muted">
+            Publishing permission lets a reviewer publish or schedule approved articles without an
+            administrator. It is not administrator access: user management, unpublishing and the
+            rest of the admin console stay with administrators.
+          </p>
+        </section>
+      )}
+
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
@@ -404,6 +448,15 @@ function UserRow({ user, isSelf, busy, onAction }: UserRowProps) {
         </div>
       </div>
 
+      {user.role === 'REVIEWER' && (
+        <PublishingPermission
+          user={user}
+          managed={managed && !archived}
+          busy={busy}
+          onAction={onAction}
+        />
+      )}
+
       {!managed && (
         <p className="text-xs text-faint">
           {isSelf
@@ -518,5 +571,74 @@ function UserRow({ user, isSelf, busy, onAction }: UserRowProps) {
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * A reviewer's publishing permission (docs/SECURITY.md §6.3): status, who
+ * granted it and when, and the grant/revoke control.
+ */
+function PublishingPermission({
+  user,
+  managed,
+  busy,
+  onAction,
+}: {
+  user: AdminUser;
+  managed: boolean;
+  busy: boolean;
+  onAction: (action: Action) => void;
+}) {
+  // An API older than this page does not report (or manage) the permission:
+  // show nothing rather than controls with no endpoint behind them.
+  if (!user.publishing) return null;
+  const { grantedBy, grantedAt } = user.publishing;
+  const canPublish = user.publishing.canPublish === true;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-subtle/50 px-3 py-2.5">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          <span className="font-medium">Can publish</span>
+          <Badge tone={canPublish ? 'positive' : 'neutral'}>
+            {canPublish ? 'Enabled' : 'Disabled'}
+          </Badge>
+        </p>
+        {canPublish && (
+          <p className="text-xs text-muted">
+            Granted
+            {grantedBy ? ` by ${grantedBy.fullName} (@${grantedBy.username})` : ''}
+            {grantedAt ? ` on ${new Date(grantedAt).toLocaleString()}` : ''}
+          </p>
+        )}
+      </div>
+
+      {managed &&
+        (canPublish ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="close"
+            disabled={busy}
+            onClick={() => {
+              onAction('revokePublishing');
+            }}
+          >
+            Revoke publishing
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="send"
+            disabled={busy || !user.emailVerified}
+            onClick={() => {
+              onAction('grantPublishing');
+            }}
+          >
+            Grant publishing
+          </Button>
+        ))}
+    </div>
   );
 }

@@ -11,10 +11,15 @@ import type { AdminUserDto, AdminUserListResult, TeacherApprovalStatus } from '.
 import type {
   AccountStatusInput,
   ListAdminUsersInput,
+  PublishingPermissionInput,
   ReviewerAssignmentInput,
   TeacherApprovalInput,
 } from './userAdmin.validation.js';
 import { invalidateDiscoveryCache } from '../discovery/discovery.cache.js';
+import {
+  withdrawSchedulesCreatedBy,
+  type ScheduleWithdrawalReason,
+} from '../publishing/publishing.service.js';
 
 /**
  * Admin user management (docs/API.md §13, docs/PRD.md §6.4, docs/SECURITY.md §6.2).
@@ -50,6 +55,34 @@ export interface AdminUserActionResult {
 const CHANGED_CONCURRENTLY =
   'This account changed while your request was being processed. Reload and try again.';
 
+/**
+ * Admin rows, with the administrator who granted each publishing permission
+ * resolved in one batched lookup rather than one query per row.
+ */
+async function presentMany(users: UserDocument[]): Promise<AdminUserDto[]> {
+  const grantorIds = [
+    ...new Map(
+      users
+        .map((user) => user.publishing?.grantedBy ?? null)
+        .filter((id): id is Types.ObjectId => id !== null)
+        .map((id) => [id.toString(), id]),
+    ).values(),
+  ];
+  const grantors =
+    grantorIds.length > 0
+      ? new Map((await userRepository.findByIds(grantorIds)).map((u) => [u.id as string, u]))
+      : new Map<string, UserDocument>();
+
+  return users.map((user) =>
+    toAdminUser(user, grantors.get(user.publishing?.grantedBy?.toString() ?? '') ?? null),
+  );
+}
+
+async function present(user: UserDocument): Promise<AdminUserDto> {
+  const [dto] = await presentMany([user]);
+  return dto as AdminUserDto;
+}
+
 export async function listUsers(query: ListAdminUsersInput): Promise<AdminUserListResult> {
   const { users, total } = await userRepository.listUsersForAdmin({
     ...(query.q ? { pattern: containsPattern(query.q) } : {}),
@@ -60,7 +93,7 @@ export async function listUsers(query: ListAdminUsersInput): Promise<AdminUserLi
     limit: query.limit,
   });
 
-  return { users: users.map(toAdminUser), total, page: query.page, limit: query.limit };
+  return { users: await presentMany(users), total, page: query.page, limit: query.limit };
 }
 
 /** Step 1 of every action. */
@@ -88,6 +121,30 @@ async function audit(
   logger.info(`Admin ${admin.id as string}: ${action} for user ${target.toString()}.`);
 }
 
+/**
+ * Apply a write that ends an account's publishing authority, withdrawing the
+ * pending schedules that account created (docs/SECURITY.md §6.3: a reviewer's
+ * schedule does not outlive their permission).
+ *
+ * The withdrawal runs on both sides of the write. Before it, so that by the
+ * time the revocation is visible no schedule of theirs is still `SCHEDULED`
+ * for a scheduler tick to publish on the strength of a permission check made
+ * a moment earlier. After it, to catch a schedule the reviewer set — still
+ * legitimately — between the first pass and the write. The scheduler's own
+ * check at publication time backs up both.
+ */
+async function revokingPublishingAuthority<T>(
+  admin: UserDocument,
+  target: UserDocument,
+  reason: ScheduleWithdrawalReason,
+  write: () => Promise<T | null>,
+): Promise<{ updated: T | null; withdrawnSchedules: string[] }> {
+  const before = await withdrawSchedulesCreatedBy(admin, target._id, reason);
+  const updated = await write();
+  const after = updated ? await withdrawSchedulesCreatedBy(admin, target._id, reason) : [];
+  return { updated, withdrawnSchedules: [...before, ...after] };
+}
+
 /** Step 4 of every action: the atomic update matched nothing. */
 async function resolveNoMatch(
   targetId: Types.ObjectId,
@@ -95,7 +152,7 @@ async function resolveNoMatch(
 ): Promise<AdminUserActionResult> {
   const current = await userRepository.findById(targetId.toString());
   if (current && isDesired(current)) {
-    return { user: toAdminUser(current), changed: false };
+    return { user: await present(current), changed: false };
   }
   throw ApiError.conflict(CHANGED_CONCURRENTLY);
 }
@@ -125,7 +182,7 @@ export async function setTeacherApproval(
     throw ApiError.conflict('Only teacher registrations can be approved or rejected.');
   }
   if (target.teacherApprovalStatus === decision) {
-    return { user: toAdminUser(target), changed: false };
+    return { user: await present(target), changed: false };
   }
   const from = target.teacherApprovalStatus;
   const allowed = from === 'PENDING' || (from === 'REJECTED' && decision === 'APPROVED');
@@ -154,7 +211,7 @@ export async function setTeacherApproval(
     decision === 'APPROVED' ? 'TEACHER_APPROVED' : 'TEACHER_REJECTED',
     { previousStatus: from },
   );
-  return { user: toAdminUser(updated), changed: true };
+  return { user: await present(updated), changed: true };
 }
 
 /**
@@ -173,22 +230,31 @@ export async function setReviewer(
   const target = await loadTarget(admin, targetId);
 
   if (!input.reviewer) {
-    if (target.role !== 'REVIEWER') return { user: toAdminUser(target), changed: false };
+    if (target.role !== 'REVIEWER') return { user: await present(target), changed: false };
 
-    const updated = await userRepository.revokeReviewerRole(
-      target._id,
-      target.teacherApprovalStatus as TeacherApprovalStatus,
+    const { updated, withdrawnSchedules } = await revokingPublishingAuthority(
+      admin,
+      target,
+      'REVIEWER_ROLE_REVOKED',
+      () =>
+        userRepository.revokeReviewerRole(
+          target._id,
+          target.teacherApprovalStatus as TeacherApprovalStatus,
+        ),
     );
     if (!updated) return resolveNoMatch(target._id, (user) => user.role !== 'REVIEWER');
 
     await audit(admin, updated._id, 'REVIEWER_REVOKED', {
       previousRole: 'REVIEWER',
       newRole: updated.role,
+      // Publishing permission ends with the reviewer role (same write).
+      publishingPermissionRevoked: target.publishing?.canPublish === true,
+      withdrawnSchedules,
     });
-    return { user: toAdminUser(updated), changed: true };
+    return { user: await present(updated), changed: true };
   }
 
-  if (target.role === 'REVIEWER') return { user: toAdminUser(target), changed: false };
+  if (target.role === 'REVIEWER') return { user: await present(target), changed: false };
   if (target.accountStatus !== 'ACTIVE') {
     throw ApiError.conflict('Restore this account before granting reviewer access.');
   }
@@ -204,7 +270,75 @@ export async function setReviewer(
   if (!updated) return resolveNoMatch(target._id, (user) => user.role === 'REVIEWER');
 
   await audit(admin, updated._id, 'REVIEWER_GRANTED', { previousRole, newRole: 'REVIEWER' });
-  return { user: toAdminUser(updated), changed: true };
+  return { user: await present(updated), changed: true };
+}
+
+/**
+ * Grant or revoke a reviewer's publishing permission (docs/SECURITY.md §6.3).
+ *
+ * Grant: an active, verified REVIEWER only — never a student, teacher or
+ * administrator, and never the caller's own account (`loadTarget`). Revoke:
+ * any account that holds it. The change is a capability, not a role: the
+ * account stays a REVIEWER either way.
+ *
+ * Takes effect on the reviewer's next request, because authorization reads
+ * the user from the database every time (`requireAuth`).
+ */
+export async function setPublishingPermission(
+  admin: UserDocument,
+  targetId: string,
+  input: PublishingPermissionInput,
+): Promise<AdminUserActionResult> {
+  const target = await loadTarget(admin, targetId);
+  const current = target.publishing?.canPublish === true;
+
+  if (!input.canPublish) {
+    if (!current) return { user: await present(target), changed: false };
+
+    const { updated, withdrawnSchedules } = await revokingPublishingAuthority(
+      admin,
+      target,
+      'PUBLISHING_PERMISSION_REVOKED',
+      () => userRepository.revokePublishingPermission(target._id),
+    );
+    if (!updated) {
+      return resolveNoMatch(target._id, (user) => user.publishing?.canPublish !== true);
+    }
+
+    await audit(admin, updated._id, 'PUBLISHING_PERMISSION_REVOKED', {
+      previousValue: true,
+      newValue: false,
+      role: updated.role,
+      withdrawnSchedules,
+    });
+    return { user: await present(updated), changed: true };
+  }
+
+  if (current && target.role === 'REVIEWER') return { user: await present(target), changed: false };
+  if (target.role !== 'REVIEWER') {
+    throw ApiError.conflict('Publishing permission can only be granted to a reviewer.');
+  }
+  if (target.accountStatus !== 'ACTIVE') {
+    throw ApiError.conflict('Restore this account before granting publishing permission.');
+  }
+  if (!target.emailVerified) {
+    throw ApiError.conflict('This account has not verified its email address yet.');
+  }
+
+  const updated = await userRepository.grantPublishingPermission(target._id, admin._id, new Date());
+  if (!updated) {
+    return resolveNoMatch(
+      target._id,
+      (user) => user.role === 'REVIEWER' && user.publishing?.canPublish === true,
+    );
+  }
+
+  await audit(admin, updated._id, 'PUBLISHING_PERMISSION_GRANTED', {
+    previousValue: false,
+    newValue: true,
+    role: updated.role,
+  });
+  return { user: await present(updated), changed: true };
 }
 
 /**
@@ -224,18 +358,28 @@ export async function setAccountStatus(
   const target = await loadTarget(admin, targetId);
   const desired = input.status;
 
-  if (target.accountStatus === desired) return { user: toAdminUser(target), changed: false };
+  if (target.accountStatus === desired) return { user: await present(target), changed: false };
 
-  const updated =
-    desired === 'ARCHIVED'
-      ? await userRepository.archiveUser(target._id, new Date())
-      : await userRepository.restoreUser(target._id);
+  let updated: UserDocument | null;
+  let withdrawnSchedules: string[] = [];
+  if (desired === 'ARCHIVED') {
+    // An archived account has no publishing authority (`hasPublishingPermission`).
+    ({ updated, withdrawnSchedules } = await revokingPublishingAuthority(
+      admin,
+      target,
+      'ACCOUNT_ARCHIVED',
+      () => userRepository.archiveUser(target._id, new Date()),
+    ));
+  } else {
+    updated = await userRepository.restoreUser(target._id);
+  }
   if (!updated) return resolveNoMatch(target._id, (user) => user.accountStatus === desired);
   // Public article summaries show an archived author as a former member.
   await invalidateDiscoveryCache(desired === 'ARCHIVED' ? 'author archived' : 'author restored');
 
   await audit(admin, updated._id, desired === 'ARCHIVED' ? 'USER_ARCHIVED' : 'USER_RESTORED', {
     previousStatus: target.accountStatus,
+    ...(desired === 'ARCHIVED' ? { withdrawnSchedules } : {}),
   });
-  return { user: toAdminUser(updated), changed: true };
+  return { user: await present(updated), changed: true };
 }

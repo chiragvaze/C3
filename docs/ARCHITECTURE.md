@@ -1,7 +1,7 @@
-# CCC — System Architecture
+# Core Coding Club (C3) — System Architecture
 
 ## 1. Architecture Goal
-CCC uses a modular MERN + TypeScript architecture:
+C3 uses a modular MERN + TypeScript architecture:
 - React + TypeScript frontend
 - Node.js + Express + TypeScript backend
 - MongoDB + Mongoose
@@ -27,18 +27,19 @@ Express + TypeScript API
   ├─ Analytics
   ├─ Publishing
   ├─ Trending / Featured
+  ├─ Media (image uploads)
   └─ Admin
   ↓
-Mongoose → MongoDB
+Mongoose → MongoDB          (image references only — never image bytes)
 
 External:
-Cloudinary → images
+Cloudinary → image bytes + CDN delivery (production; signed REST from the API)
 Email provider → verification/reset emails
 ```
 
 ## 3. Repository
 ```text
-ccc/
+c3/
 ├── client/
 ├── server/
 ├── docs/
@@ -125,6 +126,13 @@ Teacher approval:
 
 Backend must enforce role and ownership checks.
 
+Capabilities beyond a role are checked the same way. The one that exists is
+**reviewer publishing permission** (`users.publishing.canPublish`, granted by
+an Admin): `requirePublishingPermission` admits an Admin or a Reviewer holding
+it to publish, schedule and cancel schedules, and the publishing service
+re-checks it and refuses a reviewer's own article (`SECURITY.md` §6.3). It is
+read from the database on every request, like the role.
+
 ## 8. Article State Machine
 ```text
 DRAFT
@@ -139,7 +147,8 @@ UNDER_REVIEW
 Only valid transitions are allowed.
 
 `APPROVED → PUBLISHED` is publish-now; `APPROVED → SCHEDULED → PUBLISHED` is
-scheduled publication. An Admin may also publish a `SCHEDULED` article early.
+scheduled publication. An Admin — or a Reviewer with publishing permission —
+may also publish a `SCHEDULED` article early.
 
 `SCHEDULED → APPROVED` is cancellation of a scheduled publication
 (`PRD.md` §22); it clears `publication.scheduledAt` and leaves the article
@@ -170,11 +179,37 @@ multiple server instances safe. A failure on one article is logged and the
 batch continues; the article keeps its `SCHEDULED` status and the next tick
 retries it.
 
+Before publishing, the tick re-reads the account in `publication.scheduledBy`.
+An Admin's schedule proceeds; a Reviewer's proceeds only while they still hold
+publishing permission — otherwise the schedule is cancelled (`SCHEDULED →
+APPROVED`, audited) instead of published. Revoking a reviewer's permission,
+role or account also withdraws their pending schedules immediately
+(`API.md` §5). The publish update matches on `scheduledBy` so the decision
+applies to exactly the schedule that was checked.
+
 Configuration: `PUBLISH_SCHEDULER_ENABLED`,
 `PUBLISH_SCHEDULER_INTERVAL_SECONDS`, `PUBLISH_MAX_SCHEDULE_DAYS`.
 
 ## 11. Images
-Use Cloudinary or equivalent. Do not store binary image data in MongoDB.
+Cloudinary in production; never binary image data in MongoDB.
+
+- `POST /api/media/images` takes the image bytes, decides the format from the
+  content, strips metadata, and stores the file under a random name through
+  the `ImageStorage` interface (`server/src/modules/media/storage.ts`):
+  `CloudinaryStorage` (production, signed REST, no SDK) or `LocalDiskStorage`
+  (development only — refused in production because platform disks are
+  ephemeral and per-instance). `MEDIA_STORAGE` unset means `local` in
+  development and `none` (uploads off) in production.
+- A `media` record holds the owner, provider key, delivery URL and type,
+  verified properties, and the articles that use it; the article version holds
+  only `<MEDIA_PUBLIC_BASE_URL>/images/<id>`. `GET /api/media/images/:id`
+  decides who may see the image and redirects to the provider's CDN (signed
+  URL for `authenticated` assets) or streams a development file.
+- `node dist/scripts/cleanupMedia.js` (scheduled outside the API) removes
+  uploads that no stored article version uses after a grace period, deleting
+  the provider file before the record (`DATABASE.md` §18).
+- Saves may only add uploads the author owns (or already public ones);
+  existing external images are kept (`SECURITY.md` §22.7).
 
 ## 12. Analytics
 Record meaningful article views with reasonable deduplication. Public view counts remain hidden.

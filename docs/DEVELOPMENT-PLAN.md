@@ -1,4 +1,4 @@
-# CCC — Development Plan
+# Core Coding Club (C3) — Development Plan
 
 ## 1. Strategy
 Build incrementally in vertical slices. Complete and test each phase before moving to the next.

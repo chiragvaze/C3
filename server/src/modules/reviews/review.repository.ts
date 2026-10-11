@@ -20,6 +20,18 @@ export function createReview(data: {
   return ReviewModel.create(data);
 }
 
+/** Which of these articles a reviewer has submitted a review for. */
+export async function findReviewerArticleIds(
+  reviewerId: Types.ObjectId,
+  articleIds: Types.ObjectId[],
+): Promise<Types.ObjectId[]> {
+  if (articleIds.length === 0) return [];
+  return ReviewModel.distinct('articleId', {
+    reviewerId,
+    articleId: { $in: articleIds },
+  }).exec() as Promise<Types.ObjectId[]>;
+}
+
 export function findReviewsForArticle(articleId: Types.ObjectId): Promise<ReviewDocument[]> {
   return ReviewModel.find({ articleId }).sort({ createdAt: -1 }).exec();
 }

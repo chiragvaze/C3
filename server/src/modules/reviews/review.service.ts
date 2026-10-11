@@ -21,6 +21,9 @@ import {
   type ReviewQueueItemDto,
 } from './review.types.js';
 import type { ReviewDocument } from './review.model.js';
+import { anchorInlineComment, indexDocument } from './inlineAnchor.js';
+import type { TipTapNode } from '../articles/tiptapContent.js';
+import type { InlineCommentDto } from './review.types.js';
 import type { ReassignReviewInput, SubmitReviewInput } from './review.validation.js';
 
 /** Lock lifetime comes from configuration, never a constant (docs/PRD.md §19.3). */
@@ -166,6 +169,8 @@ function buildReviewDto(
       from: comment.from,
       to: comment.to,
       selectedText: comment.selectedText,
+      quotePrefix: comment.quotePrefix ?? '',
+      quoteSuffix: comment.quoteSuffix ?? '',
       comment: comment.comment,
       errorType: comment.errorType,
     })),
@@ -357,6 +362,39 @@ const DECISION_AUDIT_ACTION = {
  * re-asserts the lock. Only once that has succeeded is the review recorded, so
  * a reviewer whose lock lapsed cannot leave a decision behind.
  */
+/**
+ * Validate each inline comment against the reviewed version and attach the
+ * server-derived context (docs/DATABASE.md §5). Offsets the client sent are
+ * kept only once the text they enclose matches what the reviewer selected.
+ */
+async function anchorInlineComments(
+  versionId: Types.ObjectId,
+  input: SubmitReviewInput,
+): Promise<InlineCommentDto[]> {
+  if (input.inlineComments.length === 0) return [];
+
+  const version = await articleRepository.findVersionById(versionId);
+  if (!version) throw ApiError.notFound('Article not found.');
+
+  const index = indexDocument(version.content as TipTapNode);
+  const fields: Record<string, string> = {};
+
+  const anchored = input.inlineComments.map((comment, position) => {
+    const result = anchorInlineComment(index, comment);
+    if (!result.ok) {
+      fields[`inlineComments.${String(position)}`] = result.reason;
+      return null;
+    }
+    return { ...comment, quotePrefix: result.quotePrefix, quoteSuffix: result.quoteSuffix };
+  });
+
+  if (Object.keys(fields).length > 0) {
+    throw ApiError.validation('One or more inline comments no longer match the article.', fields);
+  }
+
+  return anchored as InlineCommentDto[];
+}
+
 export async function submitReview(
   reviewer: UserDocument,
   articleId: string,
@@ -387,6 +425,11 @@ export async function submitReview(
     throw ApiError.notFound('Article not found.');
   }
 
+  // Every inline comment must point at real text in the version being judged.
+  // Checked before the decision is applied, so a rejected comment leaves the
+  // article and its lock exactly as they were.
+  const inlineComments = await anchorInlineComments(article.currentVersionId, input);
+
   const nextStatus = DECISION_OUTCOME[input.decision] satisfies ArticleStatus;
 
   const updated = await articleRepository.applyReviewDecision({
@@ -407,7 +450,7 @@ export async function submitReview(
     reviewerId: reviewer._id,
     decision: input.decision,
     overallFeedback: input.overallFeedback,
-    inlineComments: input.inlineComments,
+    inlineComments,
   });
 
   await articleRepository.setLastReviewId(article._id, review._id);

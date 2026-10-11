@@ -37,6 +37,8 @@ import { Button } from '../../components/ui/Button';
 import { buttonClass } from '../../components/ui/buttonStyles';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { usePageMetadata } from '../../hooks/usePageMetadata';
+import { articleMetadata } from '../../features/articles/reading/articleMetadata';
 import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
 import { useToast } from '../../components/ui/toast/useToast';
 
@@ -103,7 +105,7 @@ export function ArticlePage() {
     setActionError(null);
     toast.show('Sign in to like, repost or save', {
       tone: 'info',
-      description: 'Reading is open to everyone; interacting needs a C3 account.',
+      description: 'Reading is open to everyone; interacting needs a Core Coding Club account.',
     });
   }, [toast]);
 
@@ -167,6 +169,9 @@ export function ArticlePage() {
   const isPublic =
     loaded !== null && (loaded.editorial === null || loaded.editorial.status === 'PUBLISHED');
   useArticleView(loaded?.article.id, isPublic);
+  // Tab title, description, canonical URL and sharing tags — public ones only
+  // for a published article.
+  usePageMetadata(useMemo(() => articleMetadata(state), [state]));
 
   const content = loaded?.article.content ?? null;
   const outline = useMemo(() => outlineOf(content), [content]);
@@ -356,7 +361,11 @@ export function ArticlePage() {
             <nav aria-label="Breadcrumb" className="animate-rise">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-mono text-[0.6875rem] font-medium tracking-[0.12em] text-faint uppercase">
                 <li>
-                  <Link to="/articles" className="transition-colors hover:text-ink">
+                  <Link
+                    to="/articles"
+                    aria-label="Core Coding Club articles"
+                    className="transition-colors hover:text-ink"
+                  >
                     C3
                   </Link>
                 </li>

@@ -73,7 +73,7 @@ export function ArticleListPage() {
           <EmptyState
             icon="bookOpen"
             title="No articles published yet"
-            description="Published work appears here once the committee has reviewed and released it."
+            description="Published work appears here once it has been reviewed and released."
             action={
               <Link to="/write" className={buttonClass({ variant: 'primary', size: 'sm' })}>
                 Write an article

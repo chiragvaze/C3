@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validateBody } from '../../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../../middleware/authenticate.js';
-import { requireRole } from '../../middleware/authorize.js';
+import { requirePublishingPermission, requireRole } from '../../middleware/authorize.js';
 import {
   articleWriteRateLimiter,
   commentRateLimiter,
@@ -85,9 +85,13 @@ articlesRouter.post(
 /**
  * Publishing (docs/API.md §5).
  *
- * Restricted to ADMIN: `docs/PRD.md` §22 gives publication and scheduling to
- * administrators, and §6.1/§6.3 grant neither to authors nor to reviewers. The
- * status precondition is re-asserted inside each atomic update.
+ * Publish, schedule and cancel-schedule are open to ADMIN and to a REVIEWER
+ * an administrator has granted publishing permission (docs/PRD.md §22,
+ * docs/SECURITY.md §6.3). Unpublishing stays ADMIN-only: taking published
+ * work out of the archive is a moderation decision, not a publishing one.
+ * Authors never reach any of these (docs/PRD.md §6.1). The status
+ * precondition is re-asserted inside each atomic update, and the service
+ * refuses a reviewer acting on their own article.
  *
  * `/:id/schedule/cancel` is declared before `/:id/schedule` so the more
  * specific path wins.
@@ -97,7 +101,7 @@ const adminOnly = requireRole('ADMIN');
 articlesRouter.post(
   '/:id/schedule/cancel',
   requireAuth,
-  adminOnly,
+  requirePublishingPermission,
   publishingActionRateLimiter,
   publishingController.cancelSchedule,
 );
@@ -105,7 +109,7 @@ articlesRouter.post(
 articlesRouter.post(
   '/:id/schedule',
   requireAuth,
-  adminOnly,
+  requirePublishingPermission,
   publishingActionRateLimiter,
   validateBody(scheduleArticleSchema),
   publishingController.scheduleArticle,
@@ -114,7 +118,7 @@ articlesRouter.post(
 articlesRouter.post(
   '/:id/publish',
   requireAuth,
-  adminOnly,
+  requirePublishingPermission,
   publishingActionRateLimiter,
   publishingController.publishArticle,
 );

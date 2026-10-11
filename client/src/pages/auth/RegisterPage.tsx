@@ -77,7 +77,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create your C3 account"
+      title="Create your Core Coding Club account"
       description="An official college email address is required."
       width="wide"
       footer={
@@ -221,6 +221,22 @@ export function RegisterPage() {
             setPassword(event.target.value);
           }}
         />
+
+        <p className="text-xs leading-relaxed text-muted">
+          By creating an account you agree to the{' '}
+          <Link to="/terms-of-service" className="font-medium text-accent hover:underline">
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link to="/community-guidelines" className="font-medium text-accent hover:underline">
+            Community Guidelines
+          </Link>
+          , and acknowledge the{' '}
+          <Link to="/privacy-policy" className="font-medium text-accent hover:underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
 
         <SubmitButton pending={pending} pendingLabel="Creating account…">
           Create account

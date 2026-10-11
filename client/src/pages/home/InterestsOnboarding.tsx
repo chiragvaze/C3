@@ -133,7 +133,7 @@ export function InterestsOnboarding({ userId, onFollowed }: InterestsOnboardingP
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1.5">
             <p className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-              Welcome to C3
+              Welcome to Core Coding Club
             </p>
             <h2
               id="interests-heading"

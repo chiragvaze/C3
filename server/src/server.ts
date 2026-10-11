@@ -102,7 +102,7 @@ async function start(): Promise<void> {
   const app = createApp();
 
   httpServer = app.listen(env.PORT, () => {
-    logger.info(`CCC API listening on port ${env.PORT} (${env.NODE_ENV}).`);
+    logger.info(`Core Coding Club API listening on port ${env.PORT} (${env.NODE_ENV}).`);
     logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
     logger.info(`Readiness check: http://localhost:${env.PORT}/ready`);
     logger.info(`Allowed CORS origin: ${env.CLIENT_URL}`);

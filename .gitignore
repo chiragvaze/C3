@@ -14,6 +14,9 @@ build/
 # Local development email outbox — contains live single-use tokens
 .mail/
 
+# Local development image uploads (MEDIA_STORAGE=local) — user content
+.uploads/
+
 # Logs
 logs/
 *.log

@@ -5,9 +5,9 @@ import { Reveal } from '../../components/ui/Reveal';
 import { PILLARS } from './ecosystem';
 
 /**
- * "Built by developers. For developers." — what C3 is, in one section.
+ * "Built by developers. For developers." — what Core Coding Club is, in one section.
  *
- * On the left, the mark explained: three segments — Core, Coding, Committee —
+ * On the left, the mark explained: three segments — Core, Coding, Club —
  * around one node, the Community. On the right, six pillars, each tied to
  * something the product already does and linked to where it happens.
  */
@@ -19,7 +19,7 @@ export function IdentitySection() {
     >
       <Reveal variant="left" className="space-y-6 lg:sticky lg:top-28 lg:self-start">
         <p className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-          The C3 ecosystem
+          The Core Coding Club ecosystem
         </p>
         <h2
           id="identity-heading"
@@ -30,9 +30,9 @@ export function IdentitySection() {
           <span className="text-muted">For developers.</span>
         </h2>
         <p className="max-w-md text-sm leading-relaxed text-muted sm:text-base">
-          C3 is the Core Coding Committee's publication. Students and faculty write about what they
-          build, the committee reviews it, and the college reads it — one loop, organised around the
-          people in it.
+          Core Coding Club is the college's technical publication. Students and faculty write about
+          what they build, club reviewers review it, and the college reads it — one loop, organised
+          around the people in it.
         </p>
         <AnnotatedMark />
       </Reveal>
@@ -91,8 +91,8 @@ function AnnotatedMark() {
       fill="none"
     >
       <title id={`${gradientId}-title`}>
-        The C3 mark: three segments — Core, Coding and Committee — around a central node, the
-        Community.
+        The Core Coding Club mark: three segments — Core, Coding and Club — around a central node,
+        the Community.
       </title>
       <defs>
         <linearGradient
@@ -142,11 +142,11 @@ function AnnotatedMark() {
         CODING
       </text>
 
-      {/* Committee — the bottom segment. */}
+      {/* Club — the bottom segment. */}
       <path d="M180 134 L216 152" className={leader} strokeWidth="0.75" />
       <circle cx="216" cy="152" r="1.6" className="fill-line-strong" />
       <text x="222" y="155" className={label}>
-        COMMITTEE
+        CLUB
       </text>
 
       {/* Community — the node, reached through the opening of the C. */}

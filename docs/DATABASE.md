@@ -1,4 +1,4 @@
-# CCC — MongoDB Database Design
+# Core Coding Club (C3) — MongoDB Database Design
 
 ## 1. Principles
 - MongoDB + Mongoose.
@@ -17,6 +17,10 @@ role
 accountStatus
 teacherApprovalStatus
 emailVerified
+publishing:
+  canPublish
+  grantedBy
+  grantedAt
 profile:
   fullName
   username
@@ -34,6 +38,14 @@ updatedAt
 archivedAt
 ```
 Email and current username are unique. Email is private. Password hash is never returned.
+
+`publishing` is a reviewer's publishing permission (`SECURITY.md` §6.3):
+`canPublish` (default `false`), the administrator who granted it
+(`grantedBy`) and when (`grantedAt`). It is meaningful only while `role` is
+`REVIEWER` — authorization ignores it on any other role, and revoking the
+reviewer role clears it in the same write. Documents created before the field
+existed have no `publishing` subdocument, which reads as "not granted"; no
+migration is needed.
 
 ## 3. articles
 ```text
@@ -87,10 +99,15 @@ the scheduler ran and may be later than `scheduledAt`. Both are retained after
 publication. `unpublishedAt` is set when an Admin unpublishes; `publishedAt`
 and `slug` are preserved so the archive record and shared links stay intact.
 
-`scheduledBy` records the Admin who scheduled the publication. The scheduler
-publishes with no human present, and audit records require a real actor, so the
-publication is attributed to the person whose decision the job carried out
-rather than to a synthetic system account.
+`scheduledBy` records the account — an Admin, or a Reviewer with publishing
+permission — that scheduled the publication. The scheduler publishes with no
+human present, and audit records require a real actor, so the publication is
+attributed to the person whose decision the job carried out rather than to a
+synthetic system account. It is also the account whose authority the
+scheduler re-checks at publication time: a Reviewer's schedule is carried out
+only while they still hold publishing permission, and is withdrawn (article
+back to `APPROVED`, `scheduledAt`/`scheduledBy` cleared) when an Admin ends
+that permission (`API.md` §5).
 
 ### View statistics
 
@@ -145,7 +162,19 @@ createdAt
 updatedAt
 ```
 Inline comment fields:
-`from`, `to`, `selectedText`, `comment`, `errorType`.
+`from`, `to`, `selectedText`, `quotePrefix`, `quoteSuffix`, `comment`, `errorType`.
+
+`from`/`to` are ProseMirror positions in the reviewed version (`articleVersionId`).
+On submission the server checks that the range encloses exactly
+`selectedText` in that stored version, then derives `quotePrefix` /
+`quoteSuffix` — up to 32 characters of normalised text before and after the
+passage (`server/src/modules/reviews/inlineAnchor.ts`). The reviewed version
+is immutable, so on it the offsets are authoritative. On a later version the
+client re-locates the passage by its text and that context; if it cannot be
+found, or is ambiguous, the comment is shown as "passage changed" / "not
+located" and nothing is highlighted — a comment is never attached to
+different text. Comments written before the context fields existed have them
+empty.
 
 Error types:
 `GRAMMAR`, `FACTUAL`, `FORMATTING`, `CONTENT`, `CLARITY`, `OTHER`
@@ -404,6 +433,19 @@ holds only `previousRole`. Admin user management (`API.md` §13.1) adds
 `USER_ARCHIVED` and `USER_RESTORED` (`metadata.previousStatus`), each with the
 administrator as actor and the `USER` as target. Archiving also sets the
 existing `users.archivedAt`; restoring clears it.
+Reviewer publishing permission adds `PUBLISHING_PERMISSION_GRANTED` and
+`PUBLISHING_PERMISSION_REVOKED` (`metadata.previousValue`/`newValue`/`role`),
+administrator as actor, the reviewer's `USER` as target. Publishing audit
+entries record who acted: `ARTICLE_PUBLISHED.metadata.publishedBy` is
+`ADMIN`, `REVIEWER` or `SCHEDULER`; `ARTICLE_SCHEDULED` and
+`ARTICLE_SCHEDULE_CANCELLED` carry `scheduledByRole` / `cancelledByRole`.
+A schedule withdrawn because publishing authority ended is an
+`ARTICLE_SCHEDULE_CANCELLED` with `cancelledByRole` `ADMIN` (on revocation) or
+`SCHEDULER` (refused at publication time), plus `reason`
+(`PUBLISHING_PERMISSION_REVOKED`, `REVIEWER_ROLE_REVOKED`, `ACCOUNT_ARCHIVED`,
+`PUBLISHING_PERMISSION_NOT_HELD`), `scheduledBy` and `cancelledScheduledAt`.
+`PUBLISHING_PERMISSION_REVOKED`, `REVIEWER_REVOKED` and `USER_ARCHIVED` list
+the affected article ids in `metadata.withdrawnSchedules`.
 
 ## 15. auth_tokens
 Optional persistent-token collection:
@@ -442,6 +484,7 @@ article_view_events: unique articleId+identityKey+bucketStart,
 articles (analytics): viewStats.totalViews desc
 removal_requests: unique articleId (partial: status='PENDING'), status+createdAt desc
 audit_logs: targetType+targetId+createdAt desc, actorId+createdAt desc
+media: unique url, ownerId+createdAt desc, storage+createdAt
 ```
 
 The Phase 10 additions serve view tracking (`API.md` §7): the unique triple is
@@ -486,3 +529,54 @@ permanent regression guard; full plans are in the Phase 15 report).
 - Comments can be soft-deleted.
 - Public APIs must use explicit DTOs.
 - Never expose password hashes, tokens, or private email.
+
+## 18. media
+```text
+_id
+ownerId
+storage        local | cloudinary
+key            provider-side id (file name or Cloudinary public id)
+url
+mimeType       image/jpeg | image/png | image/webp
+bytes
+width
+height
+deliveryUrl          provider delivery URL (signed for authenticated); null for local files
+deliveryType         upload | authenticated (Cloudinary; default upload = pre-protected-delivery records)
+articleIds           articles whose saved content has contained the image — decides who may see it
+lastReferencedAt     last time a saved article version contained the url
+deletingAt           set while cleanup removes the file; cleared if that fails
+deleteAttempts
+lastDeleteAttemptAt
+lastDeleteError      short provider-agnostic reason (≤ 300 chars)
+createdAt
+```
+One record per uploaded article image (`API.md` §15). The image bytes are never
+stored in MongoDB (`PRD.md` §15.3) — only this reference, and the `url` inside
+the article's TipTap content.
+
+`url` is what article content contains: `<MEDIA_PUBLIC_BASE_URL>/images/<_id>`
+(older records: the provider URL). Every save adds the article to
+`articleIds` (failing the save if it cannot), and publication re-syncs it, so
+a published article's images are always visible to readers.
+
+There is no foreign key from article content to `media`: a version's TipTap
+JSON contains the image URL. Whether an image is in use is therefore decided by
+the cleanup command (`npm run media:cleanup`, `node dist/scripts/cleanupMedia.js`
+in a build) from the stored `article_versions` themselves. An upload is removed
+only when all hold:
+
+1. it is older than `MEDIA_ABANDONED_UPLOAD_HOURS` (grace period, default 48);
+2. `lastReferencedAt` is unset or older than that period — every article save
+   that contains the URL refreshes it;
+3. no stored version of any article (any status, any author) contains its URL.
+
+Deletion never loses track of a file: the record is claimed (`deletingAt`,
+conditionally on 2 still holding, so a save that lands mid-run wins), the
+stored file is removed (three attempts; an already-missing file counts as
+removed), and only then is the record deleted. If removal fails the claim is
+released and `lastDeleteError`/`deleteAttempts` are kept for the next run; a
+claim left by a crashed run is retried after an hour. Repeated runs are
+idempotent. Deleting a draft deletes its versions, so its images become
+eligible once the grace period has passed since their last save; images shared
+with any other article are kept.

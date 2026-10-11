@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { JSONContent } from '@tiptap/react';
+import type { Editor, JSONContent } from '@tiptap/react';
 import * as articleApi from '../../features/articles/article.api';
 import type {
   ArticleDetail,
@@ -19,6 +19,15 @@ import {
   submitLabel,
 } from '../../features/articles/articleStatus';
 import * as reviewApi from '../../features/reviews/review.api';
+import type { Review } from '../../features/reviews/review.types';
+import type { AnnotationSpec } from '../../features/reviews/annotations/annotationHighlights';
+import type { AnnotationItem } from '../../features/reviews/annotations/annotationItems';
+import {
+  useAnnotationLayer,
+  useAnnotationSync,
+} from '../../features/reviews/annotations/useAnnotationLayer';
+import { AnnotationPopover } from '../../features/reviews/annotations/AnnotationPopover';
+import { AuthorAnnotationPanel } from '../../features/reviews/annotations/AuthorAnnotationPanel';
 import { Badge } from '../../components/ui/Badge';
 import { ReviewFeedback } from '../../features/reviews/ReviewFeedback';
 import { VersionComparison } from '../../features/articles/VersionComparison';
@@ -79,6 +88,16 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
   const [hasOpenRevision, setHasOpenRevision] = useState(false);
   const [versionNumber, setVersionNumber] = useState(0);
   const [comparing, setComparing] = useState(false);
+  // Review history, when this page fetched it; `undefined` lets the feedback
+  // section fetch its own.
+  const [reviews, setReviews] = useState<Review[] | undefined>(undefined);
+  const [bodyEditor, setBodyEditor] = useState<Editor | null>(null);
+  const annotationContainerRef = useRef<HTMLDivElement>(null);
+  const annotationLayer = useAnnotationLayer();
+  const annotationExtensions = useMemo(
+    () => [annotationLayer.extension],
+    [annotationLayer.extension],
+  );
 
   // Held in a ref so autosave always sends the newest body without making the
   // save callback change identity on every keystroke.
@@ -212,16 +231,19 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
           },
         });
 
-        if (editorial.status === 'CHANGES_REQUESTED') {
-          // A revision is open when no review points at the current version —
-          // the same rule the server enforces before accepting an edit.
+        if (editorial.status !== 'DRAFT') {
           const history = await reviewApi.fetchArticleReviews(id, controller.signal);
           if (controller.signal.aborted) return;
-          setHasOpenRevision(
-            !history.reviews.some(
-              (review) => review.articleVersionId === editorial.currentVersionId,
-            ),
-          );
+          setReviews(history.reviews);
+          if (editorial.status === 'CHANGES_REQUESTED') {
+            // A revision is open when no review points at the current version —
+            // the same rule the server enforces before accepting an edit.
+            setHasOpenRevision(
+              !history.reviews.some(
+                (review) => review.articleVersionId === editorial.currentVersionId,
+              ),
+            );
+          }
         }
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -249,6 +271,77 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
   }, []);
 
   const saveLabel = useMemo(() => describeSaveState(saveState, now), [saveState, now]);
+
+  // The most recent review's inline comments, highlighted in the body
+  // (docs/USER-FLOWS.md §9). Earlier reviews stay listed as text only.
+  const annotatedReview = useMemo(() => {
+    const latest = reviews?.[0];
+    return latest && latest.inlineComments.length > 0 ? latest : null;
+  }, [reviews]);
+  const currentVersionId = load.status === 'ready' ? load.article.currentVersionId : null;
+
+  const annotationItems: AnnotationItem[] = useMemo(
+    () =>
+      annotatedReview?.inlineComments.map((comment, index) => ({
+        id: `review-${String(index)}`,
+        number: index + 1,
+        selectedText: comment.selectedText,
+        comment: comment.comment,
+        errorType: comment.errorType,
+        tone: 'review',
+      })) ?? [],
+    [annotatedReview],
+  );
+
+  const annotationSpecs: AnnotationSpec[] = useMemo(
+    () =>
+      annotatedReview?.inlineComments.map((comment, index) => ({
+        id: `review-${String(index)}`,
+        from: comment.from,
+        to: comment.to,
+        selectedText: comment.selectedText,
+        quotePrefix: comment.quotePrefix,
+        quoteSuffix: comment.quoteSuffix,
+        tone: 'review' as const,
+        // The reviewed version itself: its stored offsets are authoritative
+        // (and still re-checked). A revision is searched by text and context.
+        exact: annotatedReview.articleVersionId === currentVersionId && !hasOpenRevision,
+      })) ?? [],
+    [annotatedReview, currentVersionId, hasOpenRevision],
+  );
+
+  const { focusAnnotation } = useAnnotationSync(bodyEditor, annotationSpecs, annotationLayer);
+
+  const anchoredAnnotations = annotationItems.filter(
+    (item) => annotationLayer.positions.get(item.id)?.status === 'anchored',
+  );
+  const activeAnnotation =
+    annotationItems.find((item) => item.id === annotationLayer.activeId) ?? null;
+
+  const stepAnnotation = useCallback(
+    (direction: 1 | -1) => {
+      if (anchoredAnnotations.length === 0) return;
+      const index = anchoredAnnotations.findIndex((item) => item.id === annotationLayer.activeId);
+      const next = (index + direction + anchoredAnnotations.length) % anchoredAnnotations.length;
+      focusAnnotation((anchoredAnnotations[next] as AnnotationItem).id);
+    },
+    [anchoredAnnotations, annotationLayer.activeId, focusAnnotation],
+  );
+
+  const annotationPopover =
+    annotationItems.length > 0 ? (
+      <AnnotationPopover
+        editor={bodyEditor}
+        containerRef={annotationContainerRef}
+        item={activeAnnotation}
+        position={activeAnnotation ? annotationLayer.positions.get(activeAnnotation.id) : undefined}
+        total={anchoredAnnotations.length}
+        onClose={() => {
+          annotationLayer.setActiveId(null);
+        }}
+        onStep={stepAnnotation}
+      />
+    ) : undefined;
 
   function handleContentChange(content: JSONContent) {
     contentRef.current = content;
@@ -573,7 +666,21 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
 
         {/* Reviewer feedback, once there is any. Renders nothing otherwise. */}
         {articleIdRef.current !== null && !isDraft && (
-          <ReviewFeedback articleId={articleIdRef.current} />
+          <ReviewFeedback
+            articleId={articleIdRef.current}
+            reviews={reviews}
+            annotatedReviewId={previewing ? null : (annotatedReview?.id ?? null)}
+          />
+        )}
+
+        {annotatedReview && !previewing && (
+          <AuthorAnnotationPanel
+            review={annotatedReview}
+            items={annotationItems}
+            positions={annotationLayer.positions}
+            activeId={annotationLayer.activeId}
+            onNavigate={focusAnnotation}
+          />
         )}
 
         {articleIdRef.current !== null && comparing && (
@@ -591,7 +698,17 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
           </h1>
           {/* Once the article leaves DRAFT the body is frozen, so it is shown
               read-only rather than in an editor that could not save. */}
-          <ArticleContent content={initialContent} />
+          {previewing ? (
+            <ArticleContent content={initialContent} />
+          ) : (
+            <ArticleContent
+              content={initialContent}
+              extensions={annotationExtensions}
+              onEditor={setBodyEditor}
+              overlayRef={annotationContainerRef}
+              overlay={annotationPopover}
+            />
+          )}
         </article>
       ) : (
         <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -623,7 +740,14 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
               )}
             </div>
 
-            <ArticleEditor initialContent={initialContent} onChange={handleContentChange} />
+            <ArticleEditor
+              initialContent={initialContent}
+              onChange={handleContentChange}
+              extensions={annotationExtensions}
+              onEditor={setBodyEditor}
+              overlayRef={annotationContainerRef}
+              overlay={annotationPopover}
+            />
           </div>
 
           <aside
@@ -743,7 +867,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
                 </li>
                 <li className="flex gap-2">
                   <Icon name="check" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                  Submit when it is ready — a committee reviewer reads every article.
+                  Submit when it is ready — a club reviewer reads every article.
                 </li>
               </ul>
             </Card>

@@ -69,6 +69,20 @@ export function fetchAdminArticles(
   );
 }
 
+/**
+ * Approved or scheduled articles for a reviewer with publishing permission
+ * (docs/SECURITY.md §6.3). Everyone else receives 403.
+ */
+export function fetchPublishable(
+  status: 'APPROVED' | 'SCHEDULED',
+  signal?: AbortSignal,
+): Promise<AdminArticleListResponse> {
+  return apiClient.get<AdminArticleListResponse>(
+    `/reviews/publishable?status=${status}&limit=50`,
+    signal ? { signal } : {},
+  );
+}
+
 /** Articles a reviewer has nominated and an administrator has not yet judged. */
 export function fetchNominations(signal?: AbortSignal): Promise<AdminArticleListResponse> {
   return apiClient.get<AdminArticleListResponse>('/reviews/nominations', signal ? { signal } : {});

@@ -8,6 +8,7 @@ import * as userAdminService from './userAdmin.service.js';
 import {
   listAdminUsersQuerySchema,
   type AccountStatusInput,
+  type PublishingPermissionInput,
   type ReviewerAssignmentInput,
   type TeacherApprovalInput,
 } from './userAdmin.validation.js';
@@ -77,6 +78,11 @@ export const setTeacherApproval = handleAction<TeacherApprovalInput>(
 
 /** PATCH /api/admin/users/:id/reviewer */
 export const setReviewer = handleAction<ReviewerAssignmentInput>(userAdminService.setReviewer);
+
+/** PATCH /api/admin/users/:id/publishing */
+export const setPublishingPermission = handleAction<PublishingPermissionInput>(
+  userAdminService.setPublishingPermission,
+);
 
 /** PATCH /api/admin/users/:id/status */
 export const setAccountStatus = handleAction<AccountStatusInput>(userAdminService.setAccountStatus);

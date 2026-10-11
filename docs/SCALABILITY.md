@@ -1,6 +1,6 @@
-# CCC — Scalability
+# Core Coding Club (C3) — Scalability
 
-Status of horizontal scaling for the CCC API, what was verified, and what
+Status of horizontal scaling for the C3 API, what was verified, and what
 still limits it. "Implemented" in this document means the code is in the
 repository and was tested; anything in §12 is a plan, not a feature.
 
@@ -181,7 +181,7 @@ signed-in reader.
 | Trending, featured, explore | Publish (`POST /api/articles/:id/publish`), scheduled publication (scheduler), unpublish (`POST /api/articles/:id/unpublish`), approved removal request, feature / unfeature (`PATCH /api/articles/:id/featured`), author archived or restored (`PATCH /api/admin/users/:id/status` — summaries show former members) |
 | Categories | The category seed, whenever it inserts a category |
 
-Published content is immutable in CCC (only `DRAFT` / `CHANGES_REQUESTED`
+Published content is immutable in C3 (only `DRAFT` / `CHANGES_REQUESTED`
 versions are editable, and `PUBLISHED → UNPUBLISHED` is the only exit), so
 the list above covers every change to *which* articles appear and *how*.
 

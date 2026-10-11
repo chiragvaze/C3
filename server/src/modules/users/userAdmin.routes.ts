@@ -6,6 +6,7 @@ import { adminUserManagementRateLimiter } from '../../middleware/rateLimit.js';
 import * as userAdminController from './userAdmin.controller.js';
 import {
   accountStatusSchema,
+  publishingPermissionSchema,
   reviewerAssignmentSchema,
   teacherApprovalSchema,
 } from './userAdmin.validation.js';
@@ -33,6 +34,17 @@ adminUsersRouter.patch(
   '/:id/reviewer',
   validateBody(reviewerAssignmentSchema),
   userAdminController.setReviewer,
+);
+
+/**
+ * Publishing permission for a REVIEWER (docs/SECURITY.md §6.3). A separate
+ * endpoint from `/reviewer` on purpose: it changes a capability, never a
+ * role, and cannot reach any other account field.
+ */
+adminUsersRouter.patch(
+  '/:id/publishing',
+  validateBody(publishingPermissionSchema),
+  userAdminController.setPublishingPermission,
 );
 
 adminUsersRouter.patch(

@@ -33,7 +33,19 @@ export const adminArticleListSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/**
+ * `GET /api/reviews/publishable` — the publishing queue a reviewer with
+ * publishing permission works from. Only the two statuses that permission can
+ * act on are listable; anything else is a validation error.
+ */
+export const publishableListSchema = z.strictObject({
+  status: z.enum(['APPROVED', 'SCHEDULED']).default('APPROVED'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
 export type ScheduleArticleInput = z.infer<typeof scheduleArticleSchema>;
 export type SetFeaturedInput = z.infer<typeof setFeaturedSchema>;
 export type PublishingListInput = z.infer<typeof publishingListSchema>;
 export type AdminArticleListInput = z.infer<typeof adminArticleListSchema>;
+export type PublishableListInput = z.infer<typeof publishableListSchema>;

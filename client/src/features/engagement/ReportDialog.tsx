@@ -62,7 +62,7 @@ export function ReportDialog({ target, onClose }: ReportDialogProps) {
         }
       >
         <Alert tone="success">
-          Thank you. Your report has been sent to the committee for review.
+          Thank you. Your report has been sent to the moderators for review.
         </Alert>
       </Dialog>
     );

@@ -4,9 +4,9 @@ import { Logo } from '../components/brand/Logo';
 /**
  * Footer (docs/UI-UX.md §3, §17).
  *
- * Carries the committee identity and the same discovery links as the header,
+ * Carries the club identity and the same discovery links as the header,
  * so the bottom of a long article is not a dead end. College branding stays
- * subtle: C3 is the product.
+ * subtle: Core Coding Club is the product.
  */
 
 const SECTIONS: ReadonlyArray<{
@@ -33,6 +33,18 @@ const SECTIONS: ReadonlyArray<{
     links: [
       { to: '/write', label: 'Write an article' },
       { to: '/register', label: 'Create an account' },
+      { to: '/community-guidelines', label: 'Community guidelines' },
+      { to: '/content-policy', label: 'Publishing policy' },
+    ],
+  },
+  {
+    heading: 'Legal',
+    links: [
+      { to: '/privacy-policy', label: 'Privacy policy' },
+      { to: '/terms-of-service', label: 'Terms of service' },
+      { to: '/cookie-policy', label: 'Cookie policy' },
+      { to: '/copyright-policy', label: 'Copyright' },
+      { to: '/contact', label: 'Contact & report an issue' },
     ],
   },
 ];
@@ -49,14 +61,14 @@ export function AppFooter() {
         className="absolute inset-x-0 -top-px mx-auto h-px max-w-3xl bg-linear-to-r from-transparent via-accent/50 to-transparent"
       />
 
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.6fr_repeat(3,1fr)]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:grid-cols-2 md:grid-cols-[1.6fr_repeat(4,1fr)]">
         <div className="space-y-4">
-          <Link to="/" aria-label="C3 home" className="inline-flex rounded-lg">
+          <Link to="/" aria-label="Core Coding Club home" className="inline-flex rounded-lg">
             <Logo variant="lockup" size="md" />
           </Link>
           <p className="max-w-xs text-sm leading-relaxed text-muted">
-            The Core Coding Committee's publication platform — technical writing by students and
-            faculty, reviewed by the committee and published for the whole college.
+            Core Coding Club's publication platform — technical writing by students and faculty,
+            peer-reviewed by club reviewers and published for the whole college.
           </p>
         </div>
 
@@ -83,7 +95,7 @@ export function AppFooter() {
 
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} Core Coding Committee</p>
+          <p>© {new Date().getFullYear()} Core Coding Club</p>
           <p className="flex items-center gap-2 font-mono">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-positive" />
             Published work stays in the college archive.

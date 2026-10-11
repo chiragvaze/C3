@@ -41,6 +41,13 @@ export const reviewerAssignmentSchema = z.strictObject({
 
 export type ReviewerAssignmentInput = z.infer<typeof reviewerAssignmentSchema>;
 
+/** `PATCH /api/admin/users/:id/publishing` — grant (`true`) or revoke (`false`). */
+export const publishingPermissionSchema = z.strictObject({
+  canPublish: z.boolean({ message: 'canPublish must be true or false.' }),
+});
+
+export type PublishingPermissionInput = z.infer<typeof publishingPermissionSchema>;
+
 /** `PATCH /api/admin/users/:id/status` — archive or restore. */
 export const accountStatusSchema = z.strictObject({
   status: z.enum(ACCOUNT_STATUSES, { message: 'Choose ACTIVE or ARCHIVED.' }),

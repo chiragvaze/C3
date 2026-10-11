@@ -65,6 +65,16 @@ export const ERROR_CODES = {
   REPORT_ACTION_UNSUPPORTED: 'REPORT_ACTION_UNSUPPORTED',
   REMOVAL_REQUEST_NOT_FOUND: 'REMOVAL_REQUEST_NOT_FOUND',
   REMOVAL_REQUEST_ALREADY_RESOLVED: 'REMOVAL_REQUEST_ALREADY_RESOLVED',
+
+  // --- Article images (docs/PRD.md §15.3) ----------------------------------
+  /** Not a JPEG, PNG or WebP image — by content, type or extension. */
+  MEDIA_UNSUPPORTED_TYPE: 'MEDIA_UNSUPPORTED_TYPE',
+  /** Over the byte, dimension or pixel ceiling. */
+  MEDIA_TOO_LARGE: 'MEDIA_TOO_LARGE',
+  /** No image storage is configured on this server. */
+  MEDIA_UPLOADS_DISABLED: 'MEDIA_UPLOADS_DISABLED',
+  /** The storage provider failed; nothing was saved. */
+  MEDIA_STORAGE_FAILED: 'MEDIA_STORAGE_FAILED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

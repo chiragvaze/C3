@@ -121,7 +121,7 @@ export function CategoriesPage() {
         <EmptyState
           icon="layers"
           title="No categories yet"
-          description="Categories are set up by the committee. Once they exist, they appear here to follow and browse."
+          description="Categories are set up by the administrators. Once they exist, they appear here to follow and browse."
         />
       )}
 

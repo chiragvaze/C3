@@ -1,4 +1,4 @@
-# Production-oriented Compose file for the two CCC application containers
+# Production-oriented Compose file for the two Core Coding Club application containers
 # (Phase 16, docs/DEPLOYMENT.md §14).
 #
 # Deliberately two services, not three: MongoDB is not included here because

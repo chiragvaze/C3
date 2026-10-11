@@ -1,4 +1,4 @@
-# CCC — Core Coding Committee
+# Core Coding Club (C3)
 
 A college-wide digital publication platform where students and teachers publish
 articles, reviewers review submissions, and admins manage the platform.
@@ -34,6 +34,8 @@ changing code.
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production architecture, hosting, and external setup steps |
 | [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md) | Production readiness report: verified status, security audit, known limitations |
 | [`docs/LOAD-TEST-RESULTS.md`](docs/LOAD-TEST-RESULTS.md) | Measured production load-test results and how to interpret them |
+| [`docs/SCALABILITY.md`](docs/SCALABILITY.md) | Horizontal scaling, Redis and the background worker |
+| [`C3_COMPLETE_PROJECT_DOCUMENTATION.md`](C3_COMPLETE_PROJECT_DOCUMENTATION.md) | Evidence-labelled technical audit of the whole project, including the production image-storage investigation (§33) |
 
 ---
 
@@ -43,8 +45,8 @@ changing code.
 **Backend** — Node.js, Express, TypeScript
 **Database** — MongoDB with Mongoose
 
-TipTap (editor), Cloudinary (images), and JWT auth over HTTP-only cookies are
-introduced in the phases that require them.
+TipTap (editor), Cloudinary (image storage, production) and JWT auth over
+HTTP-only cookies.
 
 ---
 
@@ -98,10 +100,14 @@ Edit `server/.env` and set at minimum:
 | `RATE_LIMIT_INSTANCE_COUNT` | Number of API instances (default 1); divides rate limits only while counters are per process — see [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
 | `MONGODB_MAX_POOL_SIZE` | Optional per-instance MongoDB connection cap (driver default 100) |
 | `SHUTDOWN_TIMEOUT_SECONDS` | Drain time for in-flight requests on SIGTERM/SIGINT (default 8) |
+| `MEDIA_STORAGE` | Article image storage: `local` (development default — files under `MEDIA_LOCAL_DIR`, git-ignored), `cloudinary` (production), `none` (production default — uploads off) — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §5 |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | Required (except the folder) when `MEDIA_STORAGE=cloudinary`; `CLOUDINARY_URL` is **not** read. The key must be allowed to create and delete assets |
+| `CLOUDINARY_DELIVERY_TYPE`, `MEDIA_PUBLIC_BASE_URL` | Optional: `authenticated` (default, private until published) or `upload`; base of image URLs stored in articles (default `<CLIENT_URL>/api/media` in production) — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §5 |
+| `MEDIA_MAX_IMAGE_BYTES`, `MEDIA_MAX_IMAGE_DIMENSION`, `MEDIA_MAX_IMAGE_PIXELS`, `MEDIA_ABANDONED_UPLOAD_HOURS` | Upload limits (4 MiB / 8000 px / 40 MP) and the age at which unused uploads are cleaned up (48 h) |
 
 In production (`NODE_ENV=production`), the server also refuses to start with
 a placeholder `JWT_SECRET`, a non-`https` `CLIENT_URL`, `MAIL_TRANSPORT=file`,
-or a loopback `MONGODB_URI` — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §3.
+`MEDIA_STORAGE=local`, or a loopback `MONGODB_URI` — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §3.
 
 Generate a signing key with:
 
@@ -192,6 +198,10 @@ Available in **both** `client/` and `server/`:
 | `npm start` | Run the compiled output from `dist/` |
 | `npm test` | Run the Vitest suite once |
 | `npm run test:watch` | Run the suite in watch mode |
+| `npm run worker` / `npm run dev:worker` | Background worker (only with `JOB_QUEUE_ENABLED=true`) |
+| `npm run media:verify` | Check the configured image storage end to end: upload, fetch, privacy, delete a generated test image (no database) |
+| `npm run media:audit-external` | Read-only list of articles showing images that are not C3 uploads |
+| `npm run media:cleanup` | Delete uploaded images that no stored article version uses, after the grace period (`node dist/scripts/cleanupMedia.js` in production; exits 1 if a deletion failed) |
 
 Server tests run against an in-memory MongoDB, so no local database is needed.
 The first run downloads a MongoDB binary and therefore takes longer.
@@ -278,10 +288,13 @@ GET  /api/articles/:slug      published article, or own/admin draft
 POST /api/articles            create a draft
 ...                           see docs/API.md §3 for the full article surface
 
-POST  /api/articles/:id/publish           publish now (admin)
-POST  /api/articles/:id/schedule          schedule publication (admin)
-POST  /api/articles/:id/schedule/cancel   cancel a schedule (admin)
-POST  /api/articles/:id/unpublish         unpublish (admin)
+POST  /api/articles/:id/publish           publish now (admin, or reviewer with publishing permission)
+POST  /api/articles/:id/schedule          schedule publication (same)
+POST  /api/articles/:id/schedule/cancel   cancel a schedule (same)
+POST  /api/articles/:id/unpublish         unpublish (admin only)
+GET   /api/reviews/publishable            approved/scheduled queue (reviewer with permission, admin)
+PATCH /api/admin/users/:id/publishing     grant/revoke a reviewer's publishing permission (admin)
+POST  /api/media/images                   upload an article image (session) — docs/API.md §15
 PATCH /api/articles/:id/featured          nominate (reviewer) or feature (admin)
 GET   /api/admin/articles                 publishing queue (admin)
 GET   /api/reviews/nominations            pending featured nominations
@@ -327,6 +340,42 @@ restarting the server never loses one — an article that fell due while the
 process was down publishes on the next tick.
 
 A scheduled article is not public until it is published.
+
+Administrators — and reviewers an administrator has granted publishing
+permission — can publish and schedule approved articles. A reviewer's
+schedule only goes ahead while they still hold that permission: revoking it
+(or the reviewer role, or the account) returns their pending schedules to
+Approved, and the scheduler re-checks before publishing (`docs/API.md` §5).
+
+### Article images
+
+The editor's **Insert image** (or dropping/pasting an image file) uploads the
+file to `POST /api/media/images`, which checks the bytes (JPEG/PNG/WebP only),
+strips metadata and stores it in Cloudinary (production) or `server/.uploads/`
+(development). MongoDB keeps only a reference, and the article stores
+`/api/media/images/<id>`: draft images are visible only to the people who can
+see the draft, and become public when the article is published. `npm run media:cleanup`
+removes uploads that no saved article uses after `MEDIA_ABANDONED_UPLOAD_HOURS`;
+in production schedule `node dist/scripts/cleanupMedia.js` daily
+(`docs/DEPLOYMENT.md` §5.1). The server refuses images from other websites in
+new content; existing ones are kept (`docs/SECURITY.md` §22.7).
+
+### Reviewer annotations
+
+Reviewers select a passage and attach a comment to it; the passage is
+highlighted for the reviewer and, after the decision, for the author. The
+server checks each comment against the exact version reviewed and records a
+little surrounding text, so on a revised version the passage is found again —
+or, if the author changed it, marked "Passage changed" rather than attached to
+other text (`docs/API.md` §4.1, `docs/DATABASE.md` §5).
+
+### Policies
+
+Public policy pages — privacy, terms, community guidelines, content and
+publishing, copyright, cookies, contact — live under `client/src/pages/policies/`
+and are linked from the footer. They are drafts requiring legal review:
+organisation-specific facts are visible `[…]` placeholders
+(`policyFacts.ts`).
 
 ### Moderation
 
@@ -381,7 +430,15 @@ the publication scheduler runs in-process), and MongoDB Atlas.
 The live deployment (Vercel + Render + MongoDB Atlas + Brevo) and what has and
 has not been verified in it are recorded in
 [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md); measured load
-results are in [`docs/LOAD-TEST-RESULTS.md`](docs/LOAD-TEST-RESULTS.md).
+results are in [`docs/LOAD-TEST-RESULTS.md`](docs/LOAD-TEST-RESULTS.md). The
+deployment does not yet include image uploads, reviewer publishing
+permission, review annotations or the policy pages — what production runs and
+where its images come from was checked on 2026-10-11 and is recorded in
+[`C3_COMPLETE_PROJECT_DOCUMENTATION.md`](C3_COMPLETE_PROJECT_DOCUMENTATION.md) §33.
+Image uploads in production additionally need Cloudinary credentials
+(`docs/DEPLOYMENT.md` §5). Article pages set their own titles and sharing tags
+in the browser only; link-preview bots see the generic site card
+(`docs/DEPLOYMENT.md` §5.2).
 
 ### Docker
 

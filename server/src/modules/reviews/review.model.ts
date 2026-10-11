@@ -18,6 +18,12 @@ const inlineCommentSchema = new Schema(
     from: { type: Number, required: true, min: 0 },
     to: { type: Number, required: true, min: 0 },
     selectedText: { type: String, required: true, maxlength: 2000 },
+    // Normalised text immediately before and after the passage, derived by the
+    // server from the reviewed version (see `inlineAnchor.ts`). They let a
+    // client re-find the passage in a later version, or tell that it is gone.
+    // Empty on comments written before they existed.
+    quotePrefix: { type: String, default: '', maxlength: 64 },
+    quoteSuffix: { type: String, default: '', maxlength: 64 },
     comment: { type: String, required: true, maxlength: 2000 },
     errorType: { type: String, enum: INLINE_ERROR_TYPES, required: true },
   },

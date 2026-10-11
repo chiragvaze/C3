@@ -314,10 +314,10 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
           <section aria-labelledby="for-you-heading">
             <SectionHeading
               id="for-you-heading"
-              eyebrow={overview.following > 0 ? 'Recommended for you' : 'Latest on C3'}
-              title={
-                overview.following > 0 ? 'From the topics you follow' : 'Fresh from the committee'
+              eyebrow={
+                overview.following > 0 ? 'Recommended for you' : 'Latest on Core Coding Club'
               }
+              title={overview.following > 0 ? 'From the topics you follow' : 'Freshly published'}
               to="/feed"
               linkLabel="Open my feed"
             />

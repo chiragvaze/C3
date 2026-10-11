@@ -125,7 +125,7 @@ export function CategoryPage() {
           <EmptyState
             icon="bookOpen"
             title={`Nothing published in ${title} yet`}
-            description="Articles appear here once the committee publishes them in this category."
+            description="Articles appear here once they are published in this category."
             action={
               <Link to="/explore" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
                 Explore other categories

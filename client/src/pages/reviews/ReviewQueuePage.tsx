@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as reviewApi from '../../features/reviews/review.api';
 import * as publishingApi from '../../features/publishing/publishing.api';
 import type { ClaimedArticle, Review, ReviewQueueItem } from '../../features/reviews/review.types';
@@ -16,8 +16,10 @@ import type { IconName } from '../../components/ui/Icon';
 import { Badge } from '../../components/ui/Badge';
 import { minutesRemaining, useNow } from '../../features/reviews/useNow';
 import { FeaturedNominations } from '../../features/reviews/FeaturedNominations';
+import { ReviewerPublishingQueue } from '../../features/publishing/ReviewerPublishingQueue';
+import { useAuth } from '../../features/auth/useAuth';
 
-type Tab = 'available' | 'current' | 'completed' | 'nominations';
+type Tab = 'available' | 'current' | 'completed' | 'nominations' | 'publish';
 
 interface Data {
   available: ReviewQueueItem[];
@@ -36,7 +38,15 @@ type LoadState =
  */
 export function ReviewQueuePage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('available');
+  const location = useLocation();
+  const { user } = useAuth();
+  // A reviewer with an administrator's publishing grant gets a publishing
+  // queue here; administrators use the Publishing dashboard instead.
+  const canPublishHere = user?.role === 'REVIEWER' && user.permissions?.canPublish === true;
+  const requestedTab = (location.state as { tab?: unknown } | null)?.tab;
+  const [tab, setTab] = useState<Tab>(
+    requestedTab === 'publish' && canPublishHere ? 'publish' : 'available',
+  );
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [reloadToken, setReloadToken] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -139,19 +149,27 @@ export function ReviewQueuePage() {
     { id: 'current', label: 'Currently reviewing' },
     { id: 'completed', label: 'Completed' },
     { id: 'nominations', label: 'Featured nominations' },
+    ...(canPublishHere ? [{ id: 'publish' as const, label: 'Ready to publish' }] : []),
   ];
+
+  // Permission revoked while this page was open: leave the vanished tab.
+  const activeTab: Tab = tab === 'publish' && !canPublishHere ? 'available' : tab;
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="Reviewing"
         title="Review dashboard"
-        description="Claim an article to review it. Claims expire, returning the article to the queue."
+        description={
+          user?.role === 'REVIEWER' && user.permissions?.canPublish !== true
+            ? 'Claim an article to review it. Claims expire, returning the article to the queue. Approved articles are published by an administrator or a reviewer with publishing permission.'
+            : 'Claim an article to review it. Claims expire, returning the article to the queue.'
+        }
       />
 
       <Tabs
         label="Review sections"
-        value={tab}
+        value={activeTab}
         onChange={setTab}
         items={tabs.map((option) => ({ value: option.id, label: option.label }))}
       />
@@ -172,7 +190,7 @@ export function ReviewQueuePage() {
         <ErrorState title="Could not load the review queue" message={state.message} />
       )}
 
-      {state.status === 'ready' && tab === 'available' && (
+      {state.status === 'ready' && activeTab === 'available' && (
         <QueueList
           items={state.data.available}
           emptyIcon="inbox"
@@ -191,7 +209,7 @@ export function ReviewQueuePage() {
         />
       )}
 
-      {state.status === 'ready' && tab === 'current' && (
+      {state.status === 'ready' && activeTab === 'current' && (
         <QueueList
           items={state.data.current}
           emptyIcon="clock"
@@ -219,7 +237,7 @@ export function ReviewQueuePage() {
         />
       )}
 
-      {state.status === 'ready' && tab === 'completed' && (
+      {state.status === 'ready' && activeTab === 'completed' && (
         <CompletedList
           reviews={state.data.reviews}
           busyId={busyId}
@@ -227,7 +245,8 @@ export function ReviewQueuePage() {
         />
       )}
 
-      {tab === 'nominations' && <FeaturedNominations />}
+      {activeTab === 'nominations' && <FeaturedNominations />}
+      {activeTab === 'publish' && <ReviewerPublishingQueue />}
     </div>
   );
 }

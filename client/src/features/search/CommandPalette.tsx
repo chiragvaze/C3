@@ -413,7 +413,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Search C3"
+        aria-label="Search Core Coding Club"
         onKeyDown={handleKeyDown}
         className="animate-pop relative flex max-h-[min(36rem,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-glass-line bg-elevated/95 shadow-pop backdrop-blur-xl"
       >

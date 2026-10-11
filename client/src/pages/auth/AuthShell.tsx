@@ -23,7 +23,7 @@ interface AuthShellProps {
 
 const POINTS: ReadonlyArray<{ icon: IconName; text: string }> = [
   { icon: 'pen', text: 'Write with a modern editor — drafts save as you type.' },
-  { icon: 'check', text: 'Every article is reviewed by the committee before it goes live.' },
+  { icon: 'check', text: 'Every article is peer-reviewed before it goes live.' },
   { icon: 'bookOpen', text: 'Published work stays in the college archive, credited to you.' },
 ];
 
@@ -62,7 +62,7 @@ export function AuthShell({
               <span className="text-gradient">writes about code.</span>
             </p>
             <p className="max-w-sm text-sm leading-relaxed text-muted">
-              Join the Core Coding Committee's publication — read freely, write when you are ready.
+              Join Core Coding Club's publication — read freely, write when you are ready.
             </p>
           </div>
           <ul className="space-y-4">
@@ -80,7 +80,7 @@ export function AuthShell({
 
       <div className={`mx-auto w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <div className="mb-6 flex justify-center lg:hidden">
-          <Link to="/" aria-label="C3 home" className="rounded-lg">
+          <Link to="/" aria-label="Core Coding Club home" className="rounded-lg">
             <Logo variant="wordmark" size="lg" animated />
           </Link>
         </div>

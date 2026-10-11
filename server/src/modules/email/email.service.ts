@@ -38,18 +38,18 @@ export async function sendVerificationEmail(to: string, rawToken: string): Promi
 
   await getTransport().send({
     to,
-    subject: 'Verify your CCC account',
+    subject: 'Verify your Core Coding Club account',
     text:
-      `Welcome to CCC.\n\n` +
+      `Welcome to Core Coding Club.\n\n` +
       `Confirm your college email address by opening the link below:\n${link}\n\n` +
       `This link can be used once and expires in ${hours} hours.\n\n` +
-      `If you did not create a CCC account, you can ignore this message.`,
+      `If you did not create a Core Coding Club account, you can ignore this message.`,
     html:
-      `<p>Welcome to CCC.</p>` +
+      `<p>Welcome to Core Coding Club.</p>` +
       `<p>Confirm your college email address:</p>` +
       `<p><a href="${link}">Verify my email</a></p>` +
       `<p>This link can be used once and expires in ${hours} hours.</p>` +
-      `<p>If you did not create a CCC account, you can ignore this message.</p>`,
+      `<p>If you did not create a Core Coding Club account, you can ignore this message.</p>`,
   });
 }
 
@@ -59,14 +59,14 @@ export async function sendPasswordResetEmail(to: string, rawToken: string): Prom
 
   await getTransport().send({
     to,
-    subject: 'Reset your CCC password',
+    subject: 'Reset your Core Coding Club password',
     text:
-      `A password reset was requested for your CCC account.\n\n` +
+      `A password reset was requested for your Core Coding Club account.\n\n` +
       `Choose a new password using the link below:\n${link}\n\n` +
       `This link can be used once and expires in ${minutes} minutes.\n\n` +
       `If you did not request this, no action is needed — your password is unchanged.`,
     html:
-      `<p>A password reset was requested for your CCC account.</p>` +
+      `<p>A password reset was requested for your Core Coding Club account.</p>` +
       `<p><a href="${link}">Choose a new password</a></p>` +
       `<p>This link can be used once and expires in ${minutes} minutes.</p>` +
       `<p>If you did not request this, no action is needed — your password is unchanged.</p>`,

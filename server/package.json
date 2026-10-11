@@ -2,7 +2,7 @@
   "name": "ccc-server",
   "version": "0.1.0",
   "private": true,
-  "description": "CCC — Core Coding Committee publication platform API",
+  "description": "Core Coding Club (C3) publication platform API",
   "type": "module",
   "main": "dist/server.js",
   "engines": {
@@ -23,7 +23,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "seed:categories": "tsx src/scripts/seedCategories.ts",
-    "grant:role": "tsx src/scripts/grantRole.ts"
+    "grant:role": "tsx src/scripts/grantRole.ts",
+    "media:cleanup": "tsx src/scripts/cleanupMedia.ts",
+    "media:verify": "tsx src/scripts/verifyMediaStorage.ts",
+    "media:audit-external": "tsx src/scripts/auditExternalImages.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.1",

@@ -70,6 +70,13 @@ const ModerationPage = lazy(() =>
 const UsersPage = lazy(() =>
   import('../pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })),
 );
+// Policy pages: public, rarely visited, and mostly text.
+const PolicyPage = lazy(() =>
+  import('../pages/policies/PolicyPage').then((m) => ({ default: m.PolicyPage })),
+);
+const PoliciesIndexPage = lazy(() =>
+  import('../pages/policies/PolicyPage').then((m) => ({ default: m.PoliciesIndexPage })),
+);
 const MyAnalyticsPage = lazy(() =>
   import('../pages/analytics/MyAnalyticsPage').then((m) => ({ default: m.MyAnalyticsPage })),
 );
@@ -146,6 +153,25 @@ export function AppRoutes() {
         <Route path="featured" element={<FeaturedPage />} />
         <Route path="categories" element={<CategoriesPage />} />
         <Route path="categories/:slug" element={<CategoryPage />} />
+
+        {/* Policies and legal information — public, no sign-in needed. */}
+        <Route path="policies" element={lazyRoute(<PoliciesIndexPage />)} />
+        <Route path="privacy-policy" element={lazyRoute(<PolicyPage slug="privacy-policy" />)} />
+        <Route
+          path="terms-of-service"
+          element={lazyRoute(<PolicyPage slug="terms-of-service" />)}
+        />
+        <Route
+          path="community-guidelines"
+          element={lazyRoute(<PolicyPage slug="community-guidelines" />)}
+        />
+        <Route path="content-policy" element={lazyRoute(<PolicyPage slug="content-policy" />)} />
+        <Route
+          path="copyright-policy"
+          element={lazyRoute(<PolicyPage slug="copyright-policy" />)}
+        />
+        <Route path="cookie-policy" element={lazyRoute(<PolicyPage slug="cookie-policy" />)} />
+        <Route path="contact" element={lazyRoute(<PolicyPage slug="contact" />)} />
 
         {/* Requires a valid session */}
         <Route element={<ProtectedRoute />}>

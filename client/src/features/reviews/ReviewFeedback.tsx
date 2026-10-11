@@ -20,13 +20,23 @@ type LoadState =
 export function ReviewFeedback({
   articleId,
   heading = 'Reviewer feedback',
+  reviews: preloaded,
+  annotatedReviewId = null,
 }: {
   articleId: string;
   heading?: string;
+  /** Already fetched by the page; skips this component's own request. */
+  reviews?: Review[] | null;
+  /**
+   * A review whose inline comments the page shows as highlights in the
+   * article. Its comments are summarised here rather than listed twice.
+   */
+  annotatedReviewId?: string | null;
 }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
+    if (preloaded !== undefined) return;
     const controller = new AbortController();
 
     reviewApi
@@ -51,9 +61,18 @@ export function ReviewFeedback({
     return () => {
       controller.abort();
     };
-  }, [articleId]);
+  }, [articleId, preloaded]);
 
-  if (state.status !== 'ready') return null;
+  const effective: LoadState =
+    preloaded === undefined
+      ? state
+      : preloaded === null
+        ? { status: 'loading' }
+        : preloaded.length > 0
+          ? { status: 'ready', reviews: preloaded }
+          : { status: 'hidden' };
+
+  if (effective.status !== 'ready') return null;
 
   return (
     <section className="space-y-3" aria-labelledby="reviewer-feedback">
@@ -61,7 +80,7 @@ export function ReviewFeedback({
         {heading}
       </h2>
 
-      {state.reviews.map((review) => (
+      {effective.reviews.map((review) => (
         <article
           key={review.id}
           className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card"
@@ -81,7 +100,15 @@ export function ReviewFeedback({
             <p className="whitespace-pre-line text-sm text-ink">{review.overallFeedback}</p>
           )}
 
-          {review.inlineComments.length > 0 && (
+          {review.inlineComments.length > 0 && review.id === annotatedReviewId && (
+            <p className="text-xs text-muted">
+              {review.inlineComments.length} inline{' '}
+              {review.inlineComments.length === 1 ? 'comment is' : 'comments are'} highlighted in
+              the article.
+            </p>
+          )}
+
+          {review.inlineComments.length > 0 && review.id !== annotatedReviewId && (
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-ink">
                 Inline comments on version {review.articleVersionNumber}

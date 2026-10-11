@@ -1,7 +1,7 @@
 import type { IconName } from '../../components/ui/Icon';
 
 /**
- * The C3 ecosystem: the stages a piece of writing — and its writer — moves
+ * The Core Coding Club ecosystem: the stages a piece of writing — and its writer — moves
  * through. Every stage names something the product actually does; the
  * descriptions point at real features, not aspirations.
  */
@@ -43,7 +43,7 @@ export const PILLARS: readonly Pillar[] = [
   {
     key: 'review',
     label: 'Review',
-    title: 'Peer review by the committee',
+    title: 'Peer review by club reviewers',
     body: 'A reviewer claims your article, leaves inline notes on exact passages, and decides: approve, request changes, or reject.',
     icon: 'check',
     to: '/featured',

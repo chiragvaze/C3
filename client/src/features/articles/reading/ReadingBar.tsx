@@ -39,7 +39,7 @@ export function ReadingBar({ title, meta, percent, visible, prefs }: ReadingBarP
 
   function goBack() {
     // React Router records the history index; 0 means this article was the
-    // first page of the visit, so "back" would leave C3 entirely.
+    // first page of the visit, so "back" would leave Core Coding Club entirely.
     const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (index > 0) void navigate(-1);
     else void navigate('/articles');

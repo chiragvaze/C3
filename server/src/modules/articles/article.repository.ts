@@ -143,6 +143,47 @@ export async function updateVersion(
   await ArticleVersionModel.updateOne({ _id: versionId }, { $set: fields }).exec();
 }
 
+/**
+ * The content of every stored article version, one at a time — the media
+ * cleanup task's source of truth for which images are in use. Content lives
+ * only in versions, so this covers drafts, revisions under review and
+ * published history alike.
+ */
+export function streamVersionContents(): AsyncIterable<{ content: unknown }> {
+  return ArticleVersionModel.find({}, { content: 1, _id: 0 }).lean().cursor();
+}
+
+/** The fields that decide who may see an article's images (media access). */
+export interface ArticleMediaAccess {
+  _id: Types.ObjectId;
+  status: ArticleStatus;
+  authorId: Types.ObjectId;
+  currentVersionId?: Types.ObjectId | null;
+  review?: { reviewerId?: Types.ObjectId | null } | null;
+}
+
+export function findArticlesForMediaAccess(
+  articleIds: Types.ObjectId[],
+): Promise<ArticleMediaAccess[]> {
+  if (articleIds.length === 0) return Promise.resolve([]);
+  return ArticleModel.find(
+    { _id: { $in: articleIds } },
+    { status: 1, authorId: 1, currentVersionId: 1, 'review.reviewerId': 1 },
+  )
+    .lean<ArticleMediaAccess[]>()
+    .exec();
+}
+
+/** The content of these versions (and which article each belongs to). */
+export function findVersionContents(
+  versionIds: Types.ObjectId[],
+): Promise<{ _id: Types.ObjectId; articleId: Types.ObjectId; content: unknown }[]> {
+  if (versionIds.length === 0) return Promise.resolve([]);
+  return ArticleVersionModel.find({ _id: { $in: versionIds } }, { articleId: 1, content: 1 })
+    .lean<{ _id: Types.ObjectId; articleId: Types.ObjectId; content: unknown }[]>()
+    .exec();
+}
+
 /** Delete an article and its versions, scoped to its owner and status. */
 export async function deleteOwnedArticle(
   articleId: Types.ObjectId,
@@ -455,9 +496,15 @@ export function publishArticle(params: {
  * administrator reschedules or cancels between the scheduler's read and its
  * write, and it is also what makes running several server instances safe:
  * whichever tick gets there first is the only one that matches.
+ *
+ * `scheduledBy` is the account whose authority the scheduler checked just
+ * before this write; matching it binds that check to this exact schedule, so a
+ * schedule taken over by someone else in between is never published on the
+ * strength of the previous owner's check.
  */
 export function publishDueScheduled(params: {
   articleId: Types.ObjectId;
+  scheduledBy: Types.ObjectId | null;
   now: Date;
 }): Promise<ArticleDocument | null> {
   return ArticleModel.findOneAndUpdate(
@@ -465,6 +512,7 @@ export function publishDueScheduled(params: {
       _id: params.articleId,
       status: 'SCHEDULED' satisfies ArticleStatus,
       'publication.scheduledAt': { $ne: null, $lte: params.now },
+      'publication.scheduledBy': params.scheduledBy,
     },
     {
       $set: {
@@ -513,14 +561,19 @@ export function scheduleArticle(params: {
  * Returns the article to `APPROVED` and clears the schedule. Requiring
  * `SCHEDULED` in the filter means a cancellation racing the scheduler cannot
  * un-publish an article that has just gone live — it simply matches nothing.
+ *
+ * `scheduledBy`, when given, cancels only a schedule that account still owns:
+ * one an administrator has since taken over (rescheduled) is left alone.
  */
 export function cancelSchedule(params: {
   articleId: Types.ObjectId;
+  scheduledBy?: Types.ObjectId;
 }): Promise<ArticleDocument | null> {
   return ArticleModel.findOneAndUpdate(
     {
       _id: params.articleId,
       status: 'SCHEDULED' satisfies ArticleStatus,
+      ...(params.scheduledBy ? { 'publication.scheduledBy': params.scheduledBy } : {}),
     },
     {
       $set: {
@@ -639,6 +692,19 @@ export function setFeatured(params: {
  * long backlog after downtime is drained over several ticks rather than in one
  * enormous batch.
  */
+/**
+ * Pending scheduled publications one account created — the set whose
+ * schedules end when that account loses publishing authority
+ * (docs/SECURITY.md §6.3). Only `SCHEDULED` articles, so the status index
+ * keeps this small.
+ */
+export function findScheduledBy(userId: Types.ObjectId): Promise<ArticleDocument[]> {
+  return ArticleModel.find({
+    status: 'SCHEDULED' satisfies ArticleStatus,
+    'publication.scheduledBy': userId,
+  }).exec();
+}
+
 export function findDueScheduled(now: Date, limit: number): Promise<ArticleDocument[]> {
   return ArticleModel.find({
     status: 'SCHEDULED' satisfies ArticleStatus,

@@ -200,7 +200,7 @@ export function MyArticlesPage() {
           }
           description={
             filter === 'ALL'
-              ? 'Start a draft, submit it for review, and the committee will take it from there.'
+              ? 'Start a draft, submit it for review, and the reviewers will take it from there.'
               : 'Try another status filter — your other articles are still there.'
           }
           action={

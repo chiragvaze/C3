@@ -38,6 +38,10 @@ export type ErrorCode =
   // Discovery (docs/API.md §15).
   | 'SEARCH_QUERY_INVALID'
   | 'CATEGORY_NOT_FOUND'
+  | 'MEDIA_UNSUPPORTED_TYPE'
+  | 'MEDIA_TOO_LARGE'
+  | 'MEDIA_UPLOADS_DISABLED'
+  | 'MEDIA_STORAGE_FAILED'
   // Returned by the client itself when the API could not be reached at all.
   | 'NETWORK_ERROR';
 

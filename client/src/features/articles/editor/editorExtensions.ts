@@ -1,9 +1,9 @@
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
-import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import type { AnyExtension } from '@tiptap/react';
 import { SlashCommands, type SlashMenuState } from './slashCommands';
+import { ArticleImage } from './articleImage';
 
 /**
  * The editor's node and mark set (docs/PRD.md §15.1).
@@ -15,6 +15,12 @@ import { SlashCommands, type SlashMenuState } from './slashCommands';
 export function buildExtensions(options: {
   editable: boolean;
   onSlashStateChange?: (state: SlashMenuState | null) => void;
+  /**
+   * Presentation-only extensions — e.g. review annotation highlights, which
+   * draw decorations and never add nodes or marks, so the document still
+   * matches the server's allow-list.
+   */
+  extra?: AnyExtension[];
 }): AnyExtension[] {
   const extensions: AnyExtension[] = [
     StarterKit.configure({
@@ -31,8 +37,9 @@ export function buildExtensions(options: {
       HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
     }),
 
-    // Rendering only. There is no insertion path until image uploads exist.
-    Image.configure({ allowBase64: false }),
+    // Uploaded images only (see `ImageInsertDialog`); a caption renders as
+    // a <figcaption>.
+    ArticleImage,
   ];
 
   if (options.editable) {
@@ -46,6 +53,8 @@ export function buildExtensions(options: {
       extensions.push(SlashCommands.configure({ onStateChange: options.onSlashStateChange }));
     }
   }
+
+  if (options.extra) extensions.push(...options.extra);
 
   return extensions;
 }

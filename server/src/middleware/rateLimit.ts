@@ -298,3 +298,28 @@ export const moderationActionRateLimiter = createLimiter({
   windowMs: 15 * MINUTE,
   limit: 60,
 });
+
+/**
+ * Image uploads (docs/PRD.md §15.3). Per account — the limiter runs after
+ * `requireAuth` — because each upload costs storage and bandwidth. Generous
+ * for an author illustrating several articles in a sitting, low enough that a
+ * script cannot fill the storage account.
+ */
+/**
+ * Image views (`GET /api/media/images/:id`). Every image on every page is one
+ * request, so this is far looser than `public-read` — and separate from it, so
+ * pictures never use up the budget article and list reads depend on. It still
+ * caps the database lookups each view costs.
+ */
+export const mediaReadRateLimiter = createLimiter({
+  name: 'media-read',
+  windowMs: MINUTE,
+  limit: 600,
+});
+
+export const mediaUploadRateLimiter = createLimiter({
+  name: 'media-upload',
+  windowMs: HOUR,
+  limit: 40,
+  keyFn: (req) => (req.user ? `user:${req.user.id as string}` : ipKeyGenerator(req.ip ?? '')),
+});

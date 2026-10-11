@@ -25,6 +25,7 @@ vi.mock('../../features/userAdmin/userAdmin.api', () => ({
   fetchAdminUsers: vi.fn(),
   setTeacherApproval: vi.fn(),
   setReviewer: vi.fn(),
+  setPublishingPermission: vi.fn(),
   setAccountStatus: vi.fn(),
 }));
 
@@ -38,6 +39,7 @@ function authUser(role: UserRole, id = 'me'): AuthUser {
     accountStatus: 'ACTIVE',
     teacherApprovalStatus: 'NOT_APPLICABLE',
     emailVerified: true,
+    permissions: { canPublish: role === 'ADMIN' },
     profile: {
       fullName: `${role} Person`,
       username: role.toLowerCase(),
@@ -60,6 +62,7 @@ function adminUser(overrides: Partial<AdminUser> & { id: string; fullName: strin
     accountStatus: 'ACTIVE',
     teacherApprovalStatus: 'NOT_APPLICABLE',
     emailVerified: true,
+    publishing: { canPublish: false, grantedAt: null, grantedBy: null },
     profile: {
       fullName,
       username: fullName.toLowerCase().replace(/\s+/g, '.'),
@@ -89,6 +92,16 @@ const UNVERIFIED_TEACHER = adminUser({
 });
 const STUDENT = adminUser({ id: 's1', fullName: 'Plain Student' });
 const REVIEWER = adminUser({ id: 'r1', fullName: 'Current Reviewer', role: 'REVIEWER' });
+const PUBLISHING_REVIEWER = adminUser({
+  id: 'r2',
+  fullName: 'Publishing Reviewer',
+  role: 'REVIEWER',
+  publishing: {
+    canPublish: true,
+    grantedAt: '2026-10-01T09:30:00.000Z',
+    grantedBy: { id: 'me', fullName: 'Me Admin', username: 'me.admin' },
+  },
+});
 const ARCHIVED = adminUser({ id: 'a1', fullName: 'Archived Student', accountStatus: 'ARCHIVED' });
 const REJECTED_TEACHER = adminUser({
   id: 't3',
@@ -105,6 +118,7 @@ const ALL = [
   REJECTED_TEACHER,
   STUDENT,
   REVIEWER,
+  PUBLISHING_REVIEWER,
   ARCHIVED,
   OTHER_ADMIN,
   ME,
@@ -148,6 +162,159 @@ async function openAllUsers(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.fetchAdminUsers.mockResolvedValue({ users: ALL, total: ALL.length, page: 1, limit: 20 });
+});
+
+describe('UsersPage — Reviewer Permissions', () => {
+  async function openReviewerPermissions(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      within(await screen.findByRole('navigation', { name: 'User views' })).getByRole('button', {
+        name: 'Reviewer permissions',
+      }),
+    );
+    await screen.findByRole('heading', { name: 'Reviewer Permissions' });
+  }
+
+  it('shows each reviewer’s publishing status, who granted it and when', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openReviewerPermissions(user);
+
+    expect(api.fetchAdminUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: 'REVIEWER' }),
+      expect.any(AbortSignal),
+    );
+
+    const enabled = row('Publishing Reviewer');
+    expect(within(enabled).getByText('Reviewer')).toBeInTheDocument();
+    expect(within(enabled).getByText('Enabled')).toBeInTheDocument();
+    expect(within(enabled).getByText(/Granted by Me Admin \(@me\.admin\)/)).toBeInTheDocument();
+    expect(within(enabled).getByRole('button', { name: 'Revoke publishing' })).toBeInTheDocument();
+
+    const disabled = row('Current Reviewer');
+    expect(within(disabled).getByText('Disabled')).toBeInTheDocument();
+    expect(within(disabled).getByRole('button', { name: 'Grant publishing' })).toBeInTheDocument();
+
+    // Only reviewers carry the control.
+    expect(within(row('Plain Student')).queryByText('Can publish')).toBeNull();
+  });
+
+  it('grants publishing permission only after confirmation, then reports success', async () => {
+    const user = userEvent.setup();
+    api.setPublishingPermission.mockResolvedValue({
+      user: { ...REVIEWER, publishing: PUBLISHING_REVIEWER.publishing },
+      changed: true,
+    });
+    renderPage();
+    await openReviewerPermissions(user);
+
+    await user.click(
+      within(row('Current Reviewer')).getByRole('button', { name: 'Grant publishing' }),
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Grant publishing permission?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/does not make them an administrator/)).toBeInTheDocument();
+    expect(api.setPublishingPermission).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }));
+
+    expect(api.setPublishingPermission).toHaveBeenCalledWith('r1', true);
+    expect(
+      await screen.findByText(
+        'Publishing permission granted — they can now publish approved articles.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('revokes publishing permission after confirmation', async () => {
+    const user = userEvent.setup();
+    api.setPublishingPermission.mockResolvedValue({ user: REVIEWER, changed: true });
+    renderPage();
+    await openReviewerPermissions(user);
+
+    await user.click(
+      within(row('Publishing Reviewer')).getByRole('button', { name: 'Revoke publishing' }),
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke permission' }),
+    );
+
+    expect(api.setPublishingPermission).toHaveBeenCalledWith('r2', false);
+    expect(
+      await screen.findByText('Publishing permission revoked — it took effect immediately.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the server’s refusal inside the dialog', async () => {
+    const user = userEvent.setup();
+    api.setPublishingPermission.mockRejectedValue(
+      new ApiRequestError(
+        'CONFLICT',
+        'Publishing permission can only be granted to a reviewer.',
+        409,
+      ),
+    );
+    renderPage();
+    await openReviewerPermissions(user);
+
+    await user.click(
+      within(row('Current Reviewer')).getByRole('button', { name: 'Grant publishing' }),
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Grant permission' }),
+    );
+
+    expect(
+      await within(screen.getByRole('dialog')).findByText(
+        'Publishing permission can only be granted to a reviewer.',
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('UsersPage against an older API (no publishing field)', () => {
+  // During a deployment the new page can briefly talk to an API that predates
+  // reviewer publishing permission and omits `publishing` from every user.
+  const LEGACY = ALL.map(({ publishing: _omitted, ...rest }) => rest as AdminUser);
+
+  beforeEach(() => {
+    api.fetchAdminUsers.mockResolvedValue({
+      users: LEGACY,
+      total: LEGACY.length,
+      page: 1,
+      limit: 20,
+    });
+  });
+
+  it('lists every account and offers no publishing controls it cannot back', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAllUsers(user);
+
+    expect(row('Current Reviewer')).toBeInTheDocument();
+    expect(row('Publishing Reviewer')).toBeInTheDocument();
+    expect(screen.queryByText('Can publish')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grant publishing' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revoke publishing' })).toBeNull();
+  });
+
+  it('still opens the revoke-reviewer and archive confirmations', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAllUsers(user);
+
+    await user.click(
+      within(row('Publishing Reviewer')).getByRole('button', { name: 'Revoke reviewer' }),
+    );
+    let dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Revoke reviewer access?')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/publishing permission ends/)).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(within(row('Publishing Reviewer')).getByRole('button', { name: 'Archive' }));
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Archive this account?')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/return to Approved/)).toBeNull();
+  });
 });
 
 describe('UsersPage', () => {

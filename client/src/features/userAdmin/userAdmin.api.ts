@@ -45,6 +45,17 @@ export function setReviewer(id: string, reviewer: boolean): Promise<AdminUserAct
   });
 }
 
+/** Grant (`true`) or revoke (`false`) a reviewer's publishing permission. */
+export function setPublishingPermission(
+  id: string,
+  canPublish: boolean,
+): Promise<AdminUserActionResponse> {
+  return request<AdminUserActionResponse>(`/admin/users/${encodeURIComponent(id)}/publishing`, {
+    method: 'PATCH',
+    body: { canPublish },
+  });
+}
+
 export function setAccountStatus(
   id: string,
   status: 'ACTIVE' | 'ARCHIVED',

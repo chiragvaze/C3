@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * C3 design system.
+ * Core Coding Club design system.
  *
  * Every colour is a semantic token, not a palette shade: components use
  * `bg-surface`, `text-muted`, `border-line` and never `bg-slate-50`. Light and
@@ -524,7 +524,7 @@ body::after {
 }
 
 /*
- * The mark assembling: the three segments (Core, Coding, Committee) arrive
+ * The mark assembling: the three segments (Core, Coding, Club) arrive
  * from just outside their final position and rotate into the ring, then the
  * node (Community) lands at the centre. ~850ms end to end — see `C3Mark`.
  */
@@ -830,6 +830,26 @@ body::after {
   margin: 2em auto;
   background: var(--c3-subtle);
 }
+/* A captioned image (see `articleImage.ts`). */
+.prose-editor :where(figure.article-figure) {
+  margin: 2em auto;
+  max-width: 100%;
+}
+.prose-editor :where(figure.article-figure img) {
+  margin: 0 auto;
+}
+.prose-editor :where(figcaption) {
+  margin-top: 0.65em;
+  text-align: center;
+  font-size: 0.85em;
+  line-height: 1.5;
+  color: var(--c3-muted);
+}
+/* The selected image in the editor. */
+.prose-editor.ProseMirror :where(img.ProseMirror-selectednode, .ProseMirror-selectednode img) {
+  outline: 2px solid var(--c3-accent);
+  outline-offset: 2px;
+}
 .prose-editor :where(strong) {
   font-weight: 650;
 }
@@ -921,4 +941,161 @@ html[data-reading-bar] [data-chrome='header'] {
     transform var(--duration-slow) var(--ease-out-quint),
     opacity var(--duration-slow) var(--ease-out-quint),
     visibility 0s linear var(--duration-slow);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Review annotations                                                        */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * Passage highlights for inline review comments. Decorations only — they are
+ * never part of the article document. Each annotation paints its own
+ * translucent layer, so where two overlap the overlap reads darker; each keeps
+ * its own underline, so adjacent passages stay distinguishable. The active
+ * one is outlined. Colours come from the theme tokens, so both light and dark
+ * mode keep body text at full contrast.
+ */
+.annotation-highlight {
+  border-radius: 0.2em;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition:
+    background-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+.annotation-draft,
+.annotation-review {
+  background-color: var(--c3-highlight-soft);
+  border-bottom: 2px solid oklch(from var(--c3-highlight) l c h / 0.7);
+}
+.annotation-previous {
+  background-color: var(--c3-accent-soft);
+  border-bottom: 2px dashed oklch(from var(--c3-accent) l c h / 0.6);
+}
+.annotation-active {
+  box-shadow: 0 0 0 2px var(--c3-highlight);
+}
+.annotation-previous.annotation-active {
+  box-shadow: 0 0 0 2px var(--c3-accent);
+}
+
+/* The numbered marker shared by the panel and the popover. */
+.annotation-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.annotation-marker-draft,
+.annotation-marker-review {
+  background: var(--c3-highlight-soft);
+  color: var(--c3-highlight);
+  box-shadow: inset 0 0 0 1px oklch(from var(--c3-highlight) l c h / 0.35);
+}
+.annotation-marker-previous {
+  background: var(--c3-accent-soft);
+  color: var(--c3-accent);
+  box-shadow: inset 0 0 0 1px oklch(from var(--c3-accent) l c h / 0.35);
+}
+
+/* The second layer of an overlap is a <mark>: drop its user-agent colours. */
+mark.annotation-highlight {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Policy pages                                                              */
+/* ------------------------------------------------------------------------ */
+
+.policy-prose {
+  font-size: 0.975rem;
+  line-height: 1.75;
+  color: var(--c3-ink);
+  overflow-wrap: break-word;
+}
+.policy-prose section {
+  scroll-margin-top: 6rem;
+}
+.policy-prose section + section {
+  margin-top: 2.25rem;
+}
+.policy-prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.6rem;
+}
+.policy-prose h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.4rem;
+}
+.policy-prose p {
+  margin: 0 0 0.85rem;
+  color: var(--c3-muted);
+}
+.policy-prose ul {
+  list-style: disc;
+  padding-left: 1.3rem;
+  margin: 0 0 0.85rem;
+  color: var(--c3-muted);
+}
+.policy-prose li + li {
+  margin-top: 0.35rem;
+}
+.policy-prose strong {
+  color: var(--c3-ink);
+  font-weight: 600;
+}
+.policy-prose a {
+  color: var(--c3-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.policy-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--c3-subtle);
+  border: 1px solid var(--c3-line);
+  border-radius: 0.3rem;
+  padding: 0.05em 0.3em;
+}
+.policy-prose table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  margin: 0 0 0.85rem;
+  font-size: 0.9rem;
+}
+.policy-prose th,
+.policy-prose td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--c3-line);
+}
+.policy-prose th {
+  color: var(--c3-ink);
+  font-weight: 600;
+}
+.policy-prose td {
+  color: var(--c3-muted);
+}
+
+/* An unconfirmed fact in a draft policy: impossible to mistake for a decided one. */
+.policy-placeholder {
+  background: var(--c3-warning-soft);
+  color: var(--c3-ink);
+  border-radius: 0.25rem;
+  padding: 0 0.25em;
+  font-weight: 500;
 }

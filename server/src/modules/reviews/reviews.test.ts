@@ -96,8 +96,9 @@ const VALID_REVIEW = {
   overallFeedback: 'Clear and well argued.',
   inlineComments: [
     {
+      // ProseMirror positions: the paragraph opens at 0, so "Please" spans 1–7.
       from: 1,
-      to: 6,
+      to: 7,
       selectedText: 'Please',
       comment: 'Consider rewording.',
       errorType: 'CLARITY',

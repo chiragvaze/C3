@@ -57,7 +57,7 @@ export function AppHeader() {
       >
         <Link
           to="/"
-          aria-label="C3 home"
+          aria-label="Core Coding Club home"
           className="group flex shrink-0 items-center rounded-lg px-1 py-1"
         >
           {/* The header mounts once per visit, so the mark assembles on the

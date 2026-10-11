@@ -8,7 +8,7 @@ import type { PublicArticleSummary } from '../../features/articles/article.types
 import { ECOSYSTEM } from './ecosystem';
 
 /**
- * The hero illustration: the C3 ecosystem as an orbit.
+ * The hero illustration: the Core Coding Club ecosystem as an orbit.
  *
  * The mark sits at the centre — the Community node the whole product is
  * organised around — and the five stages a piece of writing moves through

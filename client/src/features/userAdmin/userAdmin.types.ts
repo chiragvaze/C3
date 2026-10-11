@@ -9,6 +9,16 @@ export interface AdminUser {
   accountStatus: AccountStatus;
   teacherApprovalStatus: TeacherApprovalStatus;
   emailVerified: boolean;
+  /**
+   * Reviewer publishing permission (docs/SECURITY.md §6.3). Optional because
+   * an API older than this client omits it; absent means "not granted, and
+   * not manageable from this page".
+   */
+  publishing?: {
+    canPublish: boolean;
+    grantedAt: string | null;
+    grantedBy: { id: string; fullName: string; username: string } | null;
+  };
   profile: {
     fullName: string;
     username: string;

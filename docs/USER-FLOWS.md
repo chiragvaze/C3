@@ -1,4 +1,4 @@
-# CCC — User Flows
+# Core Coding Club (C3) — User Flows
 
 ## 1. Public Reader
 ```text
@@ -68,6 +68,16 @@ or:
 ```text
 APPROVED → Schedule → SCHEDULED → Scheduler → PUBLISHED
 ```
+Performed by an Admin, or by a Reviewer an Admin has granted publishing
+permission (never on their own article; `SECURITY.md` §6.3).
+
+When that permission ends (revoked, reviewer role revoked, account archived):
+```text
+SCHEDULED (set by that reviewer) → withdrawn → APPROVED → Admin may schedule again
+```
+The scheduler applies the same rule at publication time: a reviewer's
+schedule whose creator is no longer authorized returns to `APPROVED` instead
+of publishing. Admin schedules are unaffected.
 
 ## 13. Featured
 ```text

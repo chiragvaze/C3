@@ -1,4 +1,4 @@
-# CCC — Deployment
+# Core Coding Club (C3) — Deployment
 
 Phase 16 (`docs/DEVELOPMENT-PLAN.md`). `docs/PRD.md` §35/§50 left hosting, the
 email provider and storage configuration as open decisions "to be finalized
@@ -147,6 +147,14 @@ misconfigured, and the production-only guards below only apply when
 | `RATE_LIMIT_INSTANCE_COUNT` | No (default 1) — **set it to the instance count whenever more than one API instance runs** | Used only while counters are per process (no Redis, or Redis unreachable): each instance then enforces 1/N of every ceiling so the total never exceeds the documented limit (`docs/SCALABILITY.md` §5.2) |
 | `MONGODB_MAX_POOL_SIZE` | No (driver default 100) | Per-instance connection cap; keep instances × value below the cluster's connection limit |
 | `SHUTDOWN_TIMEOUT_SECONDS` | No (default 8) | Drain time on SIGTERM before remaining connections are closed; keep below the platform's kill timeout |
+| `MEDIA_STORAGE` | No — unset means **uploads off** in production (`none`) | `cloudinary` to enable image uploads (§5). `local` is development-only and **refused at startup in production** |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Yes, when `MEDIA_STORAGE=cloudinary` | Enforced at startup in any environment once `cloudinary` is selected. The secret only signs server-side requests; never sent to the browser or logged |
+| `CLOUDINARY_FOLDER` | No (default `c3/articles`) | Folder images are stored under |
+| `CLOUDINARY_DELIVERY_TYPE` | No (default `authenticated`) | `authenticated`: assets are reachable only through signed URLs the API hands to permitted viewers (draft images stay private). `upload`: public assets — a fallback only |
+| `MEDIA_PUBLIC_BASE_URL` | No | Base of the image URLs stored in articles (`<base>/images/<id>`). Default `<CLIENT_URL origin>/api/media` in production — right for the Vercel `/api` rewrite; set it if browsers reach the API on another origin. Must be `https` in production |
+| `MEDIA_MAX_IMAGE_BYTES`, `MEDIA_MAX_IMAGE_DIMENSION`, `MEDIA_MAX_IMAGE_PIXELS` | No (defaults 4 MiB / 8000 px / 40 MP) | Keep `MEDIA_MAX_IMAGE_BYTES` under any proxy's request-body limit in front of the API (Vercel rewrites: ~4.5 MB) |
+| `MEDIA_ABANDONED_UPLOAD_HOURS` | No (default 48, minimum 1) | Grace period before the cleanup task may remove an upload that no article version uses |
+| `MEDIA_LOCAL_DIR` | Development only | Where `MEDIA_STORAGE=local` writes files (served through `/api/media/images/:id`) |
 | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_TOKEN` | No — **unset** except during §4.1 | Set together, only to create the first administrator; the server refuses to start with just one, or a token under 32 characters. Remove both afterwards |
 
 Client (`client/.env.example`): `VITE_API_BASE_URL` — `/api` when the
@@ -282,23 +290,162 @@ management** (`/admin/users`; API: `docs/API.md` §13.1; security model:
 - Reviewers created earlier by direct database edits need no migration:
   revoking derives their original role from the same `teacherApprovalStatus`
   field.
+- **Reviewer publishing permission.** In the **Reviewer permissions** view,
+  each reviewer shows **Can publish: Enabled/Disabled**, who granted it and
+  when. **Grant publishing** / **Revoke publishing** (both confirmed) take
+  effect on the reviewer's next request. A reviewer with the permission gets a
+  **Ready to publish** tab on their review dashboard; they can publish,
+  schedule and cancel schedules for approved articles — never their own — and
+  cannot unpublish (`docs/SECURITY.md` §6.3). Existing accounts need no
+  migration: a user without the field is simply "not granted".
 
 *Status: implemented and covered by automated tests; not yet deployed or
 verified against production (`PRODUCTION-READINESS.md` §15).*
 
-## 5. Storage — none required
+## 5. Storage — image uploads (Cloudinary)
 
-Verified by repository inspection (also confirmed in the Phase 13 and 15
-audits): no route accepts a file upload, no multipart body parser is
-mounted, and no Cloudinary (or other storage SDK) credential is read
-anywhere in `server/src`. `docs/PRD.md` §35 names Cloudinary as the intended
-provider for a feature that has not been built yet.
+Article image uploads (`docs/API.md` §15, `docs/SECURITY.md` §22.7) need
+persistent object storage: a platform disk (Render, Docker) is ephemeral and
+per-instance, so `MEDIA_STORAGE=local` is refused in production. The
+supported production provider is **Cloudinary** (`docs/PRD.md` §35), used
+through its signed REST API — no SDK.
 
-**Action required: none.** Do not create a Cloudinary account or set
-`CLOUDINARY_*` variables for this phase — there is nothing for them to
-configure. When image upload is implemented in a future phase, add its
-credentials to `server/.env.example` at that time (a placeholder comment is
-left there pointing back to this section).
+**Until this is configured, production keeps working with uploads switched
+off:** `MEDIA_STORAGE` unset means `none`, the editor's upload answers
+"Image uploads are not configured on this server," and everything else is
+unaffected.
+
+**What the application reads.** Exactly `MEDIA_STORAGE`,
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and
+optionally `CLOUDINARY_FOLDER` (default `c3/articles`),
+`CLOUDINARY_DELIVERY_TYPE` (default `authenticated`) and
+`MEDIA_PUBLIC_BASE_URL`. **`CLOUDINARY_URL` is not read** — set the three
+separate variables. Values are trimmed. With `MEDIA_STORAGE=cloudinary` and any
+of the three missing, the server refuses to start and names the variable
+(never its value).
+
+**API key permissions.** The key must be allowed to **create** assets (upload)
+and **delete** them (cleanup, `media:verify`). Cloudinary accounts can issue
+keys with restricted roles; such a key authenticates (its "ping" succeeds) but
+every upload fails with HTTP 403 "Request forbidden due to missing
+permissions (actions=["create"])" — the API answers the editor with `502
+MEDIA_STORAGE_FAILED` and logs Cloudinary's reason. This is exactly what the
+key configured locally on 2026-10-11 did (§5.4).
+
+To enable (external steps — cannot be performed from this repository):
+
+1. In the Cloudinary console, use a key whose role permits creating and
+   deleting media (e.g. the account's main key, or a custom role with those
+   actions).
+2. On the API service (Render) set `MEDIA_STORAGE=cloudinary`,
+   `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+   Leave `MEDIA_PUBLIC_BASE_URL` unset when the frontend reaches the API
+   through the Vercel `/api` rewrite.
+3. **Deploy code that contains the upload API** — changing environment
+   variables only restarts whatever revision is deployed (§5.4).
+4. Run `node dist/scripts/verifyMediaStorage.js` in a Render Shell (or
+   `npm run media:verify` locally with the same variables). It uploads a
+   generated 16×16 PNG to `<CLOUDINARY_FOLDER>-verify`, fetches it through
+   the signed URL, checks the unsigned URL is refused, deletes it, and exits
+   non-zero if any step failed. It touches no database.
+5. In the app: sign in, **Insert image**, upload a small PNG. The article's
+   image URL is `https://<frontend>/api/media/images/<id>`; opening it signed
+   in redirects (302) to `https://res.cloudinary.com/<cloud>/image/authenticated/s--…--/v…/<folder>/<uuid>.<ext>`;
+   opening it in a private window returns 404 until the article is published.
+6. Schedule the cleanup (§5.1).
+
+The API never stores image bytes in MongoDB; the `media` collection holds only
+references (`docs/DATABASE.md` §18). How images reach readers: the article
+contains `<MEDIA_PUBLIC_BASE_URL>/images/<id>`; `GET /api/media/images/:id`
+checks who may see it and redirects to the Cloudinary URL (`docs/API.md` §15).
+
+**Current production state (observed 2026-10-11, read-only).** The deployed
+frontend and API predate the upload feature: the bundle has no upload code
+and the API has no `/api/media` route. The two images visible in published
+articles are hotlinked from third-party sites (inserted by pasting HTML into
+the editor), not stored by C3 — see
+`C3_COMPLETE_PROJECT_DOCUMENTATION.md` §33.2. Deploying this code does not
+move them.
+
+**Persistence check after enabling** (with an administrator's agreement, on a
+test draft): upload an image; restart the Render service; confirm the image
+still loads; redeploy; confirm again; confirm the asset is listed in the
+Cloudinary media library under `CLOUDINARY_FOLDER`.
+
+### 5.1 Cleanup job
+
+`node dist/scripts/cleanupMedia.js` (built into the API image; `npm run
+media:cleanup` from source) removes uploads that no stored article version
+uses, once they are older than `MEDIA_ABANDONED_UPLOAD_HOURS` and no save has
+referenced them within that time (`docs/DATABASE.md` §18). It:
+
+- needs the API's environment (`MONGODB_URI`, `MEDIA_STORAGE`, the
+  `CLOUDINARY_*` values, and the variables `env.ts` requires to start —
+  `JWT_SECRET`, `CLIENT_URL`, `COLLEGE_EMAIL_DOMAINS`, mail settings);
+- does nothing and exits 0 when `MEDIA_STORAGE` resolves to `none`;
+- deletes the Cloudinary asset (with CDN invalidation, and the asset's own
+  delivery type) before the database record, retries each deletion three times, and keeps the record — with
+  `lastDeleteError` and `deleteAttempts` — when deletion fails, so nothing is
+  ever left untracked;
+- logs one summary line (`examined / removed / still in use / failed`) and
+  **exits 1 if any deletion failed**, so a scheduler marks the run failed.
+  Inspect failures with a read-only query on `media` for a non-null
+  `lastDeleteError`;
+- is safe to run repeatedly or concurrently with the API.
+
+It is not scheduled by the application. On Render, add a **Cron Job** service
+from the same repository/Dockerfile and environment, command
+`node dist/scripts/cleanupMedia.js`, schedule daily (e.g. `0 3 * * *`).
+Render Cron Jobs are a paid service type; check the plan before creating one.
+Without it, unused uploads simply accumulate (storage cost only).
+
+### 5.2 Article metadata and link previews
+
+Article pages set their own tab title, description, canonical URL and Open
+Graph / Twitter tags in the browser (`client/src/hooks/usePageMetadata.ts`);
+unpublished articles get `noindex` and no descriptive tags. Because the
+frontend is a static SPA, these tags exist only after JavaScript runs:
+search engines that render JavaScript see them, but most link-preview bots
+(Slack, WhatsApp, X, LinkedIn, Facebook) read the raw `index.html` and show
+the generic site card. Per-article previews would need server-side help for
+`/articles/:slug` — e.g. a Vercel Edge Middleware/Function that fetches the
+public article and injects the tags, or prerendering. Not implemented.
+
+### 5.3 Existing external images (migration)
+
+Since the server-side image rule (`docs/SECURITY.md` §22.7), a save may only
+*add* images uploaded to C3. Images already in an article — including
+hotlinked third-party images pasted in before the rule — are kept on save and
+keep displaying, so published articles are unaffected.
+
+1. List them: `node dist/scripts/auditExternalImages.js` (or `npm run
+   media:audit-external`) prints, read-only, each affected article's id,
+   status, slug and the external hosts (never full URLs).
+2. For each, decide editorially. If the image should stay and C3 has the
+   right to use it, obtain the original file from its owner, upload it with
+   **Insert image** in a new revision, and remove the external one. Do not
+   bulk-download images from other websites: their copyright is not ours.
+3. Images that expire at the source (e.g. signed Instagram CDN links) will
+   break on their own; replace or remove them first.
+
+### 5.4 Production state and evidence (2026-10-11)
+
+Read-only checks against the deployed API show it runs a revision without
+the media API: `GET /api/media/images/<id>` and `POST /api/media/images`
+both return the generic `Route … not found`, and the frontend is still titled
+"C3 — Core Coding Committee". Setting Cloudinary variables on Render cannot
+change that; uploads start working only after this code is deployed **and**
+the API key may create assets. The key's permissions were then fixed: the
+owner's `media:verify` run passed all four steps (upload; fetch 200; unsigned
+URL 401; delete), and a local end-to-end run against the real account
+(throwaway local database, test folder `c3/e2e-tests`) verified upload,
+insertion, reload, the access rules, publish/unpublish, failure handling and
+cleanup with real deletion — `C3_COMPLETE_PROJECT_DOCUMENTATION.md` §34.7.
+None of it has run in production, which still serves the old revision.
+
+After the deploy, note that deleting an asset invalidates Cloudinary's CDN
+copy asynchronously: in one measurement a deleted, previously viewed image
+stopped being served about 15 s after cleanup removed it.
 
 ## 6. Email — SMTP (this phase)
 
@@ -736,7 +883,12 @@ Both recommended hosts (Render, Netlify) keep a history of previous
 deployments with a one-click "redeploy this version" action — the standard
 rollback path, requiring no code or configuration in this repository.
 Database rollback means restoring from the backup in §8; there is no
-in-place schema migration to roll back, since none was introduced.
+in-place schema migration to roll back, since none was introduced. The
+fields and collection added since (`users.publishing`,
+`reviews.inlineComments[].quotePrefix/quoteSuffix`, `media`) are additive and
+ignored by older code, so rolling the API back needs no data step. Images
+uploaded to Cloudinary stay there after a rollback; articles referencing them
+keep working because the URLs point at Cloudinary, not at the API.
 
 ## 14. Intentionally deferred
 
@@ -748,8 +900,8 @@ in-place schema migration to roll back, since none was introduced.
 - Structured/JSON logging — no current consumer justifies it (§9).
 - An external cron fallback for the scheduler — not needed under the
   recommended always-on hosting (§1, §7); documented for completeness only.
-- Any object storage integration — no upload feature exists to store for
-  (§5).
+- Automatic scheduling of the media cleanup — needs a separate (Cron Job)
+  service (§5.1).
 - A container registry / CI pipeline to build and push the images in §11 —
   no CI exists in this repository yet (`docs/TESTING.md` §2 made the same
   observation about e2e); building locally or in whatever pipeline a chosen
