@@ -1,5 +1,4 @@
 import { Icon, type IconName } from '../../components/ui/Icon';
-import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
 
 /**
  * A single headline figure on an analytics page (docs/UI-UX.md §9).
@@ -27,26 +26,20 @@ interface StatCardProps {
 
 export function StatCard({ label, value, icon, hint, trend }: StatCardProps) {
   return (
-    <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface p-5 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-raised">
-      {/* A faint accent wash in the corner — enough to make the row feel
-          designed, not enough to compete with the figure. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-accent-soft opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
-      />
+    <div className="relative min-w-0 rounded-xl border border-line bg-surface p-5">
       <div className="relative flex items-start justify-between gap-3">
         <dt className="pt-1 text-xs font-medium text-muted">{label}</dt>
         {icon && (
           <span
             aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-subtle text-accent"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-muted"
           >
             <Icon name={icon} className="h-4 w-4" />
           </span>
         )}
       </div>
-      <dd className="relative mt-2 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
-        <AnimatedNumber value={value} />
+      <dd className="relative mt-2 font-display text-[2rem] leading-none font-medium text-ink tabular-nums">
+        {value.toLocaleString()}
       </dd>
       {trend && (
         <p className="relative mt-2 flex items-center gap-1 text-xs font-medium text-positive">

@@ -64,9 +64,7 @@ function Panel({
       className="space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
     >
       <header className="space-y-1">
-        <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-accent uppercase">
-          {eyebrow}
-        </p>
+        <p className="eyebrow">{eyebrow}</p>
         <h2 id={id} className="text-lg font-semibold tracking-tight text-ink">
           {title}
         </h2>

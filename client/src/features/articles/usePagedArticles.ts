@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiRequestError } from '../../services/apiClient';
 import type { FeedState } from './ArticleFeed';
 import type { PublicArticleListResponse } from './article.types';
+import { scrollBehavior } from '../../hooks/motion';
 
 /**
  * Paged loading for the read-only article lists — Latest, Trending, Featured,
@@ -71,7 +72,7 @@ export function usePagedArticles(
   const goToPage = useCallback((next: number) => {
     setState({ status: 'loading' });
     setPage(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
   }, []);
 
   const retry = useCallback(() => {

@@ -47,7 +47,7 @@ export function MobileTabBar() {
     <nav
       data-chrome="tabbar"
       aria-label="Primary"
-      className="glass fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-strong bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-2">
         {left.map((tab) => (
@@ -58,7 +58,7 @@ export function MobileTabBar() {
           <NavLink
             to={signedIn ? '/write' : '/register'}
             aria-label={signedIn ? 'Write an article' : 'Join Core Coding Club'}
-            className="flex h-12 w-12 -translate-y-2 items-center justify-center rounded-2xl bg-brand text-on-brand shadow-glow ring-4 ring-canvas transition-transform duration-150 ease-out-quint active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-on-brand transition-transform duration-150 ease-out-quint active:scale-95"
           >
             <Icon name={signedIn ? 'pen' : 'userPlus'} className="h-5 w-5" />
           </NavLink>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
 
@@ -46,6 +46,9 @@ export function Dialog({
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  // A dialog opened from the always-dark admin console is portalled to the
+  // body, outside the console, so it carries the console's scheme with it.
+  const [inConsole] = useState(() => Boolean(document.activeElement?.closest('[data-console]')));
 
   useEffect(() => {
     openerRef.current = document.activeElement as HTMLElement | null;
@@ -100,7 +103,11 @@ export function Dialog({
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 ${
+        inConsole ? 'dark text-ink' : ''
+      }`}
+    >
       {/* The backdrop is a plain click target; Escape and the Cancel button are
           the keyboard routes out, so it needs no role of its own. */}
       <div

@@ -29,17 +29,21 @@ interface EngagementToggleProps {
   fillWhenActive?: boolean;
   /**
    * `pill`: icon, label and count in a row.
-   * `rail`: icon and count only — a row in the phone action bar, a stacked
-   * column in the desktop side rail. The accessible name is unchanged.
+   * `rail`: icon and count only — a thumb-sized button in the phone action
+   *   bar, a quiet inline control in the article byline on desktop.
+   * `icon`: the glyph alone, for a row in an article list.
+   * The accessible name is unchanged in every variant.
    */
-  variant?: 'pill' | 'rail';
+  variant?: 'pill' | 'rail' | 'icon';
   onClick: () => void;
 }
 
 const VARIANT_CLASSES = {
   pill: 'h-9 gap-1.5 rounded-full border px-3.5 text-sm pointer-coarse:h-11',
-  // 44px on a phone's action bar — a thumb target, not a cursor target.
-  rail: 'h-11 min-w-11 justify-center gap-1.5 rounded-full border px-3 text-xs lg:h-auto lg:w-11 lg:flex-col lg:gap-1 lg:rounded-xl lg:px-0 lg:py-2.5',
+  // 44px on a phone's action bar — a thumb target, not a cursor target. On
+  // desktop it sits in the byline row, so it loses its border and box.
+  rail: 'h-11 min-w-11 justify-center gap-1.5 rounded-full border px-3 text-xs lg:h-9 lg:min-w-9 lg:rounded-lg lg:border-transparent lg:bg-transparent lg:px-2 lg:text-sm lg:hover:bg-subtle',
+  icon: 'h-9 w-9 justify-center rounded-lg border-transparent bg-transparent pointer-coarse:h-11 pointer-coarse:w-11 hover:bg-subtle',
 } as const;
 
 export function EngagementToggle({

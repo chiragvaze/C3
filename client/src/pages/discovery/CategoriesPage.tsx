@@ -12,6 +12,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Icon } from '../../components/ui/Icon';
+import { toneFor } from '../../features/articles/tone';
 
 /** Categories grid, with follow buttons (docs/UI-UX.md §2, docs/API.md §10). */
 
@@ -77,9 +78,10 @@ export function CategoriesPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Discover"
-        title="Categories"
-        description="Follow the categories you care about and their newest articles collect in your feed."
+        eyebrow="Categories"
+        title="Explore categories"
+        description="Follow the topics you care about and their newest articles collect in your feed."
+        illustrated
         {...(authStatus === 'authenticated' && followedCount > 0
           ? {
               actions: (
@@ -98,10 +100,13 @@ export function CategoriesPage() {
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {state.status === 'loading' && (
-        <div aria-busy="true" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          aria-busy="true"
+          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+        >
           <span className="sr-only">Loading categories…</span>
           {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-[4.5rem] rounded-xl" />
+            <Skeleton key={index} className="h-44 rounded-xl" />
           ))}
         </div>
       )}
@@ -126,42 +131,60 @@ export function CategoriesPage() {
       )}
 
       {state.status === 'ready' && state.categories.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        // One quiet card per topic: a tinted monogram, the name, what it
+        // covers, and the follow toggle. No per-topic artwork, and no article
+        // counts — the API does not provide them.
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {state.categories.map((category) => (
             <li
               key={category.id}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 ease-out-quint hover:-translate-y-0.5 hover:border-line-strong hover:shadow-raised"
+              className="group relative flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong sm:gap-4 sm:p-5"
             >
-              <div className="min-w-0">
-                <Link
-                  to={`/categories/${encodeURIComponent(category.slug)}`}
-                  className="block truncate font-medium text-ink transition-colors hover:text-accent"
-                >
-                  {category.name}
-                </Link>
+              <span
+                aria-hidden="true"
+                className="flex h-11 w-11 items-center justify-center rounded-lg font-display text-xl font-medium text-ink"
+                style={{
+                  backgroundColor: `color-mix(in srgb, var(${toneFor(category.id)}) 22%, var(--c3-surface))`,
+                }}
+              >
+                {category.name.charAt(0)}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2 className="font-sans text-base leading-snug font-semibold text-ink">
+                  <Link
+                    to={`/categories/${encodeURIComponent(category.slug)}`}
+                    className="transition-colors after:absolute after:inset-0 after:rounded-xl hover:text-accent"
+                  >
+                    {category.name}
+                  </Link>
+                </h2>
                 {category.description && (
-                  <p className="mt-0.5 line-clamp-1 text-xs text-muted">{category.description}</p>
+                  <p className="line-clamp-2 text-sm leading-relaxed text-muted">
+                    {category.description}
+                  </p>
                 )}
               </div>
 
-              <FollowCategoryButton
-                categoryId={category.id}
-                following={
-                  authStatus === 'authenticated' && followed ? followed.has(category.id) : null
-                }
-                onRequireSignIn={() => {
-                  void navigate('/login', { state: { from: '/categories' } });
-                }}
-                onError={setActionError}
-                onChange={(following) => {
-                  setFollowed((current) => {
-                    const next = new Set(current ?? []);
-                    if (following) next.add(category.id);
-                    else next.delete(category.id);
-                    return next;
-                  });
-                }}
-              />
+              <div className="relative z-10">
+                <FollowCategoryButton
+                  categoryId={category.id}
+                  following={
+                    authStatus === 'authenticated' && followed ? followed.has(category.id) : null
+                  }
+                  onRequireSignIn={() => {
+                    void navigate('/login', { state: { from: '/categories' } });
+                  }}
+                  onError={setActionError}
+                  onChange={(following) => {
+                    setFollowed((current) => {
+                      const next = new Set(current ?? []);
+                      if (following) next.add(category.id);
+                      else next.delete(category.id);
+                      return next;
+                    });
+                  }}
+                />
+              </div>
             </li>
           ))}
         </ul>

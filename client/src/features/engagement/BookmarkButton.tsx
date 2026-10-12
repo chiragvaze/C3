@@ -24,7 +24,9 @@ interface BookmarkButtonProps {
   onRequireSignIn: () => void;
   onError: (message: string) => void;
   /** Presentation only — see `EngagementToggle`. */
-  variant?: 'pill' | 'rail';
+  variant?: 'pill' | 'rail' | 'icon';
+  /** Names the article in the button's label, for a list of many. */
+  articleTitle?: string;
   onChange?: (active: boolean) => void;
 }
 
@@ -35,6 +37,7 @@ export function BookmarkButton({
   onError,
   onChange,
   variant = 'pill',
+  articleTitle,
 }: BookmarkButtonProps) {
   const toast = useToast();
   const [active, setActive] = useState(bookmarked ?? false);
@@ -84,7 +87,13 @@ export function BookmarkButton({
       icon="bookmark"
       fillWhenActive
       label={active ? 'Saved' : 'Save'}
-      ariaLabel={active ? 'Remove from saved articles' : 'Save this article'}
+      ariaLabel={
+        articleTitle
+          ? `${active ? 'Remove from saved' : 'Save'}: ${articleTitle}`
+          : active
+            ? 'Remove from saved articles'
+            : 'Save this article'
+      }
       variant={variant}
       onClick={() => void handleClick()}
     />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/useAuth';
 import type { AuthUser } from '../features/auth/auth.types';
@@ -21,6 +21,11 @@ import {
  * so the primary navigation stays short enough to read. The admin and reviewer
  * groups are shown by role — a convenience only: every one of these routes is
  * authorised again on the server (docs/SECURITY.md §1).
+ *
+ * A menu button in the ARIA sense, like the Share menu: opening it moves
+ * focus to the first item, arrow keys (and Home/End) move between items,
+ * Escape closes it and puts focus back on the trigger, Tab closes it and
+ * carries on.
  */
 
 const ITEM_CLASS =
@@ -39,25 +44,66 @@ export function UserMenu({ user }: { user: AuthUser }) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
+  const items = () => [
+    ...(menuRef.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []),
+  ];
+
+  // Move focus into the menu when it opens.
+  useEffect(() => {
+    if (open) items()[0]?.focus();
+  }, [open]);
+
+  // Close on a press outside, like any menu.
   useEffect(() => {
     if (!open) return;
 
-    function handlePointerDown(event: MouseEvent) {
+    function handlePointerDown(event: PointerEvent) {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
     }
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
     };
   }, [open]);
+
+  function handleMenuKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const list = items();
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    const move = (next: number) => {
+      event.preventDefault();
+      list[(next + list.length) % list.length]?.focus();
+    };
+
+    switch (event.key) {
+      case 'ArrowDown':
+        move(index + 1);
+        break;
+      case 'ArrowUp':
+        move(index - 1);
+        break;
+      case 'Home':
+        move(0);
+        break;
+      case 'End':
+        move(list.length - 1);
+        break;
+      case 'Escape':
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+        break;
+      case 'Tab':
+        setOpen(false);
+        break;
+      default:
+        break;
+    }
+  }
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -76,6 +122,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => {
           setOpen((current) => !current);
@@ -85,7 +132,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
         className={`flex cursor-pointer items-center gap-1.5 rounded-full border p-0.5 pr-2 transition-[border-color,background-color] duration-150 ${
           open
             ? 'border-line-strong bg-surface'
-            : 'border-line bg-surface/60 hover:border-line-strong hover:bg-surface'
+            : 'border-line-strong bg-surface hover:border-ink/30'
         }`}
       >
         <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="sm" />
@@ -98,7 +145,10 @@ export function UserMenu({ user }: { user: AuthUser }) {
 
       {open && (
         <div
+          ref={menuRef}
           role="menu"
+          aria-label="Account"
+          onKeyDown={handleMenuKey}
           onClick={() => {
             // Every item here navigates or signs out; closing on the click
             // keeps the menu from lingering over the next page.
@@ -109,7 +159,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
           <Link
             to={profilePath(user.profile.username)}
             role="menuitem"
-            className="flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-subtle"
+            className="flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-subtle focus-visible:bg-subtle"
           >
             <Avatar name={user.profile.fullName} src={user.profile.profilePhoto} size="md" />
             <span className="min-w-0 flex-1">
@@ -138,7 +188,7 @@ export function UserMenu({ user }: { user: AuthUser }) {
           {isReviewer && (
             <>
               <div className="my-1.5 h-px bg-line" />
-              <p className="px-2.5 pt-1 pb-1 font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+              <p className="px-2.5 pt-1 pb-1 text-xs font-semibold text-faint">
                 {isAdmin ? 'Administration' : 'Reviewing'}
               </p>
               {REVIEWER_LINKS.map((link) => (

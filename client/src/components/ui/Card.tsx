@@ -6,11 +6,9 @@ import type { HTMLAttributes } from 'react';
  *
  * - `default`: the solid surface almost everything sits on.
  * - `elevated`: a raised panel — dashboards, side rails.
- * - `glass`: translucent, for content floating over imagery or the backdrop.
- *   Use sparingly; most content belongs on a solid surface.
  * - `outline`: border only, for quiet grouping inside another surface.
  */
-export type CardVariant = 'default' | 'elevated' | 'glass' | 'outline';
+export type CardVariant = 'default' | 'elevated' | 'outline';
 
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   variant?: CardVariant;
@@ -20,9 +18,8 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const VARIANTS: Record<CardVariant, string> = {
-  default: 'border border-line bg-surface shadow-card',
-  elevated: 'border border-line bg-elevated shadow-raised',
-  glass: 'glass border',
+  default: 'border border-line bg-surface',
+  elevated: 'border border-line bg-elevated shadow-card',
   outline: 'border border-line',
 };
 
@@ -47,7 +44,7 @@ export function Card({
         'rounded-xl',
         VARIANTS[variant],
         interactive
-          ? 'transition-[transform,border-color,box-shadow] duration-200 ease-out-quint hover:-translate-y-0.5 hover:border-line-strong hover:shadow-raised'
+          ? 'transition-[border-color,background-color] duration-200 ease-out-quint hover:border-line-strong'
           : '',
         PADDING[padding],
         className,

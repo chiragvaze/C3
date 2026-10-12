@@ -19,7 +19,7 @@ import { countLabel } from './countLabel';
 
 const SERIES = [
   { key: 'likes', label: 'Likes', className: 'bg-accent' },
-  { key: 'comments', label: 'Comments', className: 'bg-signal' },
+  { key: 'comments', label: 'Comments', className: 'bg-warm' },
   { key: 'reposts', label: 'Reposts', className: 'bg-positive' },
 ] as const;
 
@@ -148,9 +148,7 @@ export function PublishingActivity({ rows, now }: { rows: AnalyticsRow[]; now: D
               {entry.count > 0 ? entry.count : ''}
             </span>
             <span
-              className={`block w-full rounded-t-md ${
-                entry.count > 0 ? 'bg-linear-to-t from-brand to-accent' : 'bg-subtle'
-              }`}
+              className={`block w-full rounded-t-md ${entry.count > 0 ? 'bg-accent' : 'bg-subtle'}`}
               style={{ height: entry.count > 0 ? `${String((entry.count / max) * 100)}%` : '3px' }}
             />
           </div>

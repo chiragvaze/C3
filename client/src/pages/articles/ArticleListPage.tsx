@@ -6,6 +6,7 @@ import { ApiRequestError } from '../../services/apiClient';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { buttonClass } from '../../components/ui/buttonStyles';
+import { scrollBehavior } from '../../hooks/motion';
 
 /**
  * The public article list (docs/API.md §3).
@@ -48,7 +49,7 @@ export function ArticleListPage() {
   const goToPage = useCallback((next: number) => {
     setState({ status: 'loading' });
     setPage(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
   }, []);
 
   const retry = useCallback(() => {

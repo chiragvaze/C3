@@ -184,7 +184,7 @@ export function Logo({
       {variant === 'lockup' ? (
         <>
           <span
-            className={`font-display leading-none font-bold tracking-[-0.04em] ${WORD_SIZES[size]}`}
+            className={`font-sans leading-none font-bold tracking-[-0.04em] ${WORD_SIZES[size]}`}
           >
             C3
           </span>
@@ -194,9 +194,7 @@ export function Logo({
           </span>
         </>
       ) : (
-        <span
-          className={`font-display leading-none font-bold tracking-[-0.03em] ${WORD_SIZES[size]}`}
-        >
+        <span className={`font-sans leading-none font-bold tracking-[-0.03em] ${WORD_SIZES[size]}`}>
           {/* The full name wherever it fits; the short form on the narrowest
               phones, where the header also carries search and the account. */}
           <span className="hidden min-[400px]:inline">Core Coding Club</span>

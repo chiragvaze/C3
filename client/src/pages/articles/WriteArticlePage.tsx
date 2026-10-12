@@ -505,7 +505,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
           Submit are never a scroll away (docs/UI-UX.md §7). It is always one
           row: on a phone the actions scroll sideways under the status rather
           than stacking into a bar that eats half the screen. */}
-      <div className="glass sticky top-[4.5rem] z-30 -mx-2 rounded-xl border px-2 py-2 sm:mx-0 sm:px-3">
+      <div className="sticky top-[4.5rem] z-30 -mx-2 rounded-xl border border-line-strong bg-elevated px-2 py-2 shadow-card sm:mx-0 sm:px-3">
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
@@ -690,10 +690,8 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
 
       {previewing || !editable ? (
         <article className="mx-auto max-w-[42rem] py-4">
-          <p className="mb-4 font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-            {previewing ? 'Preview' : 'Read-only'}
-          </p>
-          <h1 className="mb-8 text-[2rem] leading-[1.1] font-bold tracking-[-0.04em] text-balance text-ink sm:text-[2.75rem]">
+          <p className="mb-4 eyebrow">{previewing ? 'Preview' : 'Read-only'}</p>
+          <h1 className="mb-8 text-[2.25rem] leading-[1.08] font-medium tracking-[-0.015em] text-balance text-ink sm:text-[3.125rem]">
             {title.trim() === '' ? 'Untitled draft' : title}
           </h1>
           {/* Once the article leaves DRAFT the body is frozen, so it is shown
@@ -729,7 +727,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
                   setTitle(event.target.value);
                   schedule();
                 }}
-                className={`w-full border-0 bg-transparent px-0 text-[1.875rem] leading-tight font-bold tracking-[-0.035em] text-ink placeholder:text-faint/70 focus:outline-none focus-visible:outline-none sm:text-[2.5rem] ${
+                className={`w-full border-0 bg-transparent px-0 font-display text-[2rem] leading-tight font-medium tracking-[-0.015em] text-ink placeholder:text-faint/70 focus:outline-none focus-visible:outline-none sm:text-[2.5rem] ${
                   errors.fields['title'] ? 'underline decoration-danger decoration-2' : ''
                 }`}
               />
@@ -756,9 +754,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
           >
             <Card padding="md" className="space-y-6">
               <div className="space-y-1">
-                <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
-                  Details
-                </p>
+                <p className="text-xs font-semibold text-faint">Details</p>
                 <p className="text-xs text-muted">
                   How readers will find this article once it is published.
                 </p>
@@ -853,9 +849,7 @@ export function WriteArticlePage({ editorSession }: { editorSession: string }) {
             </Card>
 
             <Card variant="outline" padding="md" className="space-y-3 bg-surface/40">
-              <p className="font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
-                Writing tips
-              </p>
+              <p className="text-xs font-semibold text-faint">Writing tips</p>
               <ul className="space-y-2.5 text-xs leading-relaxed text-muted">
                 <li className="flex gap-2">
                   <Icon name="image" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />

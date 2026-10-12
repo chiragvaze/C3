@@ -51,16 +51,7 @@ const SECTIONS: ReadonlyArray<{
 
 export function AppFooter() {
   return (
-    <footer
-      data-chrome="footer"
-      className="relative mt-20 border-t border-line bg-surface/50 pb-24 lg:pb-0"
-    >
-      {/* A hairline of brand light along the top edge. */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 -top-px mx-auto h-px max-w-3xl bg-linear-to-r from-transparent via-accent/50 to-transparent"
-      />
-
+    <footer data-chrome="footer" className="mt-20 border-t border-line bg-subtle pb-24 lg:pb-0">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:grid-cols-2 md:grid-cols-[1.6fr_repeat(4,1fr)]">
         <div className="space-y-4">
           <Link to="/" aria-label="Core Coding Club home" className="inline-flex rounded-lg">
@@ -74,9 +65,7 @@ export function AppFooter() {
 
         {SECTIONS.map((section) => (
           <div key={section.heading} className="space-y-3.5">
-            <h2 className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-faint uppercase">
-              {section.heading}
-            </h2>
+            <h2 className="font-sans text-xs font-semibold text-faint">{section.heading}</h2>
             <ul className="space-y-2.5">
               {section.links.map((link) => (
                 <li key={link.to}>
@@ -96,10 +85,7 @@ export function AppFooter() {
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>© {new Date().getFullYear()} Core Coding Club</p>
-          <p className="flex items-center gap-2 font-mono">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-positive" />
-            Published work stays in the college archive.
-          </p>
+          <p>Published work stays in the college archive.</p>
         </div>
       </div>
     </footer>

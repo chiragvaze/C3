@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
-
 /**
- * Motion helpers shared by the reveal, counter and parallax effects.
+ * Motion helpers shared by the reveal and counter effects.
  *
  * Every decorative animation checks `prefersReducedMotion()` first, so a
  * reader who asked the OS for less motion gets the final state immediately
@@ -25,28 +23,7 @@ export function hasFinePointer(): boolean {
   );
 }
 
-/**
- * Whether the page has scrolled past `threshold` pixels.
- *
- * A passive listener that only sets state when the boolean flips, so the
- * header re-renders twice per scroll direction change rather than per frame.
- */
-export function useScrolled(threshold = 8): boolean {
-  const [scrolled, setScrolled] = useState(
-    () => typeof window !== 'undefined' && window.scrollY > threshold,
-  );
-
-  useEffect(() => {
-    function handleScroll() {
-      setScrolled(window.scrollY > threshold);
-    }
-
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-    };
-  }, [threshold]);
-
-  return scrolled;
+/** `smooth` scrolling, unless the reader asked for less motion — JS scrolling ignores the CSS rule. */
+export function scrollBehavior(): ScrollBehavior {
+  return prefersReducedMotion() ? 'auto' : 'smooth';
 }

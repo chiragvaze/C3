@@ -15,10 +15,10 @@ export function MetricBar({ value, max }: MetricBarProps) {
     <span className="flex items-center justify-end gap-2.5">
       <span
         aria-hidden="true"
-        className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-subtle sm:block"
+        className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-subtle xl:block"
       >
         <span
-          className="block h-full w-full origin-left rounded-full bg-linear-to-r from-accent to-signal transition-transform duration-700 ease-out-quint"
+          className="block h-full w-full origin-left rounded-full bg-accent transition-transform duration-700 ease-out-quint"
           style={{ transform: `scaleX(${ratio.toFixed(3)})` }}
         />
       </span>
