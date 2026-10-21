@@ -13,7 +13,6 @@ import { StatCard } from '../../features/analytics/StatCard';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Icon, type IconName } from '../../components/ui/Icon';
-import { Reveal } from '../../components/ui/Reveal';
 import { Skeleton, StatGridSkeleton } from '../../components/ui/Skeleton';
 import { buttonClass } from '../../components/ui/buttonStyles';
 import { isAdminRole, isReviewerRole, profilePath } from '../../layouts/navigation';
@@ -140,15 +139,8 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
 
   return (
     <div className="space-y-12">
-      <section
-        aria-labelledby="welcome-heading"
-        className="gradient-border relative overflow-hidden rounded-2xl bg-surface/70 p-5 shadow-card sm:p-8"
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-accent/15 blur-3xl"
-        />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+      <section aria-labelledby="welcome-heading" className="border-b border-line pb-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex items-center gap-4">
             <Link to={profilePath(user.profile.username)} className="shrink-0 rounded-full">
               <Avatar
@@ -159,7 +151,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
               />
             </Link>
             <div className="min-w-0 space-y-1">
-              <p className="font-mono text-[0.6875rem] tracking-[0.14em] text-faint uppercase">
+              <p className="text-sm text-faint">
                 {now.toLocaleDateString(undefined, {
                   weekday: 'long',
                   month: 'long',
@@ -168,7 +160,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
               </p>
               <h1
                 id="welcome-heading"
-                className="text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl"
+                className="text-[2rem] leading-tight font-medium text-ink sm:text-[2.5rem]"
               >
                 {greeting(now)}, {firstName}
               </h1>
@@ -186,7 +178,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
 
         <nav
           aria-label="Quick actions"
-          className="no-scrollbar relative -mx-5 mt-6 overflow-x-auto px-5 sm:mx-0 sm:px-0"
+          className="no-scrollbar -mx-4 mt-6 overflow-x-auto px-4 sm:mx-0 sm:px-0"
         >
           <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
             {actions.map((action) => (
@@ -264,11 +256,11 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
             linkLabel="All my articles"
           />
           <ul className="grid gap-3 md:grid-cols-3">
-            {attention.map((article, index) => (
-              <Reveal as="li" key={article.id} delay={index * 60}>
+            {attention.map((article) => (
+              <li key={article.id}>
                 <Link
                   to={`/write/${article.id}`}
-                  className="group flex h-full flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-raised"
+                  className="group flex h-full flex-col gap-3 rounded-xl border border-line bg-surface p-4 transition-[border-color] duration-200 hover:border-line-strong"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Badge tone={statusTone(article.status)} dot>
@@ -281,7 +273,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
                       })}
                     </span>
                   </div>
-                  <p className="line-clamp-2 font-semibold tracking-tight text-ink transition-colors group-hover:text-accent">
+                  <p className="line-clamp-2 font-display text-lg leading-snug font-medium text-ink transition-colors group-hover:text-accent">
                     {article.title.trim() === '' ? 'Untitled draft' : article.title}
                   </p>
                   <p className="mt-auto flex items-center gap-1 text-xs font-medium text-muted">
@@ -292,7 +284,7 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
                     />
                   </p>
                 </Link>
-              </Reveal>
+              </li>
             ))}
           </ul>
         </section>
@@ -321,11 +313,9 @@ export function HomeDashboard({ user }: { user: AuthUser }) {
               to="/feed"
               linkLabel="Open my feed"
             />
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {overview.feed.map((article, index) => (
-                <Reveal key={article.id} delay={index * 70}>
-                  <ArticleTile article={article} />
-                </Reveal>
+            <div className="grid gap-10 pt-6 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3">
+              {overview.feed.map((article) => (
+                <ArticleTile key={article.id} article={article} />
               ))}
             </div>
           </section>

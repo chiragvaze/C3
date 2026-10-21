@@ -186,9 +186,7 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
 
         <div className="shrink-0 space-y-3 border-t border-line px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <fieldset>
-            <legend className="mb-2 font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
-              Appearance
-            </legend>
+            <legend className="mb-2 text-xs font-semibold text-faint">Appearance</legend>
             <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
               {THEMES.map((theme) => {
                 const selected = preference === theme.value;
@@ -235,9 +233,7 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
 function Section({ title, links }: { title: string; links: readonly NavLinkItem[] }) {
   return (
     <div>
-      <p className="px-2 pb-1.5 font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
-        {title}
-      </p>
+      <p className="px-2 pb-1.5 text-xs font-semibold text-faint">{title}</p>
       <ul className="space-y-0.5">
         {links.map((link) => (
           <li key={link.to}>

@@ -14,6 +14,7 @@ import type { ExploreSort, UserSearchResult } from '../../features/discovery/dis
 import { ApiRequestError } from '../../services/apiClient';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
+import { scrollBehavior } from '../../hooks/motion';
 
 /**
  * Explore (docs/UI-UX.md §2, docs/API.md §15).
@@ -157,17 +158,20 @@ export function ExplorePage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto max-w-4xl space-y-8">
       <PageHeader
-        eyebrow="Discover"
-        title="Explore"
-        description="Search and filter published articles across the college."
+        eyebrow="Explore"
+        title="Discover ideas from your community."
+        description="Search and browse technical articles, tutorials and insights written by students and faculty."
+        illustrated
       />
 
-      <div className="glass sticky top-[4.75rem] z-20 -mx-2 space-y-3 rounded-2xl border p-3 sm:mx-0">
+      {/* Filters stay in reach under the masthead while the results scroll —
+          from `sm` up; on a phone they would cover too much of the results. */}
+      <div className="space-y-3 border-b border-line pb-4 sm:sticky sm:top-16 sm:z-20 sm:bg-canvas sm:pt-3">
         <SearchBar value={query} onChange={handleQueryChange} />
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
           <SortSelect value={sort} onChange={handleSortChange} />
           <CategoryFilter
             categories={categories}
@@ -210,7 +214,7 @@ export function ExplorePage() {
             onChange: (next) => {
               setState({ status: 'loading' });
               setPage(next);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              window.scrollTo({ top: 0, behavior: scrollBehavior() });
             },
           }}
           empty={

@@ -24,7 +24,7 @@ interface ShareMenuProps {
   title: string;
   /** Absolute, shareable URL for the article. */
   url: string;
-  /** `rail`: icon-only trigger, menu opens upward on phones and sideways on desktop. */
+  /** `rail`: icon-only trigger; the menu opens upward from the phone action bar and drops down from the desktop byline. */
   variant?: 'pill' | 'rail';
   /**
    * Adds "Share a quote": the keyboard-reachable way to share a passage the
@@ -186,10 +186,14 @@ export function ShareMenu({ title, url, variant = 'pill', quote }: ShareMenuProp
         className={`inline-flex cursor-pointer items-center border font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out-quint active:scale-95 ${
           open
             ? 'border-accent/40 bg-accent-soft text-accent'
-            : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+            : `border-line bg-surface text-muted hover:border-line-strong hover:text-ink ${
+                variant === 'rail'
+                  ? 'lg:border-transparent lg:bg-transparent lg:hover:bg-subtle'
+                  : ''
+              }`
         } ${
           variant === 'rail'
-            ? 'h-11 w-11 justify-center rounded-full lg:rounded-xl'
+            ? 'h-11 w-11 justify-center rounded-full lg:h-9 lg:w-9 lg:rounded-lg'
             : 'h-9 gap-1.5 rounded-full px-3.5 text-sm'
         }`}
       >
@@ -205,7 +209,7 @@ export function ShareMenu({ title, url, variant = 'pill', quote }: ShareMenuProp
           onKeyDown={handleMenuKey}
           className={`popover animate-pop absolute z-50 w-64 rounded-xl border p-1.5 ${
             variant === 'rail'
-              ? 'right-0 bottom-full mb-2 lg:top-0 lg:right-auto lg:bottom-auto lg:left-full lg:mb-0 lg:ml-2'
+              ? 'right-0 bottom-full mb-2 lg:top-full lg:bottom-auto lg:mt-2 lg:mb-0'
               : 'right-0 mt-1.5'
           }`}
         >

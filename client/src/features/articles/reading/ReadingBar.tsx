@@ -18,7 +18,7 @@ import type { ReadingPrefs } from './useReadingPrefs';
  */
 interface ReadingBarProps {
   title: string;
-  /** "C3 / CATEGORY / 06 MIN" — technical metadata, shown on wide screens. */
+  /** "Category · 6 min read" — shown under the title on wider screens. */
   meta: string;
   percent: number;
   visible: boolean;
@@ -48,11 +48,11 @@ export function ReadingBar({ title, meta, percent, visible, prefs }: ReadingBarP
   return (
     <div
       inert={!visible}
-      className={`fixed inset-x-0 top-0 z-[46] px-2 pt-2 transition-[transform,opacity] duration-300 ease-out-quint sm:px-4 ${
-        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-[130%] opacity-0'
+      className={`fixed inset-x-0 top-0 z-[46] h-16 border-b border-line bg-canvas transition-[transform,opacity] duration-300 ease-out-quint ${
+        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-full opacity-0'
       }`}
     >
-      <div className="glass relative mx-auto flex h-13 max-w-6xl items-center gap-1.5 rounded-2xl border px-1.5 sm:gap-3 sm:px-2.5">
+      <div className="relative mx-auto flex h-full max-w-6xl items-center gap-1.5 px-2 sm:gap-3 sm:px-5">
         <button
           type="button"
           onClick={goBack}
@@ -63,12 +63,10 @@ export function ReadingBar({ title, meta, percent, visible, prefs }: ReadingBarP
         </button>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm leading-tight font-semibold tracking-tight text-ink">
+          <p className="truncate font-display text-[1.0625rem] leading-tight font-medium text-ink">
             {title}
           </p>
-          <p className="hidden truncate font-mono text-[0.625rem] tracking-[0.14em] text-faint uppercase sm:block">
-            {meta}
-          </p>
+          <p className="hidden truncate font-mono text-[0.6875rem] text-faint sm:block">{meta}</p>
         </div>
 
         <p
@@ -87,15 +85,15 @@ export function ReadingBar({ title, meta, percent, visible, prefs }: ReadingBarP
         <div className="shrink-0 md:hidden">
           <ReadingControls prefs={prefs} layout="menu" />
         </div>
-
-        {/* The bar's own progress line, along its bottom edge. */}
-        <span aria-hidden="true" className="absolute inset-x-3 bottom-0 h-px bg-line">
-          <span
-            className="block h-full origin-left bg-linear-to-r from-accent via-brand to-signal transition-transform duration-200 ease-out"
-            style={{ transform: `scaleX(${String(percent / 100)})` }}
-          />
-        </span>
       </div>
+
+      {/* The bar's own progress line, drawn over its bottom rule. */}
+      <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5">
+        <span
+          className="block h-full origin-left bg-warm transition-transform duration-200 ease-out"
+          style={{ transform: `scaleX(${String(percent / 100)})` }}
+        />
+      </span>
     </div>
   );
 }

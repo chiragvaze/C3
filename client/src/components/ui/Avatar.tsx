@@ -50,7 +50,7 @@ export function Avatar({ name, src, size = 'sm', className = '' }: AvatarProps) 
   return (
     <span
       aria-hidden="true"
-      className={`${shared} inline-flex items-center justify-center bg-linear-to-br from-accent-soft to-subtle font-semibold tracking-tight text-accent ring-1 ring-accent/20 ring-inset`}
+      className={`${shared} inline-flex items-center justify-center bg-accent-soft font-semibold tracking-tight text-accent ring-1 ring-accent/15 ring-inset`}
     >
       {initialsOf(name)}
     </span>

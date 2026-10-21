@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import * as analyticsApi from '../../features/analytics/analytics.api';
 import { StatCard } from '../../features/analytics/StatCard';
 import { MetricBar } from '../../features/analytics/MetricBar';
+import { AdminActivityPanels } from '../../features/analytics/AdminActivityPanels';
 import type {
   AdminAnalyticsResponse,
   AdminOverview,
@@ -80,7 +81,7 @@ export function AdminAnalyticsPage() {
       <PageHeader
         eyebrow="Administration"
         title="Platform analytics"
-        description="Readership and engagement across the platform. View counts are never shown publicly."
+        description="Platform activity, recent work and readership. View counts are never shown publicly."
       />
 
       {state.status === 'loading' && (
@@ -126,6 +127,8 @@ export function AdminAnalyticsPage() {
             <StatCard label="Comments" value={state.overview.totalComments} icon="comment" />
             <StatCard label="Reposts" value={state.overview.totalReposts} icon="repost" />
           </dl>
+
+          <AdminActivityPanels />
 
           {state.articles.articles.length === 0 ? (
             <EmptyState
@@ -182,7 +185,9 @@ export function AdminAnalyticsPage() {
                             <span className="block truncate font-medium text-ink">{row.title}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-muted">{row.author?.fullName ?? '—'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-muted">
+                          {row.author?.fullName ?? '—'}
+                        </td>
                         <td className="px-4 py-3">
                           <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>
                         </td>

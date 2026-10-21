@@ -8,6 +8,7 @@ import { ApiRequestError } from '../../services/apiClient';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { buttonClass } from '../../components/ui/buttonStyles';
+import { scrollBehavior } from '../../hooks/motion';
 
 /**
  * One category's articles (docs/UI-UX.md §2).
@@ -118,7 +119,7 @@ export function CategoryPage() {
           onChange: (next) => {
             setState({ status: 'loading' });
             setPage(next);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: scrollBehavior() });
           },
         }}
         empty={

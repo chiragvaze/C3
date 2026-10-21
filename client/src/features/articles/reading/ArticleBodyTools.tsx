@@ -221,7 +221,7 @@ export function ArticleBodyTools({ body, onOpenImage }: ArticleBodyToolsProps) {
             setHovered(-1);
           }}
           aria-label={`Expand image ${String(index + 1)}`}
-          className={`glass pointer-events-auto absolute flex h-9 w-9 -translate-x-full pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-lg border text-ink transition-[opacity,transform] duration-200 ease-out-quint focus-visible:scale-100 focus-visible:opacity-100 pointer-coarse:scale-100 pointer-coarse:opacity-100 ${
+          className={`floating pointer-events-auto absolute flex h-9 w-9 -translate-x-full pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-lg border text-ink transition-[opacity,transform] duration-200 ease-out-quint focus-visible:scale-100 focus-visible:opacity-100 pointer-coarse:scale-100 pointer-coarse:opacity-100 ${
             hovered === index ? 'scale-100 opacity-100' : 'scale-90 opacity-0'
           }`}
           // Anchored by its right edge, 10px inside the image, whatever its size.

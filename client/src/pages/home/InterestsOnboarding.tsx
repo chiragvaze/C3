@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import * as articleApi from '../../features/articles/article.api';
 import * as categoryFollowApi from '../../features/categories/categoryFollow.api';
 import type { Category } from '../../features/articles/article.types';
-import { C3Mark } from '../../components/brand/Logo';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/toast/useToast';
@@ -123,21 +122,15 @@ export function InterestsOnboarding({ userId, onFollowed }: InterestsOnboardingP
   return (
     <section
       aria-labelledby="interests-heading"
-      className="gradient-border animate-rise relative overflow-hidden rounded-2xl bg-surface/80 p-5 shadow-card sm:p-7"
+      className="relative overflow-hidden rounded-xl border border-line bg-surface p-5 sm:p-7"
     >
-      <C3Mark
-        tone="mono"
-        className="pointer-events-none absolute -right-10 -bottom-12 h-48 w-48 text-ink opacity-[0.04]"
-      />
       <div className="relative space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-              Welcome to Core Coding Club
-            </p>
+            <p className="eyebrow">Welcome to Core Coding Club</p>
             <h2
               id="interests-heading"
-              className="text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl"
+              className="text-[1.5rem] leading-tight font-medium text-ink sm:text-[1.75rem]"
             >
               What are you interested in?
             </h2>

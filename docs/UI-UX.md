@@ -150,6 +150,35 @@ and dark are the same components with different values underneath. The reader's
 choice is light, dark, or follow-the-system (the default), stored in
 `localStorage`; nothing about it is sent to the server.
 
+**Visual direction — "warm editorial campus publication".** Light mode is warm
+paper (`canvas`/`surface`) with deep navy ink; dark mode is a calm graphite,
+designed in its own right rather than inverted. Primary buttons are deep navy
+(`brand`); one blue (`accent`) carries links, focus and the current selection
+and is used sparingly; a terracotta `warm` accent marks occasional editorial
+emphasis (one word of a headline); `grove` and `sun` appear only in
+illustration. The admin console renders in the dark tokens in both themes (its
+frame carries the `dark` class), so it reads as a separate tool. Every text
+token meets WCAG AA on the surfaces it is used on.
+
+- **Typography:** Newsreader (serif) for page, section and article titles;
+  Inter for the interface, body text and article-list titles; JetBrains Mono
+  only for code and technical labels. All three are self-hosted variable
+  fonts. Small spaced-capital "eyebrow" labels mark sections; uppercase is used
+  nowhere else.
+- **Illustration:** one campus scene (`CampusScene`, inline SVG painted from
+  `--cs-*` tokens — a sunset in light mode, dusk with lit windows in dark
+  mode), used as the home hero and as a faded banner on Explore, Categories,
+  profile covers and the sign-in card. Loaded lazily; never per-item artwork.
+- **Surfaces:** content sits on flat, bordered surfaces separated by rules and
+  spacing. Shadows are reserved for what genuinely floats (menus, dialogs,
+  toasts, fixed bars). No glass, glows, gradient text or cursor effects.
+- **Radii:** 8px small controls, 10px buttons and inputs, 12px panels, 14px
+  dialogs.
+- **Motion:** short fades and transforms only; no scroll-triggered reveals or
+  count-up figures. Everything is removed under `prefers-reduced-motion`.
+- **Data honesty:** figures, charts and lists show real API data only, with
+  honest loading and empty states — never placeholder statistics.
+
 ## 15. Accessibility
 Semantic HTML, keyboard navigation, focus states, labels, contrast, alt text, heading hierarchy, accessible dialogs.
 

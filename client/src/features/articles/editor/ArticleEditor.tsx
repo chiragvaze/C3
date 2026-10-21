@@ -168,7 +168,7 @@ export function ArticleEditor({
           role="listbox"
           aria-label="Insert block"
           style={{ top: slashMenu.top, left: slashMenu.left }}
-          className="glass animate-pop absolute z-50 w-64 overflow-hidden rounded-xl border p-1"
+          className="popover animate-pop absolute z-50 w-64 overflow-hidden rounded-xl border p-1"
         >
           {slashMenu.items.map((item, index) => (
             <li key={item.title}>

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Reveal } from '../../components/ui/Reveal';
 import { Icon } from '../../components/ui/Icon';
 import { loadReadingHistory } from '../../features/articles/reading/readingHistory';
 import { SectionHeading } from './SectionHeading';
@@ -30,17 +29,17 @@ export function ContinueReading({ userId }: { userId: string }) {
         title="Continue reading"
       />
       <ul className="grid gap-3 md:grid-cols-3">
-        {entries.map((entry, index) => (
-          <Reveal as="li" key={entry.slug} delay={index * 60} variant="left">
+        {entries.map((entry) => (
+          <li key={entry.slug}>
             <Link
               to={`/articles/${encodeURIComponent(entry.slug)}`}
-              className="group flex h-full flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-raised"
+              className="group flex h-full flex-col gap-3 rounded-xl border border-line bg-surface p-4 transition-[border-color] duration-200 hover:border-line-strong"
             >
-              <p className="flex items-center justify-between gap-2 font-mono text-[0.625rem] font-medium tracking-[0.12em] text-faint uppercase">
+              <p className="flex items-center justify-between gap-2 text-xs font-medium text-faint">
                 <span className="truncate">{entry.category ?? 'Article'}</span>
                 <span className="text-accent tabular-nums">{entry.progress}%</span>
               </p>
-              <p className="line-clamp-2 font-semibold tracking-tight text-ink transition-colors group-hover:text-accent">
+              <p className="line-clamp-2 font-display text-lg leading-snug font-medium text-ink transition-colors group-hover:text-accent">
                 {entry.title}
               </p>
               {entry.authorName && <p className="text-xs text-muted">{entry.authorName}</p>}
@@ -50,7 +49,7 @@ export function ContinueReading({ userId }: { userId: string }) {
                   className="block h-1 overflow-hidden rounded-full bg-subtle"
                 >
                   <span
-                    className="block h-full origin-left rounded-full bg-linear-to-r from-accent to-signal"
+                    className="block h-full origin-left rounded-full bg-warm"
                     style={{ transform: `scaleX(${String(Math.max(0.04, entry.progress / 100))})` }}
                   />
                 </span>
@@ -64,7 +63,7 @@ export function ContinueReading({ userId }: { userId: string }) {
                 </span>
               </div>
             </Link>
-          </Reveal>
+          </li>
         ))}
       </ul>
     </section>

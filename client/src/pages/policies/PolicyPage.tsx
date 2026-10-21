@@ -47,10 +47,7 @@ export function PolicyPage({ slug }: { slug: PolicySlug }) {
         aria-labelledby="policy-contents"
         className="rounded-xl border border-line bg-surface p-4"
       >
-        <h2
-          id="policy-contents"
-          className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-faint uppercase"
-        >
+        <h2 id="policy-contents" className="text-xs font-semibold text-faint">
           On this page
         </h2>
         <ol className="mt-2 grid gap-1 text-sm sm:grid-cols-2">

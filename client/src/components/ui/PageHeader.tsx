@@ -1,10 +1,16 @@
 import type { ReactNode } from 'react';
+import { LazyCampusScene } from '../brand/LazyCampusScene';
 
 /**
  * The top of every page: one H1, one sentence of context, and any actions.
  *
  * Having a single component for this is what keeps heading sizes and spacing
  * identical across twenty screens (docs/UI-UX.md §1).
+ *
+ * Public discovery pages (Explore, Categories) pass `illustrated`: the campus
+ * scene then sits behind the right half of the header, faded out towards the
+ * text, the way the publication's section fronts are drawn. Decoration only,
+ * and only from `md` up, where there is room beside the title.
  */
 interface PageHeaderProps {
   title: string;
@@ -12,19 +18,31 @@ interface PageHeaderProps {
   /** Small label above the title — section, breadcrumb or status. */
   eyebrow?: ReactNode;
   actions?: ReactNode;
+  illustrated?: boolean;
 }
 
-export function PageHeader({ title, description, eyebrow, actions }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+  actions,
+  illustrated = false,
+}: PageHeaderProps) {
   return (
-    <header className="animate-rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-2">
-        {eyebrow && (
-          <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-            <span aria-hidden="true" className="h-px w-4 bg-accent/60" />
-            {eyebrow}
-          </div>
-        )}
-        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-balance text-ink sm:text-[2.125rem]">
+    <header
+      className={`relative flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between ${
+        illustrated ? 'md:min-h-56 md:pt-6' : ''
+      }`}
+    >
+      {illustrated && (
+        <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[58%] md:block">
+          <LazyCampusScene variant="banner" className="h-full w-full" />
+        </div>
+      )}
+
+      <div className={`relative min-w-0 space-y-2 ${illustrated ? 'md:max-w-[55%]' : ''}`}>
+        {eyebrow && <div className="eyebrow flex items-center gap-2">{eyebrow}</div>}
+        <h1 className="text-[2rem] leading-[1.1] font-medium text-balance text-ink sm:text-[2.625rem]">
           {title}
         </h1>
         {description && (
@@ -34,7 +52,9 @@ export function PageHeader({ title, description, eyebrow, actions }: PageHeaderP
         )}
       </div>
 
-      {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+      {actions && (
+        <div className="relative flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
+      )}
     </header>
   );
 }

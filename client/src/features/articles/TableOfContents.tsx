@@ -1,12 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { OutlineHeading } from './readingMeta';
 import { Icon } from '../../components/ui/Icon';
-import { prefersReducedMotion } from '../../hooks/motion';
-
-/** Script-driven scrolls ignore the stylesheet, so honour reduced motion here. */
-function scrollBehavior(): ScrollBehavior {
-  return prefersReducedMotion() ? 'auto' : 'smooth';
-}
+import { scrollBehavior } from '../../hooks/motion';
 
 /**
  * "On this page" for a long article.
@@ -67,7 +62,7 @@ export function TableOfContents({ headings, container, percent }: TableOfContent
 
   return (
     <nav aria-label="On this page" className="space-y-3">
-      <p className="flex items-center justify-between font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase">
+      <p className="flex items-center justify-between text-xs font-semibold text-faint">
         On this page
         {percent !== undefined && (
           <span className="tracking-normal text-muted tabular-nums">{percent}%</span>

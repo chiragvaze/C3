@@ -10,11 +10,9 @@ import { buttonClass } from '../components/ui/buttonStyles';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { Icon, type IconName } from '../components/ui/Icon';
-import { Reveal } from '../components/ui/Reveal';
 import { ArticleFeedSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { Tabs } from '../components/ui/Tabs';
-import { AnimatedNumber } from '../components/ui/AnimatedNumber';
-import { ArticleCover } from '../features/articles/ArticleCover';
+import { LazyCampusScene } from '../components/brand/LazyCampusScene';
 import { ArticleCard } from '../features/articles/ArticleCard';
 import { useAuth } from '../features/auth/useAuth';
 import { safeExternalUrl } from '../utils/safeUrl';
@@ -155,10 +153,13 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="animate-rise overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-        {/* A cover band personalised from the username: the same person
-            always gets the same hues, nobody else's choice is involved. */}
-        <ArticleCover seed={profile.username} className="h-28 sm:h-36" />
+      <header className="overflow-hidden rounded-xl border border-line bg-surface">
+        {/* The campus as a slim cover band — the same for everyone, so it
+            says "a C3 member" without anyone choosing an image. Kept short so
+            the profile itself stays above the fold. */}
+        <div className="relative h-28 overflow-hidden sm:h-40">
+          <LazyCampusScene variant="cover" className="h-full w-full" />
+        </div>
 
         <div className="relative px-5 pb-6 sm:px-8 sm:pb-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -166,7 +167,7 @@ export function ProfilePage() {
               name={profile.fullName}
               src={profile.profilePhoto}
               size="xl"
-              className="-mt-12 shadow-raised ring-4 ring-surface sm:-mt-14"
+              className="-mt-12 ring-4 ring-surface sm:-mt-16"
             />
 
             {isOwnProfile && (
@@ -183,7 +184,7 @@ export function ProfilePage() {
           <div className="mt-4 space-y-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-[-0.03em] text-ink sm:text-3xl">
+                <h1 className="text-[2rem] leading-tight font-medium text-ink sm:text-[2.5rem]">
                   {profile.fullName}
                 </h1>
                 <Badge tone={role === 'TEACHER' ? 'accent' : 'neutral'}>{roleLabel}</Badge>
@@ -206,7 +207,7 @@ export function ProfilePage() {
             )}
           </div>
 
-          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
+          <dl className="mt-6 grid grid-cols-2 gap-y-4 border-t border-line pt-5 sm:grid-cols-4 sm:divide-x sm:divide-line">
             <ProfileStat label="Published" value={articleTotal} />
             <ProfileStat label="Reposts" value={repostTotal} />
             {complete ? (
@@ -233,20 +234,18 @@ export function ProfilePage() {
         </div>
       </header>
 
-      <Reveal>
-        <section
-          aria-labelledby="contributions-heading"
-          className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
-        >
-          <SectionLabel id="contributions-heading" icon="activity">
-            Contributions
-          </SectionLabel>
-          <ContributionGraph
-            publishedAt={articles.map((article) => article.publishedAt)}
-            total={articleTotal}
-          />
-        </section>
-      </Reveal>
+      <section
+        aria-labelledby="contributions-heading"
+        className="rounded-xl border border-line bg-surface p-5 sm:p-6"
+      >
+        <SectionLabel id="contributions-heading" icon="activity">
+          Contributions
+        </SectionLabel>
+        <ContributionGraph
+          publishedAt={articles.map((article) => article.publishedAt)}
+          total={articleTotal}
+        />
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-5">
@@ -264,7 +263,7 @@ export function ProfilePage() {
               ]}
             />
           ) : (
-            <h2 className="flex items-baseline gap-2 text-lg font-semibold tracking-tight text-ink">
+            <h2 className="flex items-baseline gap-2 border-b border-line pb-3 text-[1.625rem] leading-tight font-medium text-ink">
               Articles
               {articleTotal > 0 && (
                 <span className="font-mono text-sm font-normal text-faint tabular-nums">
@@ -379,7 +378,7 @@ export function ProfilePage() {
                           className="block h-1 overflow-hidden rounded-full bg-subtle"
                         >
                           <span
-                            className="block h-full origin-left rounded-full bg-linear-to-r from-accent to-signal"
+                            className="block h-full origin-left rounded-full bg-accent"
                             style={{
                               transform: `scaleX(${String(category.count / (topCategories[0]?.count ?? 1))})`,
                             }}
@@ -417,10 +416,7 @@ export function ProfilePage() {
                       className="absolute top-1.5 -left-[1.3rem] h-2 w-2 rounded-full border-2 border-surface bg-accent"
                     />
                     {article.publishedAt && (
-                      <time
-                        dateTime={article.publishedAt}
-                        className="block font-mono text-[0.625rem] tracking-[0.08em] text-faint uppercase"
-                      >
+                      <time dateTime={article.publishedAt} className="block text-xs text-faint">
                         {new Date(article.publishedAt).toLocaleDateString(undefined, {
                           month: 'short',
                           day: 'numeric',
@@ -450,10 +446,10 @@ export function ProfilePage() {
 
 function ProfileStat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col-reverse gap-0.5 bg-surface px-4 py-3">
-      <dt className="text-xs text-faint">{label}</dt>
-      <dd className="text-xl font-semibold tracking-tight text-ink tabular-nums">
-        <AnimatedNumber value={value} />
+    <div className="flex flex-col-reverse gap-0.5 sm:px-5 sm:first:pl-0">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
+        {value.toLocaleString()}
       </dd>
     </div>
   );
@@ -461,11 +457,8 @@ function ProfileStat({ label, value }: { label: string; value: number }) {
 
 function SectionLabel({ id, icon, children }: { id: string; icon: IconName; children: string }) {
   return (
-    <h2
-      id={id}
-      className="mb-4 flex items-center gap-2 font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-faint uppercase"
-    >
-      <Icon name={icon} className="h-3.5 w-3.5 text-accent" />
+    <h2 id={id} className="mb-4 flex items-center gap-2 text-lg leading-tight font-medium text-ink">
+      <Icon name={icon} className="h-4 w-4 text-faint" />
       {children}
     </h2>
   );
@@ -483,10 +476,7 @@ function ProfilePanel({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="rounded-xl border border-line bg-surface p-4 shadow-card"
-    >
+    <section aria-labelledby={id} className="rounded-xl border border-line bg-surface p-4">
       <SectionLabel id={id} icon={icon}>
         {title}
       </SectionLabel>

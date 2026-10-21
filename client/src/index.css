@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Core Coding Club design system.
+ * Core Coding Club design system — "warm editorial campus publication".
  *
  * Every colour is a semantic token, not a palette shade: components use
  * `bg-surface`, `text-muted`, `border-line` and never `bg-slate-50`. Light and
@@ -9,10 +9,12 @@
  * in both themes and no `dark:` variant is needed for ordinary surfaces
  * (docs/UI-UX.md §14).
  *
- * The palette is neutral-first — graphite in dark, cool paper in light — with
- * one indigo accent for action and focus, and a cyan "signal" used only inside
- * the brand mark and the faintest ambient glow. Glass is reserved for floating
- * chrome (navbar, palette, menus, dialogs); content sits on solid surfaces.
+ * Light is warm paper with deep navy ink; dark is a calm graphite, not an
+ * inversion of the paper. Primary buttons are navy; one blue carries links,
+ * focus and the current selection and is used sparingly; a terracotta `warm` accent marks the occasional editorial
+ * emphasis; green and yellow appear only in status and illustration. Content
+ * sits on flat, bordered surfaces — elevation (a shadow) is kept for things
+ * that genuinely float: menus, dialogs, toasts and fixed bars.
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -23,6 +25,7 @@
   --color-surface: var(--c3-surface);
   --color-elevated: var(--c3-elevated);
   --color-subtle: var(--c3-subtle);
+  --color-sunken: var(--c3-sunken);
 
   /* Text hierarchy: ink → muted → faint. */
   --color-ink: var(--c3-ink);
@@ -42,7 +45,14 @@
   --color-accent-hover: var(--c3-accent-hover);
   --color-accent-soft: var(--c3-accent-soft);
 
-  /* Second brand hue — the mark and ambient light only. */
+  /* Editorial emphasis — a word in a headline, a section label. Sparingly. */
+  --color-warm: var(--c3-warm);
+  --color-warm-soft: var(--c3-warm-soft);
+  /* Campus greenery and the illustration's sun — never body text. */
+  --color-grove: var(--c3-grove);
+  --color-sun: var(--c3-sun);
+
+  /* The second hue of the C3 mark's gradient — the mark only. */
   --color-signal: var(--c3-signal);
 
   --color-positive: var(--c3-positive);
@@ -57,19 +67,26 @@
 
   --color-ring: var(--c3-ring);
 
-  --color-glass: var(--c3-glass);
-  --color-glass-line: var(--c3-glass-line);
+  /* The administration console's sidebar: dark navy in both themes. */
+  --color-console: var(--c3-console);
+  --color-console-raised: var(--c3-console-raised);
+  --color-on-console: var(--c3-on-console);
+  --color-on-console-muted: var(--c3-on-console-muted);
+  --color-console-accent: var(--c3-console-accent);
 
   /*
-   * Inter for the interface and long-form reading, JetBrains Mono for code
-   * and technical metadata. Both are self-hosted variable fonts
-   * (`@fontsource-variable/*`): one file per family, no third-party request.
+   * Three self-hosted variable fonts (`@fontsource-variable/*`), one file per
+   * family and no third-party request:
+   * - Newsreader, an editorial serif, for page and article titles only;
+   * - Inter for the interface, forms and long-form body text;
+   * - JetBrains Mono for code and the occasional technical label.
    */
   --font-sans:
     'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
     Arial, sans-serif;
   --font-display:
-    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Charter, Georgia,
+    'Times New Roman', serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono',
     monospace;
@@ -77,14 +94,12 @@
   --shadow-card: var(--c3-shadow-sm);
   --shadow-raised: var(--c3-shadow-md);
   --shadow-pop: var(--c3-shadow-lg);
-  --shadow-glow: var(--c3-shadow-glow);
 
   --animate-fade-in: fade-in var(--duration-normal) var(--ease-out-quint);
   --animate-rise: rise var(--duration-normal) var(--ease-out-quint);
-  --animate-pop: pop var(--duration-normal) var(--ease-spring);
+  --animate-pop: pop var(--duration-normal) var(--ease-out-quint);
   --animate-sheet: sheet var(--duration-slow) var(--ease-out-quint);
   --animate-shimmer: shimmer 1.8s ease-in-out infinite;
-  --animate-blur-in: blur-in 600ms var(--ease-out-quint);
   --animate-zoom-in: zoom-in var(--duration-slow) var(--ease-out-quint);
   --animate-bump: bump 360ms var(--ease-spring);
 }
@@ -92,16 +107,16 @@
 /* Tokens Tailwind turns into utilities (`rounded-xl`, `ease-spring`). */
 @theme {
   /*
-   * One radius scale for the product: controls `lg`, cards `xl`, dialogs and
-   * hero panels `2xl`. Tuned slightly tighter than Tailwind's defaults so
-   * nothing reads as a bubbly template.
+   * One radius scale, kept moderate so nothing reads as a bubbly template:
+   * small controls `md` (8px), buttons and inputs `lg` (10px), content
+   * panels `xl` (12px), dialogs and sheets `2xl` (14px).
    */
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
-  --radius-2xl: 1.125rem;
-  --radius-3xl: 1.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1rem;
 
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -114,113 +129,119 @@
 
   /* Motion. Most UI moves in `fast`/`normal`; nothing exceeds `slow`. */
   --duration-fast: 140ms;
-  --duration-normal: 220ms;
-  --duration-slow: 340ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
-  /* Light: cool paper, near-black ink, indigo action. */
-  --c3-canvas: #f6f7f9;
-  --c3-surface: #ffffff;
-  --c3-elevated: #ffffff;
-  --c3-subtle: #eef0f4;
+  /* Light: warm paper, deep navy ink, one blue for action. */
+  --c3-canvas: #f7f4ec;
+  --c3-surface: #fffefa;
+  --c3-elevated: #fffefa;
+  --c3-subtle: #f0ede4;
+  --c3-sunken: #eae6dc;
 
-  --c3-ink: #0c0f16;
-  --c3-muted: #4c5566;
-  --c3-faint: #687183;
+  --c3-ink: #192235;
+  --c3-muted: #4b566a;
+  /* Darker than a typical "muted grey" so small metadata keeps 4.5:1 on paper. */
+  --c3-faint: #646c7b;
 
-  --c3-line: rgb(12 18 32 / 0.09);
-  --c3-line-strong: rgb(12 18 32 / 0.17);
+  --c3-line: #e4ded2;
+  --c3-line-strong: #d3ccbe;
 
-  --c3-brand: oklch(0.515 0.2 274);
-  --c3-brand-hover: oklch(0.465 0.2 274);
+  /* Primary actions are deep navy, like the ink; blue is kept for links,
+     focus and the current selection. */
+  --c3-brand: #1b2540;
+  --c3-brand-hover: #0f1729;
   --c3-on-brand: #ffffff;
 
-  --c3-accent: oklch(0.5 0.19 274);
-  --c3-accent-hover: oklch(0.43 0.19 274);
-  --c3-accent-soft: oklch(0.55 0.2 274 / 0.09);
+  --c3-accent: #2445d8;
+  --c3-accent-hover: #1d37b3;
+  --c3-accent-soft: #e8edff;
 
-  --c3-signal: oklch(0.62 0.13 205);
+  /* #d96a43 is only 3.1:1 on paper; this deeper terracotta passes for text. */
+  --c3-warm: #b3502c;
+  --c3-warm-soft: #f6e4da;
+  --c3-grove: #497b63;
+  --c3-sun: #e8bd68;
 
-  --c3-positive: oklch(0.5 0.13 157);
-  --c3-positive-soft: oklch(0.6 0.14 157 / 0.11);
-  --c3-warning: oklch(0.55 0.13 65);
-  --c3-warning-soft: oklch(0.75 0.15 75 / 0.16);
-  --c3-danger: oklch(0.53 0.2 25);
-  --c3-danger-hover: oklch(0.47 0.2 25);
-  --c3-danger-soft: oklch(0.6 0.2 25 / 0.1);
-  --c3-highlight: oklch(0.56 0.13 68);
-  --c3-highlight-soft: oklch(0.8 0.14 80 / 0.18);
+  --c3-signal: #2c9fb8;
 
-  --c3-ring: oklch(0.56 0.2 274);
+  --c3-positive: #2f7553;
+  --c3-positive-soft: #e3efe7;
+  --c3-warning: #8f5912;
+  --c3-warning-soft: #f6ead3;
+  --c3-danger: #b54141;
+  --c3-danger-hover: #9a3434;
+  --c3-danger-soft: #f7e3e0;
+  --c3-highlight: #8a5a10;
+  --c3-highlight-soft: rgb(232 189 104 / 0.3);
 
-  --c3-glass: rgb(255 255 255 / 0.72);
-  --c3-glass-line: rgb(12 18 32 / 0.08);
-  --c3-glass-highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.9);
+  --c3-ring: #2445d8;
 
-  --c3-shadow-sm: 0 1px 2px 0 rgb(12 18 32 / 0.05);
-  --c3-shadow-md: 0 1px 2px 0 rgb(12 18 32 / 0.05), 0 8px 24px -10px rgb(12 18 32 / 0.14);
-  --c3-shadow-lg: 0 2px 6px -1px rgb(12 18 32 / 0.06), 0 24px 48px -16px rgb(12 18 32 / 0.22);
-  --c3-shadow-glow: 0 6px 20px -6px oklch(0.515 0.2 274 / 0.45);
+  --c3-console: #192235;
+  --c3-console-raised: #26324a;
+  --c3-on-console: #e9ecf2;
+  --c3-on-console-muted: #a9b2c3;
+  --c3-console-accent: #9fb0ff;
 
-  /* Ambient backdrop. */
-  --c3-glow-a: oklch(0.6 0.2 274 / 0.1);
-  --c3-glow-b: oklch(0.7 0.13 205 / 0.08);
-  --c3-grid: rgb(12 18 32 / 0.045);
-  --c3-noise-opacity: 0.025;
+  /* Shadows are warm-tinted and shallow: paper on paper, not glass on air. */
+  --c3-shadow-sm: 0 1px 2px 0 rgb(60 45 20 / 0.05);
+  --c3-shadow-md: 0 1px 2px 0 rgb(60 45 20 / 0.05), 0 8px 20px -10px rgb(60 45 20 / 0.16);
+  --c3-shadow-lg: 0 2px 6px -1px rgb(60 45 20 / 0.07), 0 20px 44px -18px rgb(60 45 20 / 0.26);
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Dark: graphite, not black. Each step up is a little lighter and bluer. */
-  --c3-canvas: #07090d;
-  --c3-surface: #0d1117;
-  --c3-elevated: #111722;
-  --c3-subtle: #161d2a;
+  /* Dark: calm graphite. Each surface step is a little lighter. */
+  --c3-canvas: #101317;
+  --c3-surface: #171b21;
+  --c3-elevated: #1b2027;
+  --c3-subtle: #1d232b;
+  --c3-sunken: #252c36;
 
-  --c3-ink: #e9edf4;
-  --c3-muted: #a0a9b9;
-  --c3-faint: #7c8699;
+  --c3-ink: #f0f1f3;
+  --c3-muted: #c0c6d0;
+  --c3-faint: #8a94a4;
 
-  --c3-line: rgb(255 255 255 / 0.08);
-  --c3-line-strong: rgb(255 255 255 / 0.15);
+  --c3-line: #2a313b;
+  --c3-line-strong: #3a4451;
 
-  --c3-brand: oklch(0.56 0.2 274);
-  --c3-brand-hover: oklch(0.61 0.19 274);
-  --c3-on-brand: #ffffff;
+  /* A light periwinkle; white on it would fail contrast, so labels go dark. */
+  --c3-brand: #8498ff;
+  --c3-brand-hover: #a0adff;
+  --c3-on-brand: #0f1320;
 
-  --c3-accent: oklch(0.76 0.12 274);
-  --c3-accent-hover: oklch(0.84 0.1 274);
-  --c3-accent-soft: oklch(0.62 0.19 274 / 0.15);
+  --c3-accent: #8fa2ff;
+  --c3-accent-hover: #a9b6ff;
+  --c3-accent-soft: #252d4b;
 
-  --c3-signal: oklch(0.8 0.12 200);
+  --c3-warm: #e59a76;
+  --c3-warm-soft: #3a2a22;
+  --c3-grove: #7fb497;
+  --c3-sun: #e8c87a;
 
-  --c3-positive: oklch(0.78 0.15 158);
-  --c3-positive-soft: oklch(0.72 0.15 158 / 0.13);
-  --c3-warning: oklch(0.83 0.13 80);
-  --c3-warning-soft: oklch(0.8 0.14 80 / 0.13);
-  --c3-danger: oklch(0.73 0.16 22);
-  --c3-danger-hover: oklch(0.79 0.14 22);
-  --c3-danger-soft: oklch(0.68 0.18 22 / 0.14);
-  --c3-highlight: oklch(0.84 0.13 82);
-  --c3-highlight-soft: oklch(0.8 0.14 82 / 0.13);
+  --c3-signal: #5fd0e3;
 
-  --c3-ring: oklch(0.72 0.15 274);
+  --c3-positive: #7fb497;
+  --c3-positive-soft: #1e2f27;
+  --c3-warning: #e0b464;
+  --c3-warning-soft: #33291a;
+  --c3-danger: #e88a80;
+  --c3-danger-hover: #f0a39b;
+  --c3-danger-soft: #3a2224;
+  --c3-highlight: #e8c87a;
+  --c3-highlight-soft: rgb(232 200 122 / 0.16);
 
-  --c3-glass: rgb(11 14 20 / 0.7);
-  --c3-glass-line: rgb(255 255 255 / 0.08);
-  --c3-glass-highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.05);
+  --c3-ring: #8fa2ff;
 
-  --c3-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-  --c3-shadow-md: 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.7);
-  --c3-shadow-lg: 0 2px 8px -2px rgb(0 0 0 / 0.5), 0 28px 60px -20px rgb(0 0 0 / 0.85);
-  --c3-shadow-glow: 0 8px 28px -8px oklch(0.56 0.2 274 / 0.6);
+  --c3-console: #0b0e12;
+  --c3-console-raised: #1d232b;
 
-  --c3-glow-a: oklch(0.55 0.2 274 / 0.13);
-  --c3-glow-b: oklch(0.7 0.13 205 / 0.06);
-  --c3-grid: rgb(255 255 255 / 0.035);
-  --c3-noise-opacity: 0.035;
+  --c3-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --c3-shadow-md: 0 1px 2px 0 rgb(0 0 0 / 0.35), 0 10px 26px -12px rgb(0 0 0 / 0.6);
+  --c3-shadow-lg: 0 2px 8px -2px rgb(0 0 0 / 0.45), 0 24px 52px -20px rgb(0 0 0 / 0.75);
 }
 
 /*
@@ -243,19 +264,28 @@
     background-color: var(--c3-canvas);
     color: var(--c3-ink);
     font-family: var(--font-sans);
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-feature-settings: 'cv11';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
   }
 
+  /*
+   * Page and section titles are set in the editorial serif; smaller headings
+   * (card titles, panel labels) stay in the interface sans unless a component
+   * opts in with `font-display`.
+   */
   h1,
-  h2,
+  h2 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.012em;
+  }
+
   h3,
   h4 {
-    font-family: var(--font-display);
-    letter-spacing: -0.018em;
+    letter-spacing: -0.011em;
   }
 
   /* One focus treatment for the whole product (docs/UI-UX.md §15). */
@@ -266,38 +296,9 @@
   }
 
   ::selection {
-    background-color: oklch(0.6 0.2 274 / 0.28);
+    background-color: color-mix(in srgb, var(--c3-accent) 22%, transparent);
     color: var(--c3-ink);
   }
-}
-
-/*
- * The ambient backdrop: one radial glow at the top of the page, a fine grid
- * that fades out below it, and a static grain. Painted once on a fixed layer
- * behind everything — nothing here animates or repaints on scroll.
- */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(60rem 28rem at 50% -8rem, var(--c3-glow-a), transparent 70%),
-    radial-gradient(36rem 22rem at 88% -4rem, var(--c3-glow-b), transparent 70%),
-    linear-gradient(var(--c3-grid) 1px, transparent 1px) 0 0 / 56px 56px,
-    linear-gradient(90deg, var(--c3-grid) 1px, transparent 1px) 0 0 / 56px 56px;
-  mask-image: linear-gradient(to bottom, #000 0, rgb(0 0 0 / 0.35) 32rem, transparent 52rem);
-}
-
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: var(--c3-noise-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Quiet scrollbars that match the surface instead of the OS default. */
@@ -310,68 +311,29 @@ body::after {
 /* Shared surfaces                                                           */
 /* ------------------------------------------------------------------------ */
 
-@utility glass {
-  background-color: var(--c3-glass);
-  border-color: var(--c3-glass-line);
-  box-shadow: var(--c3-glass-highlight), var(--c3-shadow-md);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+/*
+ * A surface that floats over the page — fixed bars, toasts, the floating
+ * image button. Solid, bordered and lightly shadowed: no translucency or
+ * blur, so whatever scrolls underneath never shows through the controls.
+ */
+@utility floating {
+  background-color: var(--c3-elevated);
+  border-color: var(--c3-line-strong);
+  box-shadow: var(--c3-shadow-md);
 }
 
 /*
- * Menus and small panels that open from chrome: a solid surface, not glass.
- * A translucent panel nested inside a blurred bar (a menu in the header, the
- * reading bar or the phone action bar) cannot blur the page behind it — the
- * bar is its backdrop root — so the article text would show through, sharp.
- * Solid is also simply more legible for a list of choices.
+ * Menus and small panels that open from chrome (account menu, share menu,
+ * text size): the same solid surface, with a deeper shadow because they sit
+ * above other floating chrome.
  */
 @utility popover {
   background-color: var(--c3-elevated);
   border-color: var(--c3-line-strong);
-  box-shadow: var(--c3-glass-highlight), var(--c3-shadow-lg);
+  box-shadow: var(--c3-shadow-lg);
 }
 
-/* A one-pixel gradient edge for the few panels that deserve emphasis. */
-@utility gradient-border {
-  position: relative;
-  isolation: isolate;
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    padding: 1px;
-    border-radius: inherit;
-    background: linear-gradient(
-      140deg,
-      oklch(0.65 0.2 274 / 0.55),
-      var(--c3-line) 40%,
-      var(--c3-line) 60%,
-      oklch(0.75 0.13 205 / 0.45)
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-  }
-}
-
-/* Brand text treatment — used for one or two words per page, at most. */
-@utility text-gradient {
-  background-image: linear-gradient(
-    100deg,
-    var(--c3-ink) 0%,
-    var(--c3-accent) 55%,
-    var(--c3-signal) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* Animated underline for inline text links. */
+/* Underline that draws in on hover — for inline text links in chrome. */
 @utility link-underline {
   background-image: linear-gradient(currentColor, currentColor);
   background-size: 0% 1px;
@@ -385,31 +347,16 @@ body::after {
 }
 
 /*
- * A soft highlight that follows the pointer across a surface (positions come
- * from `usePointerGlow`). Only shown on hover-capable devices, and it fades
- * in rather than snapping. Used on two or three brand surfaces, not on lists.
+ * The small label above a page or section title ("Explore", "Featured"):
+ * spaced capitals in the muted ink — the one place uppercase is used, so it
+ * reads as a publication's section marker rather than as noise.
  */
-@utility pointer-glow {
-  position: relative;
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(
-      22rem circle at var(--gx, 50%) var(--gy, 0%),
-      oklch(from var(--c3-accent) l c h / 0.12),
-      transparent 60%
-    );
-    transition: opacity var(--duration-slow) var(--ease-out-quint);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    &:hover::after {
-      opacity: 1;
-    }
-  }
+@utility eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c3-muted);
 }
 
 /*
@@ -457,6 +404,95 @@ body::after {
     );
     animation: shimmer 1.8s ease-in-out infinite;
   }
+}
+
+/*
+ * The campus scene's own palette (see `CampusScene`): a warm late afternoon
+ * in light mode, the same campus at dusk with the windows lit in dark mode.
+ * Illustration colours only — never used for text or controls.
+ */
+.campus-scene {
+  --cs-sky-top: #f8efe2;
+  --cs-sky-mid: #f6dcc3;
+  --cs-sky-low: #eed2c6;
+  --cs-sun: #f4c27a;
+  --cs-cloud: rgb(255 255 255 / 0.45);
+  --cs-hill: #e6cdb9;
+  --cs-haze: #e2c3ad;
+  --cs-haze-dark: #cfae99;
+  --cs-stone: #e8cdae;
+  --cs-stone-shade: #d2ae8b;
+  --cs-trim: #c19674;
+  --cs-roof: #9a6a52;
+  --cs-clock: #fbf3e6;
+  --cs-window: #6e7489;
+  --cs-window-lit: #8a8fa0;
+  --cs-tree-dark: #46604a;
+  --cs-tree-mid: #5d7b55;
+  --cs-tree-light: #87a06a;
+  --cs-trunk: #6b5446;
+  --cs-lawn: #b4c290;
+  --cs-lawn-shade: #a2b37d;
+  --cs-path: #efe3cf;
+  --cs-block: #ddd6cc;
+  --cs-block-light: #ebe6de;
+  --cs-block-shade: #c4bbaf;
+  --cs-block-dark: #8f857a;
+  --cs-pack: #2b2f38;
+  --cs-pack-light: #3b404c;
+  --cs-hoodie: #8d9bb0;
+  --cs-hoodie-shade: #75839a;
+  --cs-jeans: #2e3a55;
+  --cs-shoe: #f3f1ec;
+  --cs-laptop: #bcc3cf;
+  --cs-screen: #dcebfb;
+  --cs-skin: #c48a66;
+  --cs-skin-shade: #ad7452;
+  --cs-hair: #1f1b19;
+  --cs-line: #1f2638;
+  --cs-note: #3a4256;
+}
+
+.dark .campus-scene {
+  --cs-sky-top: #161b28;
+  --cs-sky-mid: #262b40;
+  --cs-sky-low: #45384a;
+  --cs-sun: #e3a866;
+  --cs-cloud: rgb(255 255 255 / 0.05);
+  --cs-hill: #2c2a39;
+  --cs-haze: #3a3446;
+  --cs-haze-dark: #4a4256;
+  --cs-stone: #6b5a50;
+  --cs-stone-shade: #574940;
+  --cs-trim: #4b3e37;
+  --cs-roof: #3c302b;
+  --cs-clock: #f0dcb4;
+  --cs-window: #2b3040;
+  --cs-window-lit: #f1c879;
+  --cs-tree-dark: #1f2d26;
+  --cs-tree-mid: #2b4033;
+  --cs-tree-light: #3c5641;
+  --cs-trunk: #2a221e;
+  --cs-lawn: #33432f;
+  --cs-lawn-shade: #2b3a29;
+  --cs-path: #4a443e;
+  --cs-block: #57534d;
+  --cs-block-light: #67625b;
+  --cs-block-shade: #47433e;
+  --cs-block-dark: #8c857b;
+  --cs-pack: #121419;
+  --cs-pack-light: #22252c;
+  --cs-hoodie: #56637a;
+  --cs-hoodie-shade: #465267;
+  --cs-jeans: #1d2638;
+  --cs-shoe: #c9c5bd;
+  --cs-laptop: #8c93a0;
+  --cs-screen: #a8cdf2;
+  --cs-skin: #a87355;
+  --cs-skin-shade: #8f5f45;
+  --cs-hair: #0f0d0c;
+  --cs-line: #0b0d12;
+  --cs-note: #c0c6d0;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -568,29 +604,6 @@ body::after {
   }
 }
 
-/* One-shot stroke draw for the ecosystem paths on the home page. */
-@keyframes trace {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes blur-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
-}
-
 @keyframes zoom-in {
   from {
     opacity: 0;
@@ -625,54 +638,6 @@ body::after {
 }
 
 /*
- * Scroll reveal. `Reveal` sets `data-reveal` and flips it to `shown` once the
- * element enters the viewport; `--reveal-delay` staggers siblings. Content
- * is visible by default — only once JS marks it `pending` does it hide — so
- * nothing is ever lost if the observer never runs.
- */
-[data-reveal='pending'] {
-  opacity: 0;
-  transform: translateY(14px);
-}
-
-[data-reveal='shown'] {
-  opacity: 1;
-  transform: none;
-  filter: none;
-  transition:
-    opacity 400ms var(--ease-out-quint),
-    transform 400ms var(--ease-out-quint),
-    filter 400ms var(--ease-out-quint);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-
-/*
- * The four reveal variants — one language, used by role:
- * `up` for ordinary sections, `scale` for featured content, `blur` for hero
- * copy, `left` for the editorial sections that read left to right.
- */
-[data-reveal='pending'][data-reveal-variant='scale'] {
-  transform: scale(0.965);
-}
-[data-reveal='pending'][data-reveal-variant='blur'] {
-  filter: blur(6px);
-  transform: translateY(8px);
-}
-[data-reveal='pending'][data-reveal-variant='left'] {
-  transform: translateX(-18px);
-}
-
-/* Lighter motion on touch devices: shorter distance, shorter time. */
-@media (pointer: coarse) {
-  [data-reveal='pending'] {
-    transform: translateY(8px);
-  }
-  [data-reveal='shown'] {
-    transition-duration: 360ms;
-  }
-}
-
-/*
  * Motion is decoration here: every animation is a fade or a short rise, and
  * all of it is removed for a reader who asked for less (docs/UI-UX.md §15).
  */
@@ -689,12 +654,6 @@ body::after {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  [data-reveal='pending'] {
-    opacity: 1;
-    transform: none;
-    filter: none;
   }
 }
 
@@ -725,27 +684,38 @@ body::after {
   margin-top: 0;
 }
 
+/*
+ * Section headings follow the publication's title face: the two upper levels
+ * in the serif, the third in the interface sans so a deep outline still has
+ * three visibly different steps.
+ */
 .prose-editor :where(h1, h2, h3) {
-  font-family: var(--font-display);
-  font-weight: 650;
-  letter-spacing: -0.022em;
   color: var(--c3-ink);
   scroll-margin-top: 6rem;
 }
+.prose-editor :where(h1, h2) {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
 .prose-editor :where(h1) {
-  font-size: 1.75em;
-  line-height: 1.2;
-  margin: 2.2em 0 0.6em;
+  font-size: 1.85em;
+  line-height: 1.18;
+  margin: 2.1em 0 0.55em;
 }
 .prose-editor :where(h2) {
-  font-size: 1.4em;
-  line-height: 1.3;
-  margin: 2em 0 0.55em;
+  font-size: 1.5em;
+  line-height: 1.25;
+  margin: 1.9em 0 0.5em;
 }
 .prose-editor :where(h3) {
-  font-size: 1.15em;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: -0.011em;
+  font-size: 1.12em;
   line-height: 1.4;
-  margin: 1.7em 0 0.5em;
+  margin: 1.7em 0 0.45em;
 }
 .prose-editor :where(p) {
   margin: 0 0 1.25em;
@@ -770,13 +740,16 @@ body::after {
 .prose-editor :where(li > p) {
   margin: 0;
 }
+/* A pull-quote in the title serif, ruled in the warm accent. */
 .prose-editor :where(blockquote) {
   position: relative;
   margin: 1.8em 0;
-  padding: 0.2em 0 0.2em 1.25em;
+  padding: 0.1em 0 0.1em 1.25em;
   color: var(--c3-muted);
-  font-size: 1.04em;
-  border-left: 2px solid var(--c3-accent);
+  font-family: var(--font-display);
+  font-size: 1.12em;
+  line-height: 1.6;
+  border-left: 3px solid var(--c3-warm);
 }
 .prose-editor :where(blockquote p:last-child) {
   margin-bottom: 0;
@@ -792,10 +765,9 @@ body::after {
   font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1.7;
-  box-shadow: var(--c3-shadow-sm);
 }
 .prose-editor :where(code):not(pre code) {
-  background: var(--c3-accent-soft);
+  background: var(--c3-subtle);
   color: var(--c3-ink);
   border: 1px solid var(--c3-line);
   border-radius: 0.3rem;
@@ -806,7 +778,7 @@ body::after {
 .prose-editor :where(a) {
   color: var(--c3-accent);
   text-decoration: underline;
-  text-decoration-color: oklch(from var(--c3-accent) l c h / 0.4);
+  text-decoration-color: color-mix(in srgb, var(--c3-accent) 40%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   transition: text-decoration-color var(--duration-fast) ease;
@@ -818,14 +790,14 @@ body::after {
 .prose-editor :where(hr) {
   border: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--c3-line-strong), transparent);
+  background: var(--c3-line-strong);
   margin: 2.5em 0;
 }
 .prose-editor :where(img) {
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--c3-line);
   margin: 2em auto;
   background: var(--c3-subtle);
@@ -917,9 +889,6 @@ html[data-reading-mode] [data-chrome],
 html[data-reading-mode] [data-reading-aside] {
   display: none !important;
 }
-html[data-reading-mode] body::before {
-  opacity: 0.4;
-}
 
 /*
  * Once the compact reading bar takes over (see `ReadingBar`), the site header
@@ -967,11 +936,11 @@ html[data-reading-bar] [data-chrome='header'] {
 .annotation-draft,
 .annotation-review {
   background-color: var(--c3-highlight-soft);
-  border-bottom: 2px solid oklch(from var(--c3-highlight) l c h / 0.7);
+  border-bottom: 2px solid color-mix(in srgb, var(--c3-highlight) 70%, transparent);
 }
 .annotation-previous {
   background-color: var(--c3-accent-soft);
-  border-bottom: 2px dashed oklch(from var(--c3-accent) l c h / 0.6);
+  border-bottom: 2px dashed color-mix(in srgb, var(--c3-accent) 60%, transparent);
 }
 .annotation-active {
   box-shadow: 0 0 0 2px var(--c3-highlight);
@@ -998,12 +967,12 @@ html[data-reading-bar] [data-chrome='header'] {
 .annotation-marker-review {
   background: var(--c3-highlight-soft);
   color: var(--c3-highlight);
-  box-shadow: inset 0 0 0 1px oklch(from var(--c3-highlight) l c h / 0.35);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c3-highlight) 35%, transparent);
 }
 .annotation-marker-previous {
   background: var(--c3-accent-soft);
   color: var(--c3-accent);
-  box-shadow: inset 0 0 0 1px oklch(from var(--c3-accent) l c h / 0.35);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c3-accent) 35%, transparent);
 }
 
 /* The second layer of an overlap is a <mark>: drop its user-agent colours. */
@@ -1029,9 +998,9 @@ mark.annotation-highlight {
 }
 .policy-prose h2 {
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
   margin: 0 0 0.6rem;
 }
 .policy-prose h3 {

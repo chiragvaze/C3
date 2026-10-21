@@ -11,15 +11,14 @@ import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
 import { Kbd } from '../components/ui/Kbd';
 import { buttonClass } from '../components/ui/buttonStyles';
-import { useScrolled } from '../hooks/motion';
 import { DISCOVER_LINKS, FEED_LINK } from './navigation';
 
 /**
  * The application header (docs/UI-UX.md §2).
  *
- * A floating bar that sits flush with the page at the top and turns into a
- * compact glass panel once the reader scrolls — the only place, with menus
- * and the palette, where glass is used for chrome.
+ * A flush bar on the paper with a hairline rule beneath it, like a
+ * publication's masthead strip. Its height never changes, so nothing on the
+ * page moves when the reader scrolls.
  *
  * Desktop carries discovery, search, theme, Write and the account menu.
  * Below `lg` the bar keeps only the logo, search and a menu button; primary
@@ -30,10 +29,9 @@ import { DISCOVER_LINKS, FEED_LINK } from './navigation';
 export function AppHeader() {
   const { status, user } = useAuth();
   const palette = useCommandPalette();
-  const scrolled = useScrolled(12);
   const [menuOpen, setMenuOpen] = useState(false);
   // Stable, so the drawer's focus-trap effect does not re-run on every
-  // header render (the header re-renders when the scroll state flips).
+  // header render.
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
   }, []);
@@ -42,44 +40,30 @@ export function AppHeader() {
   const links = signedIn ? [...DISCOVER_LINKS, FEED_LINK] : DISCOVER_LINKS;
 
   return (
-    <header
-      data-chrome="header"
-      // A fixed outer height: the bar shrinks inside it on scroll, so the page
-      // below never moves when it does (no scroll-triggered layout shift).
-      className={`sticky top-0 z-40 h-16 px-2 transition-[padding] duration-300 ease-out-quint sm:h-[4.25rem] sm:px-4 ${
-        scrolled ? 'pt-2' : 'pt-2 sm:pt-3'
-      }`}
-    >
-      <div
-        className={`mx-auto flex max-w-6xl items-center gap-2 rounded-2xl border px-2.5 transition-[height,background-color,border-color,box-shadow] duration-300 ease-out-quint sm:px-3 ${
-          scrolled ? 'glass h-13' : 'h-14 border-transparent bg-transparent shadow-none'
-        }`}
-      >
+    <header data-chrome="header" className="sticky top-0 z-40 h-16 border-b border-line bg-canvas">
+      <div className="mx-auto flex h-full max-w-6xl items-center gap-2 px-3 sm:px-6">
         <Link
           to="/"
           aria-label="Core Coding Club home"
-          className="group flex shrink-0 items-center rounded-lg px-1 py-1"
+          className="flex shrink-0 items-center rounded-lg px-1 py-1"
         >
           {/* The header mounts once per visit, so the mark assembles on the
               first paint only — never again on navigation. */}
-          <Logo
-            variant="wordmark"
-            size="md"
-            animated
-            className="transition-transform duration-300 ease-spring group-hover:scale-[1.03]"
-          />
+          <Logo variant="wordmark" size="md" animated />
         </Link>
 
-        <nav aria-label="Main" className="ml-3 hidden items-center gap-0.5 lg:flex">
+        <nav aria-label="Main" className="ml-6 hidden h-full items-stretch gap-1 lg:flex">
           {links.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+                // The current section is underlined in ink along the bar's
+                // bottom rule, the way a publication marks its section.
+                `relative flex items-center px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full ${
                   isActive
-                    ? 'bg-subtle text-ink after:absolute after:inset-x-3 after:-bottom-[7px] after:h-px after:bg-linear-to-r after:from-transparent after:via-accent after:to-transparent'
-                    : 'text-muted hover:bg-subtle/70 hover:text-ink'
+                    ? 'text-ink after:bg-ink'
+                    : 'text-muted after:bg-transparent hover:text-ink'
                 }`
               }
             >
@@ -88,15 +72,15 @@ export function AppHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-1.5">
           {/* Desktop: a field-shaped trigger that teaches the shortcut. */}
           <button
             type="button"
             onClick={palette.open}
-            className="group hidden h-9 w-52 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface/60 px-2.5 text-sm text-faint shadow-card transition-[border-color,background-color] duration-150 hover:border-line-strong hover:bg-surface md:flex xl:w-64"
+            className="group hidden h-9 w-52 cursor-pointer items-center gap-2 rounded-lg border border-line-strong bg-surface px-2.5 text-sm text-faint transition-[border-color] duration-150 hover:border-ink/30 md:flex lg:hidden xl:flex xl:w-auto xl:max-w-76 xl:min-w-48 xl:flex-1"
           >
             <Icon name="search" className="h-4 w-4" />
-            <span className="flex-1 text-left">Search C3…</span>
+            <span className="flex-1 truncate text-left">Search articles, people, topics…</span>
             <span className="flex items-center gap-0.5">
               <Kbd>{modifierKeyLabel()}</Kbd>
               <Kbd>K</Kbd>
@@ -111,7 +95,9 @@ export function AppHeader() {
               variant: 'ghost',
               size: 'md',
               iconOnly: true,
-              className: 'md:hidden',
+              // The field needs room the desktop navigation takes between
+              // `lg` and `xl`; there the shortcut-teaching field becomes an icon.
+              className: 'md:hidden lg:inline-flex xl:hidden',
             })}
           >
             <Icon name="search" className="h-4.5 w-4.5" />
@@ -163,7 +149,7 @@ export function AppHeader() {
             aria-label="Open menu"
             className={`lg:hidden ${
               signedIn
-                ? 'flex h-9.5 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface/60 p-0.5 pr-2 transition-colors hover:border-line-strong pointer-coarse:h-11 pointer-coarse:pr-2.5'
+                ? 'flex h-9.5 cursor-pointer items-center gap-1 rounded-full border border-line-strong bg-surface p-0.5 pr-2 transition-colors hover:border-ink/30 pointer-coarse:h-11 pointer-coarse:pr-2.5'
                 : buttonClass({ variant: 'ghost', size: 'md', iconOnly: true })
             }`}
           >

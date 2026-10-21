@@ -74,7 +74,7 @@ export function ImageLightbox({ images, index, onIndexChange, onClose }: ImageLi
   if (!image) return null;
 
   const navButton =
-    'glass absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border text-ink transition-transform duration-150 hover:scale-105 active:scale-95';
+    'floating absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border text-ink transition-transform duration-150 hover:scale-105 active:scale-95';
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center">

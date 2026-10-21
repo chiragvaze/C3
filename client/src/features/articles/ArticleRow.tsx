@@ -17,18 +17,18 @@ interface ArticleRowProps {
 
 export function ArticleRow({ article, rank }: ArticleRowProps) {
   return (
-    <li className="group relative -mx-2 flex gap-3 rounded-lg px-2 py-3 transition-colors duration-150 hover:bg-subtle/70">
+    <li className="group relative flex gap-4 py-4">
       {rank !== undefined && (
         <span
           aria-hidden="true"
-          className="mt-px w-6 shrink-0 font-mono text-sm font-semibold text-faint tabular-nums transition-colors group-hover:text-accent"
+          className="w-6 shrink-0 font-display text-[1.75rem] leading-none font-medium text-warm tabular-nums"
         >
-          {String(rank).padStart(2, '0')}
+          {rank}
         </span>
       )}
 
       <div className="min-w-0 flex-1 space-y-1">
-        <h3 className="text-sm leading-snug font-medium text-ink">
+        <h3 className="font-display text-[1.0625rem] leading-snug font-medium text-ink">
           <Link
             to={`/articles/${encodeURIComponent(article.slug)}`}
             className="transition-colors after:absolute after:inset-0 after:rounded-lg group-hover:text-accent"

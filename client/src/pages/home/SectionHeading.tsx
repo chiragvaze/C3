@@ -22,17 +22,17 @@ export function SectionHeading({
   compact = false,
 }: SectionHeadingProps) {
   return (
-    <div className={`flex items-end justify-between gap-4 ${compact ? 'pb-2' : 'mb-6'}`}>
+    <div
+      className={`flex items-end justify-between gap-4 border-b border-line ${
+        compact ? 'pb-3' : 'mb-2 pb-4'
+      }`}
+    >
       <div className="min-w-0 space-y-1.5">
-        {eyebrow && (
-          <p className="font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-accent uppercase">
-            {eyebrow}
-          </p>
-        )}
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h2
           id={id}
-          className={`font-semibold tracking-[-0.025em] text-ink ${
-            compact ? 'text-base' : 'text-2xl sm:text-[1.75rem]'
+          className={`leading-tight font-medium text-ink ${
+            compact ? 'text-xl' : 'text-[1.75rem] sm:text-[2rem]'
           }`}
         >
           {title}
@@ -43,7 +43,7 @@ export function SectionHeading({
       {to && linkLabel && (
         <Link
           to={to}
-          className="group hit-area flex shrink-0 items-center gap-1 rounded-md pb-1 text-xs font-medium text-muted transition-colors hover:text-accent"
+          className="group hit-area flex shrink-0 items-center gap-1 rounded-md pb-1 text-sm font-medium text-muted transition-colors hover:text-accent"
         >
           {linkLabel}
           <Icon

@@ -111,7 +111,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       onPointerLeave={resume}
       onFocus={pause}
       onBlur={resume}
-      className="glass animate-pop pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border py-3 pr-2.5 pl-3"
+      className="floating animate-pop pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border py-3 pr-2.5 pl-3"
     >
       <span
         aria-hidden="true"

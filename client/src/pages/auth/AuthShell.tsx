@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { C3Mark, Logo } from '../../components/brand/Logo';
+import { Logo } from '../../components/brand/Logo';
+import { LazyCampusScene } from '../../components/brand/LazyCampusScene';
 import { Icon, type IconName } from '../../components/ui/Icon';
 
 /**
@@ -9,7 +10,8 @@ import { Icon, type IconName } from '../../components/ui/Icon';
  * Sign-in, registration, password reset and verification are one flow as far
  * as a reader is concerned, so they get one card, one heading treatment and
  * one footer area instead of five slightly different pages. On wide screens a
- * brand panel sits beside the form; on a phone the form stands alone.
+ * short editorial introduction sits beside the form; on a phone the form
+ * stands alone.
  */
 interface AuthShellProps {
   title: string;
@@ -42,40 +44,27 @@ export function AuthShell({
         wide ? 'max-w-5xl lg:grid-cols-[0.8fr_1.2fr]' : 'max-w-5xl lg:grid-cols-[1fr_1fr]'
       }`}
     >
-      <aside
-        aria-hidden="true"
-        className="gradient-border relative hidden overflow-hidden rounded-2xl bg-surface/60 p-8 lg:sticky lg:top-24 lg:block"
-      >
-        <span className="pointer-events-none absolute -top-20 -left-16 h-64 w-64 rounded-full bg-accent/20 blur-3xl" />
-        <span className="pointer-events-none absolute -right-10 -bottom-24 h-56 w-56 rounded-full bg-signal/10 blur-3xl" />
-        <C3Mark
-          tone="mono"
-          className="pointer-events-none absolute -right-16 -bottom-16 h-72 w-72 text-ink opacity-[0.04]"
-        />
-
-        <div className="relative space-y-10">
-          <Logo variant="lockup" size="md" animated />
-          <div className="space-y-3">
-            <p className="text-3xl leading-tight font-bold tracking-[-0.04em] text-ink">
-              Where the college
-              <br />
-              <span className="text-gradient">writes about code.</span>
-            </p>
-            <p className="max-w-sm text-sm leading-relaxed text-muted">
-              Join Core Coding Club's publication — read freely, write when you are ready.
-            </p>
-          </div>
-          <ul className="space-y-4">
-            {POINTS.map((point) => (
-              <li key={point.text} className="flex gap-3 text-sm text-muted">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-accent">
-                  <Icon name={point.icon} className="h-4 w-4" />
-                </span>
-                <span className="pt-1.5 leading-snug">{point.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* The publication introducing itself beside the form — wide screens
+          only; on a phone the form stands alone. Repeats nothing the form
+          needs, so it is hidden from assistive technology. */}
+      <aside aria-hidden="true" className="hidden pt-6 lg:sticky lg:top-24 lg:block">
+        <Logo variant="lockup" size="md" animated />
+        <p className="mt-10 font-display text-[2.75rem] leading-[1.05] font-medium tracking-[-0.015em] text-ink">
+          Where the college
+          <br />
+          <span className="text-warm">writes about code.</span>
+        </p>
+        <p className="mt-5 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+          Join Core Coding Club's publication — read freely, write when you are ready.
+        </p>
+        <ul className="mt-8 max-w-sm divide-y divide-line border-y border-line">
+          {POINTS.map((point) => (
+            <li key={point.text} className="flex gap-3 py-3.5 text-sm text-muted">
+              <Icon name={point.icon} className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+              <span className="leading-snug">{point.text}</span>
+            </li>
+          ))}
+        </ul>
       </aside>
 
       <div className={`mx-auto w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
@@ -85,15 +74,25 @@ export function AuthShell({
           </Link>
         </div>
 
-        <div className="animate-rise rounded-2xl border border-line bg-surface p-6 shadow-raised sm:p-8">
-          <header className="mb-7 space-y-2">
-            <h1 className="text-2xl font-bold tracking-[-0.035em] text-ink sm:text-[1.75rem]">
-              {title}
-            </h1>
-            {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
-          </header>
+        <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          {/* The short forms open on the campus, as the publication's own
+              sign-in card does; the longer registration form goes straight
+              to its fields. */}
+          {!wide && (
+            <div className="h-28 border-b border-line sm:h-36">
+              <LazyCampusScene variant="cover" className="h-full w-full" />
+            </div>
+          )}
+          <div className="p-6 sm:p-8">
+            <header className="mb-7 space-y-2">
+              <h1 className="text-[1.75rem] leading-tight font-medium text-ink sm:text-[2rem]">
+                {title}
+              </h1>
+              {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
+            </header>
 
-          {children}
+            {children}
+          </div>
         </div>
 
         {footer && <div className="mt-6 space-y-2 text-center text-sm text-muted">{footer}</div>}

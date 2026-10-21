@@ -29,20 +29,13 @@ export function EmptyState({
 
   return (
     <div
-      className={`animate-fade-in relative flex flex-col items-center overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface/60 text-center ${
+      className={`animate-fade-in relative flex flex-col items-center overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface text-center ${
         compact ? 'gap-2.5 px-4 py-8' : 'gap-4 px-6 py-14'
       }`}
     >
       <div aria-hidden="true" className="relative flex items-center justify-center">
-        {!compact && (
-          <>
-            <span className="absolute h-24 w-24 rounded-full bg-accent-soft blur-2xl" />
-            <span className="absolute h-24 w-24 rounded-full border border-line" />
-            <span className="absolute h-36 w-36 rounded-full border border-line opacity-60" />
-          </>
-        )}
         <span
-          className={`relative flex items-center justify-center rounded-xl border border-line bg-elevated text-accent shadow-raised ${
+          className={`relative flex items-center justify-center rounded-full bg-subtle text-muted ${
             compact ? 'h-10 w-10' : 'h-12 w-12'
           }`}
         >
@@ -51,7 +44,11 @@ export function EmptyState({
       </div>
 
       <div className={`relative space-y-1.5 ${compact ? '' : 'pt-2'}`}>
-        <p className="font-semibold tracking-tight text-ink">{title}</p>
+        <p
+          className={`font-display leading-snug font-medium text-ink ${compact ? 'text-lg' : 'text-xl'}`}
+        >
+          {title}
+        </p>
         {description && (
           <div className="mx-auto max-w-sm text-sm leading-relaxed text-muted">{description}</div>
         )}

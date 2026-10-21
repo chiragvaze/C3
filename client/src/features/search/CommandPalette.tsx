@@ -415,7 +415,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label="Search Core Coding Club"
         onKeyDown={handleKeyDown}
-        className="animate-pop relative flex max-h-[min(36rem,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-glass-line bg-elevated/95 shadow-pop backdrop-blur-xl"
+        className="animate-pop relative flex max-h-[min(36rem,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line-strong bg-elevated shadow-pop"
       >
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Icon name="search" className="h-4.5 w-4.5 shrink-0 text-faint" />
@@ -500,7 +500,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               <div key={group} role="group" aria-label={group} className="pb-1">
                 <p
                   aria-hidden="true"
-                  className="px-2.5 pt-2.5 pb-1.5 font-mono text-[0.625rem] font-medium tracking-[0.14em] text-faint uppercase"
+                  className="px-2.5 pt-2.5 pb-1.5 text-xs font-semibold text-faint"
                 >
                   {group}
                 </p>
