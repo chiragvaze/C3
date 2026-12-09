@@ -93,7 +93,9 @@ export async function bootstrapAdmin(
     return { user: caller, alreadyAdmin: true };
   }
 
-  if (await UserModel.exists({ role: 'ADMIN' })) {
+  // Exclude the caller: a concurrent request of theirs may have just promoted
+  // them, which the guarded write below already reports as alreadyAdmin.
+  if (await UserModel.exists({ role: 'ADMIN', _id: { $ne: caller._id } })) {
     logger.warn(
       `Refused admin bootstrap by user ${caller.id as string}: an administrator already exists.`,
     );
