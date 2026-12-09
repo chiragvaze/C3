@@ -34,6 +34,9 @@ pnpm-debug.log*
 # Coverage
 coverage/
 
+# Presentation speech and judge Q&A (local only)
+speech/
+
 # Editor / OS
 .vscode/
 .idea/
