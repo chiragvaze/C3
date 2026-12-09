@@ -18,6 +18,7 @@ process.env['ACCESS_TOKEN_TTL_MINUTES'] = '15';
 process.env['REMEMBER_ME_TTL_DAYS'] = '30';
 process.env['EMAIL_VERIFICATION_TTL_HOURS'] = '24';
 process.env['PASSWORD_RESET_TTL_MINUTES'] = '30';
+process.env['MONGODB_URI'] = 'mongodb://127.0.0.1:27017/ccc_test';
 
 let mongoServer: MongoMemoryServer;
 
